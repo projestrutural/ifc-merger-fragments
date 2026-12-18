@@ -6,7 +6,9 @@ import type { ConvertJob, ConvertReply } from "./workers/convert.worker";
 import type { MergeJob, MergeReply } from "./workers/merge.worker";
 
 // Types that start hidden (out of the view and of the merge), as in IFC Merger Online.
-const DEFAULT_OFF = ["IFCFURNISHINGELEMENT", "IFCFURNITURE", "IFCSYSTEMFURNITUREELEMENT", "IFCSANITARYTERMINAL", "IFCFLOWTERMINAL", "IFCBUILDINGELEMENTPROXY"];
+// Spaces (rooms) start hidden like in IFC Merger Online: some models carry rooms far from the building. They still go to the merged IFC.
+const VIEW_ONLY = new Set(["IFCSPACE"]);
+const DEFAULT_OFF = ["IFCSPACE", "IFCFURNISHINGELEMENT", "IFCFURNITURE", "IFCSYSTEMFURNITUREELEMENT", "IFCSANITARYTERMINAL", "IFCFLOWTERMINAL", "IFCBUILDINGELEMENTPROXY"];
 const PALETTE = ["#4C7DFF", "#F08A3C", "#2F9E8F", "#C9489B", "#8E6CEF", "#D9A62E", "#4FA3D9", "#7FA33C", "#D9534F", "#6B7A8F"];
 const ZERO: Placement = { dx: 0, dy: 0, dz: 0, angle: 0, cx: 0, cy: 0 };
 
@@ -88,7 +90,9 @@ export default function App() {
 
   const applyCats = useCallback(async (m: Model, hidden: string[]) => {
     const v = viewer.current!;
-    const excluded = await v.hideCategories(m.id, hidden);
+    const hiddenIds = await v.hideCategories(m.id, hidden);
+    const mergeOut = hidden.filter((c) => !VIEW_ONLY.has(c));
+    const excluded = mergeOut.length === hidden.length ? hiddenIds : await v.categoryIds(m.id, mergeOut);
     patch(m.id, { hiddenCats: hidden, excluded });
     setMerged(null);
   }, [patch]);
@@ -152,7 +156,7 @@ export default function App() {
     setModels((ms) => [...ms, ...added]);
     if (!sel) setSel(added[0].id);
     setMerged(null);
-    say(`${added.length} arquivo(s) adicionado(s). Mobiliário, louças e genéricos começam desligados; ligue na guia Elementos.`);
+    say(`${added.length} arquivo(s) adicionado(s). Espaços, mobiliário, louças e genéricos começam desligados; ligue na guia Elementos.`);
     added.forEach(convert);
   }, [convert, say, sel]);
 
@@ -349,11 +353,11 @@ export default function App() {
                 <select value={sel ?? ""} onChange={(e) => setSel(e.target.value)}>{models.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
                 {cur && (
                   <>
-                    <div className="muted small">O que fica desligado sai da vista e do IFC final.</div>
+                    <div className="muted small">O que fica desligado sai da vista e do IFC final (exceto espaços, que só saem da vista).</div>
                     {Object.entries(cur.cats).sort((a, b) => b[1] - a[1]).map(([c, n]) => (
                       <label key={c} className="check cat">
                         <input type="checkbox" checked={!cur.hiddenCats.includes(c)} onChange={(e) => applyCats(cur, e.target.checked ? cur.hiddenCats.filter((x) => x !== c) : [...cur.hiddenCats, c])} />
-                        <span>{c.replace(/^IFC/, "").toLowerCase()}</span><span className="muted">{n.toLocaleString("pt-BR")}</span>
+                        <span>{c.replace(/^IFC/, "").toLowerCase()}{VIEW_ONLY.has(c) && <span className="muted"> · só na vista, sempre vai para o IFC</span>}</span><span className="muted">{n.toLocaleString("pt-BR")}</span>
                       </label>
                     ))}
                   </>

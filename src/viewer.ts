@@ -135,6 +135,13 @@ export class Viewer {
     this.request();
   }
 
+  /** Item ids of the given IFC categories, without touching visibility. */
+  async categoryIds(id: string, cats: string[]): Promise<number[]> {
+    const m = this.model(id);
+    if (!m || !cats.length) return [];
+    const by = await m.getItemsOfCategories(cats.map((c) => new RegExp(`^${c}$`)));
+    return Object.values(by).flat();
+  }
   async hideCategories(id: string, hidden: string[]): Promise<number[]> {
     const m = this.model(id);
     if (!m) return [];
