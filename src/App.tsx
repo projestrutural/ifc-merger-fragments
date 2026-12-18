@@ -26,6 +26,7 @@ export default function App() {
   const host = useRef<HTMLDivElement>(null);
   const viewer = useRef<Viewer | null>(null);
   const [models, setModels] = useState<Model[]>([]);
+  const [noGL, setNoGL] = useState(false);
   const modelsRef = useRef<Model[]>([]);
   modelsRef.current = models;
   const [sel, setSel] = useState<string | null>(null);
@@ -51,7 +52,9 @@ export default function App() {
   const patch = useCallback((id: string, p: Partial<Model>) => setModels((ms) => ms.map((m) => (m.id === id ? { ...m, ...p } : m))), []);
 
   useEffect(() => {
-    const v = new Viewer(host.current!, new URL("fragments-worker.mjs", base()).href);
+    let v: Viewer;
+    try { v = new Viewer(host.current!, new URL("fragments-worker.mjs", base()).href); }
+    catch { setNoGL(true); return; }
     storageInfo().catch(() => {});
     viewer.current = v;
     // The last project's name is kept apart so "Continuar" shows at once; its files load only when chosen.
@@ -243,6 +246,13 @@ export default function App() {
   const cur = models.find((m) => m.id === sel) ?? null;
   const step = merged ? 3 : models.length ? 2 : 1;
   const busy = models.some((m) => !m.frag && m.status !== "Falhou");
+
+  if (noGL) return (
+    <div className="nogl"><div className="drop">
+      <b>Este navegador não está mostrando 3D</b>
+      <span>O IFC Merger precisa de WebGL. Ative a aceleração por hardware nas configurações do navegador ou abra em Chrome, Edge ou Firefox atualizados.</span>
+    </div></div>
+  );
 
   return (
     <div className="app" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); addFiles(e.dataTransfer.files); }}>

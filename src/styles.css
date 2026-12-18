@@ -79,3 +79,6 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
 .ghost-btn { height: 36px; padding: 0 12px; border-radius: 8px; font-size: 13px; } .ghost-btn:hover { background: var(--soft); }
 .props h4 { margin: 10px 0 2px; font-size: 12px; color: var(--accent); }
 @media (min-width: 768px) { .log { max-width: calc(50% - 280px); } }
+
+.nogl { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; }
+.nogl .drop { cursor: default; max-width: 520px; }
