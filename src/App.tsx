@@ -1,0 +1,378 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Viewer, type Background, type Picked } from "./viewer";
+import type { Placement } from "./lib/ifc-merge";
+import { loadProject, saveProject, storageInfo, type StoredProject } from "./lib/store";
+import type { ConvertJob, ConvertReply } from "./workers/convert.worker";
+import type { MergeJob, MergeReply } from "./workers/merge.worker";
+
+// Types that start hidden (out of the view and of the merge), as in IFC Merger Online.
+const DEFAULT_OFF = ["IFCFURNISHINGELEMENT", "IFCFURNITURE", "IFCSYSTEMFURNITUREELEMENT", "IFCSANITARYTERMINAL", "IFCFLOWTERMINAL", "IFCBUILDINGELEMENTPROXY"];
+const PALETTE = ["#4C7DFF", "#F08A3C", "#2F9E8F", "#C9489B", "#8E6CEF", "#D9A62E", "#4FA3D9", "#7FA33C", "#D9534F", "#6B7A8F"];
+const ZERO: Placement = { dx: 0, dy: 0, dz: 0, angle: 0, cx: 0, cy: 0 };
+
+interface Model {
+  id: string; name: string; size: number; ifc: Blob; frag?: Blob; placement: Placement; color: string; visible: boolean;
+  hiddenCats: string[]; excluded: number[]; cats: Record<string, number>; elements: number; status: string; pct?: number;
+}
+interface Log { t: string; text: string; kind?: "ok" | "warn" | "err" }
+
+const uid = () => Math.random().toString(36).slice(2, 10);
+const mb = (n: number) => `${(n / 1e6).toFixed(1).replace(".", ",")} MB`;
+const s = (ms: number) => `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
+const now = () => new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+const base = () => new URL(".", document.baseURI).href;
+
+export default function App() {
+  const host = useRef<HTMLDivElement>(null);
+  const viewer = useRef<Viewer | null>(null);
+  const [models, setModels] = useState<Model[]>([]);
+  const modelsRef = useRef<Model[]>([]);
+  modelsRef.current = models;
+  const [sel, setSel] = useState<string | null>(null);
+  const [tab, setTab] = useState<"models" | "elements">("models");
+  const [log, setLog] = useState<Log[]>([]);
+  const [logOpen, setLogOpen] = useState(false);
+  const [dark, setDark] = useState(() => localStorage.getItem("ifm-theme") === "dark");
+  const [bg, setBg] = useState<Background>(() => (localStorage.getItem("ifm-bg") as Background) || "theme");
+  const [grid, setGrid] = useState(() => localStorage.getItem("ifm-grid") !== "0");
+  const [tint, setTint] = useState(true);
+  const [lookOpen, setLookOpen] = useState(false);
+  const [picked, setPicked] = useState<Picked | null>(null);
+  const pickedRef = useRef<Picked | null>(null);
+  const [props, setProps] = useState<[string, string][]>([]);
+  const [merged, setMerged] = useState<{ bytes: Uint8Array; name: string; entities: number } | null>(null);
+  const [merging, setMerging] = useState(false);
+  const [project, setProject] = useState<{ id: string; title: string; saved?: string }>({ id: uid(), title: "Novo projeto" });
+  const [resume, setResume] = useState<StoredProject | null>(null);
+  const [sheet, setSheet] = useState(true);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+
+  const say = useCallback((text: string, kind?: Log["kind"]) => setLog((l) => [...l.slice(-199), { t: now(), text, kind }]), []);
+  const patch = useCallback((id: string, p: Partial<Model>) => setModels((ms) => ms.map((m) => (m.id === id ? { ...m, ...p } : m))), []);
+
+  useEffect(() => {
+    const v = new Viewer(host.current!, new URL("fragments-worker.mjs", base()).href);
+    storageInfo().catch(() => {});
+    viewer.current = v;
+    // The last project's name is kept apart so "Continuar" shows at once; its files load only when chosen.
+    try { const last = JSON.parse(localStorage.getItem("ifm-last") || "null") as { id: string; title: string; n: number } | null; if (last?.n) setResume({ id: last.id, title: last.title, updated: 0, models: Array(last.n) } as StoredProject); } catch { /* no saved project */ }
+    return () => v.dispose();
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    localStorage.setItem("ifm-theme", dark ? "dark" : "light");
+    localStorage.setItem("ifm-bg", bg);
+    localStorage.setItem("ifm-grid", grid ? "1" : "0");
+    viewer.current?.setLook(bg, dark, grid);
+  }, [dark, bg, grid]);
+
+  // Autosave a few seconds after the last change; the .frag is saved so reopening skips the conversion.
+  useEffect(() => {
+    if (!models.length || models.some((m) => !m.frag)) return;
+    const h = setTimeout(async () => {
+      try {
+        await saveProject({ id: project.id, title: project.title, updated: Date.now(), models: models.map((m) => ({ id: m.id, name: m.name, ifc: m.ifc, frag: m.frag!, placement: m.placement, hiddenCats: m.hiddenCats, color: m.color, visible: m.visible })) });
+        localStorage.setItem("ifm-last", JSON.stringify({ id: project.id, title: project.title, n: models.length }));
+        setProject((p) => ({ ...p, saved: now() }));
+      } catch (e) {
+        const st = await storageInfo();
+        say(`Não foi possível salvar o projeto neste navegador (${e instanceof Error ? e.message : e}). Espaço usado ${st.usedMB} de ${st.quotaMB} MB. O trabalho continua aberto; só a reabertura rápida fica indisponível.`, "err");
+      }
+    }, 2500);
+    return () => clearTimeout(h);
+  }, [models, project.id, project.title, say]);
+
+  const applyCats = useCallback(async (m: Model, hidden: string[]) => {
+    const v = viewer.current!;
+    const excluded = await v.hideCategories(m.id, hidden);
+    patch(m.id, { hiddenCats: hidden, excluded });
+    setMerged(null);
+  }, [patch]);
+
+  const show = useCallback(async (m: Model, frag: Uint8Array, first: boolean) => {
+    const v = viewer.current!;
+    const t0 = performance.now();
+    const model = await v.load(m.id, frag, m.placement);
+    const cats: Record<string, number> = {};
+    const geo = new Set(await model.getItemsIdsWithGeometry());
+    const byCat = await model.getItemsOfCategories([/.*/]);
+    for (const [c, ids] of Object.entries(byCat)) { const n = ids.filter((i) => geo.has(i)).length; if (n) cats[c] = n; }
+    let hidden = m.hiddenCats.length ? m.hiddenCats : DEFAULT_OFF.filter((c) => cats[c]);
+    const visibleLeft = Object.entries(cats).filter(([c]) => !hidden.includes(c)).reduce((a, [, n]) => a + n, 0);
+    if (!m.hiddenCats.length && visibleLeft === 0 && cats.IFCBUILDINGELEMENTPROXY) {
+      hidden = hidden.filter((c) => c !== "IFCBUILDINGELEMENTPROXY");
+      say(`${m.name}: todos os elementos são genéricos (IfcBuildingElementProxy), então foram mantidos ligados.`, "warn");
+    }
+    patch(m.id, { cats, elements: geo.size, status: "", pct: undefined });
+    await applyCats({ ...m, cats }, hidden);
+    if (!m.visible) v.setVisible(m.id, false);
+    if (tint) await v.tint(m.id, m.color);
+    if (first) v.fit();
+    say(`${m.name}: aberto em ${s(performance.now() - t0)} · ${geo.size.toLocaleString("pt-BR")} elementos com geometria.`, "ok");
+  }, [applyCats, patch, say, tint]);
+
+  const convert = useCallback((m: Model) => {
+    queue.current = queue.current.then(() => new Promise<void>((done) => {
+      const w = new Worker(new URL("./workers/convert.worker.ts", import.meta.url), { type: "module" });
+      patch(m.id, { status: "Convertendo", pct: 0 });
+      m.ifc.arrayBuffer().then((buf) => {
+        w.onmessage = async (ev: MessageEvent<ConvertReply>) => {
+          const r = ev.data;
+          if (r.kind === "progress") { patch(m.id, { pct: r.pct }); return; }
+          w.terminate();
+          if (r.kind === "error") { patch(m.id, { status: "Falhou" }); say(`${m.name}: a conversão falhou — ${r.message}`, "err"); done(); return; }
+          say(`${m.name}: convertido em ${s(r.ms)} · ${mb(m.size)} de IFC → ${mb(r.frag.length)} de .frag.`, "ok");
+          const frag = new Blob([r.frag]);
+          patch(m.id, { frag, status: "Abrindo" });
+          try { await show({ ...m, frag }, r.frag, modelsRef.current.filter((x) => x.frag || x.id === m.id).length <= 1); } catch (e) { say(`${m.name}: não abriu — ${e instanceof Error ? e.message : e}`, "err"); }
+          done();
+        };
+        w.postMessage({ id: m.id, bytes: new Uint8Array(buf), wasmPath: new URL("wasm/", base()).href } satisfies ConvertJob, [buf]);
+      });
+    }));
+  }, [patch, say, show]);
+
+  const addFiles = useCallback(async (files: FileList | File[]) => {
+    const list = [...files].filter((f) => /\.ifc$/i.test(f.name));
+    if (!list.length) return;
+    setResume(null);
+    const existing = modelsRef.current;
+    const added: Model[] = [];
+    for (const f of list) {
+      if (existing.some((m) => m.name === f.name && m.size === f.size)) { say(`${f.name} já está aberto e foi ignorado.`, "warn"); continue; }
+      const i = existing.length + added.length;
+      added.push({ id: uid(), name: f.name, size: f.size, ifc: f, placement: { ...ZERO }, color: PALETTE[i % PALETTE.length], visible: true, hiddenCats: [], excluded: [], cats: {}, elements: 0, status: "Na fila" });
+    }
+    if (!added.length) return;
+    if (!existing.length) setProject((p) => ({ ...p, title: added[0].name.replace(/\.ifc$/i, "") }));
+    setModels((ms) => [...ms, ...added]);
+    if (!sel) setSel(added[0].id);
+    setMerged(null);
+    say(`${added.length} arquivo(s) adicionado(s). Mobiliário, louças e genéricos começam desligados; ligue na guia Elementos.`);
+    added.forEach(convert);
+  }, [convert, say, sel]);
+
+  const reopen = useCallback(async (meta: StoredProject) => {
+    setResume(null);
+    const p = await loadProject(meta.id);
+    if (!p) { say("O projeto salvo não foi encontrado neste navegador.", "err"); return; }
+    setProject({ id: p.id, title: p.title });
+    const ms: Model[] = p.models.map((m) => ({ ...m, size: m.ifc.size, excluded: [], cats: {}, elements: 0, status: "Abrindo" }));
+    setModels(ms);
+    setSel(ms[0]?.id ?? null);
+    const t0 = performance.now();
+    for (const [i, m] of ms.entries()) { const frag = new Uint8Array(await m.frag!.arrayBuffer()); await show(m, frag, i === 0); }
+    say(`Projeto reaberto em ${s(performance.now() - t0)}, sem reconverter os IFC.`, "ok");
+  }, [show, say]);
+
+  const remove = async (m: Model) => {
+    await viewer.current?.remove(m.id);
+    setModels((ms) => ms.filter((x) => x.id !== m.id));
+    if (sel === m.id) setSel(models.find((x) => x.id !== m.id)?.id ?? null);
+    setMerged(null);
+  };
+
+  const setPlacement = (m: Model, p: Placement) => { patch(m.id, { placement: p }); viewer.current?.place(m.id, p); setMerged(null); };
+
+  const toggleTint = async () => {
+    const on = !tint;
+    setTint(on);
+    for (const m of models) await viewer.current?.tint(m.id, on ? m.color : null);
+  };
+
+  const onPick = async (e: React.MouseEvent) => {
+    const v = viewer.current;
+    if (!v || (e.target as HTMLElement).tagName !== "CANVAS") return;
+    const p = await v.pick(e);
+    await v.select(p, pickedRef.current, new Map(models.map((m) => [m.id, tint ? m.color : null])));
+    pickedRef.current = p;
+    setPicked(p);
+    setProps([]);
+    if (!p) return;
+    const data = await v.model(p.modelId)?.getItemsData([p.localId], { attributesDefault: true, relations: { IsDefinedBy: { attributes: true, relations: true }, DefinesOcurrence: { attributes: false, relations: false } } } as never);
+    const rows: [string, string][] = [["Modelo", models.find((m) => m.id === p.modelId)?.name ?? ""], ["ID no IFC", `#${p.localId}`]];
+    type Node = Record<string, unknown>;
+    const val = (n: Node, k: string) => { const x = n[k] as { value?: unknown } | undefined; return x && typeof x === "object" && "value" in x ? String(x.value) : undefined; };
+    const label: Record<string, string> = { _category: "Tipo IFC", _guid: "GlobalId", Name: "Nome", Description: "Descrição", ObjectType: "Tipo", Tag: "Tag" };
+    const top = (data?.[0] ?? {}) as Node;
+    for (const k of Object.keys(label)) { const v = val(top, k); if (v) rows.push([label[k], v]); }
+    // Property sets: one heading per set, then "property: value" (single values only).
+    const sets = (top.IsDefinedBy as Node[] | undefined) ?? [];
+    for (const set of sets) {
+      const props = (set.HasProperties as Node[] | undefined) ?? (set.Quantities as Node[] | undefined) ?? [];
+      if (!props.length) continue;
+      rows.push([`§ ${val(set, "Name") ?? "Propriedades"}`, ""]);
+      for (const p of props) {
+        const v = val(p, "NominalValue") ?? val(p, "LengthValue") ?? val(p, "AreaValue") ?? val(p, "VolumeValue") ?? val(p, "CountValue") ?? val(p, "WeightValue");
+        if (v !== undefined) rows.push([val(p, "Name") ?? "", v]);
+      }
+    }
+    setProps(rows.slice(0, 200));
+  };
+
+  const merge = async () => {
+    const ready = models.filter((m) => m.frag);
+    if (!ready.length || merging) return;
+    setMerging(true);
+    const t0 = performance.now();
+    say(`Gerando o IFC final de ${ready.length} modelo(s)…`);
+    try {
+      const files = await Promise.all(ready.map(async (m) => ({ name: m.name, bytes: new Uint8Array(await m.ifc.arrayBuffer()), placement: m.placement, excludedIds: m.excluded })));
+      const w = new Worker(new URL("./workers/merge.worker.ts", import.meta.url), { type: "module" });
+      const r = await new Promise<MergeReply>((ok) => { w.onmessage = (e) => ok(e.data); w.onerror = (e) => ok({ ok: false, message: e.message || "o processo de merge parou (memória insuficiente?)" }); w.postMessage({ files } satisfies MergeJob, files.map((f) => f.bytes.buffer)); });
+      w.terminate();
+      if (!r.ok) throw new Error(r.message);
+      r.log.forEach((l) => say(l));
+      const name = ready.length === 1 ? ready[0].name.replace(/\.ifc$/i, "_editado.ifc") : `${project.title || "merge"}_merge.ifc`;
+      setMerged({ bytes: r.bytes, name, entities: r.entityCount });
+      say(`IFC final pronto em ${s(performance.now() - t0)} · ${r.entityCount.toLocaleString("pt-BR")} entidades · ${mb(r.bytes.length)}. A vista já mostra o resultado.`, "ok");
+    } catch (e) { say(`O merge falhou: ${e instanceof Error ? e.message : e}`, "err"); }
+    setMerging(false);
+  };
+
+  const download = () => {
+    if (!merged) return;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([merged.bytes], { type: "application/x-step" }));
+    a.download = merged.name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  };
+
+  const cur = models.find((m) => m.id === sel) ?? null;
+  const step = merged ? 3 : models.length ? 2 : 1;
+  const busy = models.some((m) => !m.frag && m.status !== "Falhou");
+
+  return (
+    <div className="app" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); addFiles(e.dataTransfer.files); }}>
+      <header className="top">
+        <div className="brand">
+          <div className="logo">JB</div>
+          <div>
+            <input className="title" value={project.title} onChange={(e) => setProject((p) => ({ ...p, title: e.target.value }))} aria-label="Título do projeto" />
+            <div className="muted small">{project.saved ? `Salvo às ${project.saved}` : "IFC Merger · Fragments"}</div>
+          </div>
+        </div>
+        <nav className="steps" aria-label="Etapas">
+          {["Arquivos", "Ajustar", "Exportar"].map((t, i) => (
+            <div key={t} className={`step ${step === i + 1 ? "on" : step > i + 1 ? "done" : ""}`}><span>{step > i + 1 ? "✓" : i + 1}</span>{t}</div>
+          ))}
+        </nav>
+        <div className="actions">
+          <div className="pop-wrap">
+            <button className="ghost-btn" onClick={() => setLookOpen((o) => !o)}>Aparência</button>
+            {lookOpen && (
+              <div className="card pop">
+                <b>Aparência</b>
+                <div className="muted small">Tema</div>
+                <div className="seg"><button className={!dark ? "on" : ""} onClick={() => setDark(false)}>Claro</button><button className={dark ? "on" : ""} onClick={() => setDark(true)}>Escuro</button></div>
+                <div className="muted small">Fundo do 3D</div>
+                <div className="swatches">
+                  {(["theme", "sky", "grey", "white", "black"] as Background[]).map((b) => <button key={b} className={`sw sw-${b} ${bg === b ? "on" : ""}`} onClick={() => setBg(b)} title={{ theme: "Tema", sky: "Céu", grey: "Cinza", white: "Branco", black: "Preto" }[b]} />)}
+                </div>
+                <label className="check"><input type="checkbox" checked={grid} onChange={(e) => setGrid(e.target.checked)} /> Mostrar grid</label>
+              </div>
+            )}
+          </div>
+          <button className="primary" disabled={!models.length || busy || merging} onClick={merge}>{merging ? "Gerando…" : models.length === 1 ? "Gerar IFC" : "Iniciar merge"}</button>
+          {merged && <button className="accent" onClick={download}>Baixar IFC</button>}
+        </div>
+      </header>
+
+      <main className="stage" onClick={onPick}>
+        <div ref={host} className="canvas" />
+        {!models.length && (
+          <div className="empty">
+            <label className="drop">
+              <input type="file" accept=".ifc,.IFC" multiple hidden onChange={(e) => e.target.files && addFiles(e.target.files)} />
+              <b>Adicionar arquivos IFC</b>
+              <span className="muted">clique ou arraste aqui · o 1º é a base</span>
+            </label>
+            {resume && <button className="ghost" onClick={() => reopen(resume)}>Continuar “{resume.title}” ({resume.models.length} modelo(s))</button>}
+          </div>
+        )}
+
+        {models.length > 0 && (
+          <aside className={`card side ${sheet ? "" : "closed"}`} onClick={(e) => e.stopPropagation()}>
+            <button className="handle" onClick={() => setSheet((o) => !o)} aria-label="Recolher painel" />
+            <div className="seg tabs"><button className={tab === "models" ? "on" : ""} onClick={() => setTab("models")}>Modelos</button><button className={tab === "elements" ? "on" : ""} onClick={() => setTab("elements")}>Elementos</button></div>
+            {tab === "models" && (
+              <div className="list">
+                {models.map((m, i) => (
+                  <div key={m.id} className={`row ${sel === m.id ? "sel" : ""}`} onClick={() => setSel(m.id)}>
+                    <div className="line">
+                      <span className="dot" style={{ background: m.color }} />
+                      <span className="name" title={m.name}>{m.name}</span>
+                      {i === 0 && <span className="tag">BASE</span>}
+                      <button className="icon sm" title={m.visible ? "Ocultar" : "Mostrar"} onClick={(e) => { e.stopPropagation(); patch(m.id, { visible: !m.visible }); viewer.current?.setVisible(m.id, !m.visible); }}>{m.visible ? "👁" : "◌"}</button>
+                      <button className="icon sm" title="Remover" onClick={(e) => { e.stopPropagation(); remove(m); }}>✕</button>
+                    </div>
+                    <div className="muted small">{mb(m.size)} · {m.status ? `${m.status}${m.pct != null ? ` ${m.pct}%` : "…"}` : `${m.elements.toLocaleString("pt-BR")} elementos`}</div>
+                    {m.pct != null && <div className="bar"><i style={{ width: `${m.pct}%` }} /></div>}
+                    {sel === m.id && m.frag && (
+                      <div className="adjust" onClick={(e) => e.stopPropagation()}>
+                        <b>Ajustes do modelo</b>
+                        <div className="grid3">
+                          {([["dx", "DX (m)"], ["dy", "DY (m)"], ["dz", "DZ (m)"], ["angle", "Ângulo (°)"], ["cx", "Centro X (m)"], ["cy", "Centro Y (m)"]] as const).map(([k, label]) => (
+                            <label key={k}><span>{label}</span><input type="number" step={k === "angle" ? 0.1 : 0.01} value={m.placement[k] ?? 0} onChange={(e) => setPlacement(m, { ...m.placement, [k]: Number(e.target.value) || 0 })} /></label>
+                          ))}
+                        </div>
+                        {models.length > 1 && (
+                          <select value="" onChange={(e) => { const src = models.find((x) => x.id === e.target.value); if (src) setPlacement(m, { ...src.placement }); }}>
+                            <option value="">Copiar encaixe de…</option>
+                            {models.filter((x) => x.id !== m.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                          </select>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ))}
+                <label className="add">
+                  <input type="file" accept=".ifc,.IFC" multiple hidden onChange={(e) => e.target.files && addFiles(e.target.files)} />
+                  + Adicionar arquivos IFC
+                </label>
+              </div>
+            )}
+            {tab === "elements" && (
+              <div className="list">
+                <select value={sel ?? ""} onChange={(e) => setSel(e.target.value)}>{models.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
+                {cur && (
+                  <>
+                    <div className="muted small">O que fica desligado sai da vista e do IFC final.</div>
+                    {Object.entries(cur.cats).sort((a, b) => b[1] - a[1]).map(([c, n]) => (
+                      <label key={c} className="check cat">
+                        <input type="checkbox" checked={!cur.hiddenCats.includes(c)} onChange={(e) => applyCats(cur, e.target.checked ? cur.hiddenCats.filter((x) => x !== c) : [...cur.hiddenCats, c])} />
+                        <span>{c.replace(/^IFC/, "").toLowerCase()}</span><span className="muted">{n.toLocaleString("pt-BR")}</span>
+                      </label>
+                    ))}
+                  </>
+                )}
+              </div>
+            )}
+          </aside>
+        )}
+
+        {picked && props.length > 0 && (
+          <aside className="card props" onClick={(e) => e.stopPropagation()}>
+            <div className="line"><b>Elemento selecionado</b><button className="icon sm" onClick={async () => { await viewer.current?.select(null, picked, new Map(models.map((m) => [m.id, tint ? m.color : null]))); pickedRef.current = null; setPicked(null); }}>✕</button></div>
+            <dl>{props.map(([k, v], i) => k.startsWith("§ ") ? <h4 key={i}>{k.slice(2)}</h4> : <div key={i}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+          </aside>
+        )}
+
+        <div className="card toolbar" onClick={(e) => e.stopPropagation()}>
+          <button onClick={() => viewer.current?.fit()}>Enquadrar</button>
+          <button onClick={() => viewer.current?.view("top")}>Topo</button>
+          <button onClick={() => viewer.current?.view("front")}>Frente</button>
+          <button onClick={() => viewer.current?.view("iso")}>Iso</button>
+          <label className="check"><input type="checkbox" checked={tint} onChange={toggleTint} /> Cor por modelo</label>
+        </div>
+
+        <div className={`card log ${logOpen ? "open" : ""}`} onClick={(e) => e.stopPropagation()}>
+          <button className="loghead" onClick={() => setLogOpen((o) => !o)}>{logOpen ? "▾" : "▸"} Log · {log.length} mensagens{!logOpen && log.length ? ` — ${log[log.length - 1].text}` : ""}</button>
+          {logOpen && <div className="logbody">{[...log].reverse().map((l, i) => <div key={i} className={l.kind}>{l.t} · {l.text}</div>)}</div>}
+        </div>
+      </main>
+    </div>
+  );
+}
