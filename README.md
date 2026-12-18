@@ -1,5 +1,7 @@
 # IFC Merger · Fragments (versão mínima)
 
+**Aplicativo:** https://projestrutural.github.io/ifc-merger-fragments/
+
 Primeira versão utilizável do novo IFC Merger, feita sobre o formato aberto [Fragments](https://github.com/ThatOpen/engine_fragment) (That Open Company). Entrada e saída são sempre IFC; o `.frag` é usado só por dentro, para exibir modelos grandes com fluidez e reabrir projetos sem reconverter.
 
 ## O que faz
