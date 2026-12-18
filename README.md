@@ -1,0 +1,28 @@
+# IFC Merger · Fragments (versão mínima)
+
+Primeira versão utilizável do novo IFC Merger, feita sobre o formato aberto [Fragments](https://github.com/ThatOpen/engine_fragment) (That Open Company). Entrada e saída são sempre IFC; o `.frag` é usado só por dentro, para exibir modelos grandes com fluidez e reabrir projetos sem reconverter.
+
+## O que faz
+- Abre vários IFC (botão ou arrastar); o primeiro é a base.
+- Converte cada IFC para Fragments no próprio navegador, em segundo plano. Os arquivos não saem do computador.
+- Mostra os modelos juntos, com cor por modelo, ocultar, remover, enquadrar e vistas Topo, Frente e Iso.
+- Ajustes do modelo: DX, DY, DZ, ângulo, centro de rotação e "Copiar encaixe de…".
+- Guia Elementos: liga e desliga categorias; o que fica desligado sai da vista e do IFC final. Mobiliário, louças e genéricos começam desligados (genéricos ficam ligados quando o modelo só tem genéricos, como estruturas metálicas).
+- Seleção de elemento com atributos e conjuntos de propriedades.
+- Merge com a mesma lógica do IFC Merger Online (unidades, GUIDs duplicados, posições e filtros) e download do IFC final.
+- Projeto salvo automaticamente no navegador, com os `.frag`: "Continuar" reabre sem reconverter.
+- Tema claro e escuro, fundo do 3D e grid. Layout de computador e celular.
+
+## Desenvolvimento
+```
+npm install
+npm run dev      # http://localhost:5173
+npm run build    # gera dist/
+```
+O build copia para `public/` o WebAssembly da web-ifc e o worker do Fragments.
+
+## Publicação
+O workflow `.github/workflows/pages.yml` publica `dist/` no GitHub Pages a cada push na `main`. Em Settings → Pages, a origem deve ser "GitHub Actions".
+
+## Próximos passos
+Ver o plano "Plano – novo aplicativo IFC com Fragments (That Open)": materiais, caixa de corte, rascunhos/BCF, comparação de revisões, mapa, compartilhamento e apresentação ao vivo, leitura com n−1 núcleos.

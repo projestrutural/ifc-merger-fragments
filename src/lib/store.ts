@@ -1,0 +1,35 @@
+// Projects saved in this browser (IndexedDB): the original IFC (for the merge) and its converted .frag (for the view).
+export interface StoredModel { id: string; name: string; ifc: Blob; frag: Blob; placement: Placement; hiddenCats: string[]; color: string; visible: boolean }
+export interface StoredProject { id: string; title: string; updated: number; models: StoredModel[]; theme?: "light" | "dark" }
+import type { Placement } from "./ifc-merge";
+
+const DB = "ifc-merger-fragments", STORE = "projects";
+function db(): Promise<IDBDatabase> {
+  return new Promise((ok, fail) => {
+    const r = indexedDB.open(DB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: "id" });
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => fail(r.error);
+  });
+}
+// Resolves only when the transaction commits: a quota error shows up as an abort after the request itself succeeded.
+async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const d = await db();
+  return new Promise((ok, fail) => {
+    const t = d.transaction(STORE, mode);
+    const r = fn(t.objectStore(STORE));
+    t.oncomplete = () => ok(r.result);
+    t.onabort = () => fail(t.error ?? r.error ?? new Error("gravação cancelada"));
+    t.onerror = () => fail(t.error ?? r.error);
+  });
+}
+/** Asks the browser to keep the saved projects (not cleared under storage pressure) and reports free space. */
+export async function storageInfo(): Promise<{ persisted: boolean; usedMB: number; quotaMB: number }> {
+  const persisted = (await navigator.storage?.persist?.().catch(() => false)) ?? false;
+  const e = (await navigator.storage?.estimate?.().catch(() => ({}))) ?? {};
+  return { persisted, usedMB: Math.round(((e as StorageEstimate).usage ?? 0) / 1e6), quotaMB: Math.round(((e as StorageEstimate).quota ?? 0) / 1e6) };
+}
+export const saveProject = (p: StoredProject) => tx("readwrite", (s) => s.put(p));
+export const loadProject = (id: string) => tx<StoredProject | undefined>("readonly", (s) => s.get(id));
+export const listProjects = () => tx<StoredProject[]>("readonly", (s) => s.getAll());
+export const deleteProject = (id: string) => tx("readwrite", (s) => s.delete(id));
