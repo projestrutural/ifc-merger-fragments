@@ -1,0 +1,8 @@
+node_modules
+dist
+public/wasm
+public/fragments-worker.mjs
+*.ifc
+*.IFC
+*.frag
+preview.log
