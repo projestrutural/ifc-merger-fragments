@@ -84,3 +84,6 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
 .nogl .drop { cursor: default; max-width: 520px; }
 .dropzone { position: fixed; inset: 8px; z-index: 50; display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: 12px; background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); font-weight: 600; font-size: 14px; pointer-events: none; }
 @media (max-width: 767px) { .viewcube { transform: scale(.72); transform-origin: top right; } }
+.summary { margin-top: 6px; font-family: ui-monospace, "IBM Plex Mono", monospace; font-size: 11px; color: var(--muted); line-height: 1.5; }
+.opacity { margin-top: 6px; display: grid; grid-template-columns: auto 1fr 3em; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
+.opacity input { width: 100%; accent-color: var(--accent); } .opacity .pct { text-align: right; font-family: ui-monospace, monospace; color: var(--text); }

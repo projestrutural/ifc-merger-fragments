@@ -247,8 +247,19 @@ export class Viewer {
   async tint(id: string, color: string | null) {
     const m = this.model(id);
     if (!m) return;
-    if (color) await m.highlight(undefined, { color: new THREE.Color(color), renderedFaces: RenderedFaces.TWO, opacity: 1, transparent: false, preserveOriginalMaterial: false } as never);
-    else await m.resetHighlight();
+    // Colour by model goes on the materials, so transparency and the selection highlight combine with it.
+    if (color) await m.setColor(undefined, new THREE.Color(color) as never);
+    else await m.resetColor(undefined);
+    await this.fragments.update(true);
+    this.request();
+  }
+
+  /** Model transparency, view only: 1 = opaque. */
+  async setOpacity(id: string, opacity: number) {
+    const m = this.model(id);
+    if (!m) return;
+    if (opacity >= 1) await m.resetOpacity(undefined);
+    else await m.setOpacity(undefined, opacity);
     await this.fragments.update(true);
     this.request();
   }
@@ -291,11 +302,15 @@ export class Viewer {
       const m = this.model(prev.modelId);
       if (m) {
         await m.resetHighlight([prev.localId]);
-        const c = tints.get(prev.modelId);
-        if (c) await m.highlight([prev.localId], { color: new THREE.Color(c), renderedFaces: RenderedFaces.TWO, opacity: 1, transparent: false } as never);
+        const c = tints.get(prev.modelId); // the highlight reset also drops the model colour of that element
+        if (c) await m.setColor([prev.localId], new THREE.Color(c) as never);
       }
     }
-    if (p) await this.model(p.modelId)?.highlight([p.localId], { color: new THREE.Color("#ff7a1a"), renderedFaces: RenderedFaces.TWO, opacity: 1, transparent: false } as never);
+    if (p) {
+      const m = this.model(p.modelId);
+      if (tints.get(p.modelId)) await m?.resetColor([p.localId]); // a material colour would hide the highlight
+      await m?.highlight([p.localId], { color: new THREE.Color("#22d3ee"), renderedFaces: RenderedFaces.TWO, opacity: 1, transparent: false } as never);
+    }
     await this.fragments.update(true);
     this.request();
   }

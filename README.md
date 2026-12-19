@@ -8,6 +8,7 @@ Primeira versão utilizável do novo IFC Merger, feita sobre o formato aberto [F
 - Converte cada IFC para Fragments no próprio navegador, em segundo plano. Os arquivos não saem do computador.
 - Mostra os modelos juntos, com cor por modelo, ocultar, remover, enquadrar e vistas Topo, Frente e Iso.
 - ViewCube igual ao do IFC Merger Online: faces, bordas e cantos escolhem a vista; arrastar o cubo gira; o anel N, L, S, O gira em planta (clique numa direção para trazê-la à frente); casa volta à isométrica; setas giram 90°.
+- Cartão de cada modelo com resumo DX, DY, DZ, ângulo e centro; olho; "Ver só este" (deixa só ele visível e enquadra); transparência de 0% a 90% só na vista (duplo clique volta a 0%). Botão Modelos na barra da vista abre a lista.
 - Ajustes do modelo: DX, DY, DZ, ângulo, centro de rotação e "Copiar encaixe de…".
 - Guia Elementos: liga e desliga categorias; o que fica desligado sai da vista e do IFC final. Mobiliário, louças e genéricos começam desligados (genéricos ficam ligados quando o modelo só tem genéricos, como estruturas metálicas).
 - Seleção de elemento com atributos e conjuntos de propriedades.

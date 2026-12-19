@@ -9,16 +9,18 @@ import type { MergeJob, MergeReply } from "./workers/merge.worker";
 // Spaces (rooms) start hidden like in IFC Merger Online: some models carry rooms far from the building. They still go to the merged IFC.
 const VIEW_ONLY = new Set(["IFCSPACE"]);
 const DEFAULT_OFF = ["IFCSPACE", "IFCFURNISHINGELEMENT", "IFCFURNITURE", "IFCSYSTEMFURNITUREELEMENT", "IFCSANITARYTERMINAL", "IFCFLOWTERMINAL", "IFCBUILDINGELEMENTPROXY"];
-const PALETTE = ["#4C7DFF", "#F08A3C", "#2F9E8F", "#C9489B", "#8E6CEF", "#D9A62E", "#4FA3D9", "#7FA33C", "#D9534F", "#6B7A8F"];
+// Same model colours as IFC Merger Online.
+const PALETTE = ["#38bdf8", "#f59e0b", "#e879f9", "#4ade80", "#a78bfa", "#fb7185"];
 const ZERO: Placement = { dx: 0, dy: 0, dz: 0, angle: 0, cx: 0, cy: 0 };
 
 interface Model {
-  id: string; name: string; size: number; ifc: Blob; frag?: Blob; placement: Placement; color: string; visible: boolean;
+  id: string; name: string; size: number; ifc: Blob; frag?: Blob; placement: Placement; color: string; visible: boolean; opacity: number;
   hiddenCats: string[]; excluded: number[]; cats: Record<string, number>; elements: number; status: string; pct?: number;
 }
 interface Log { t: string; text: string; kind?: "ok" | "warn" | "err" }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
+const fmtN = (n: number) => (Math.round(n * 1000) / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 const mb = (n: number) => `${(n / 1e6).toFixed(1).replace(".", ",")} MB`;
 const s = (ms: number) => `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
 const now = () => new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
@@ -81,7 +83,7 @@ export default function App() {
     if (!models.length || models.some((m) => !m.frag)) return;
     const h = setTimeout(async () => {
       try {
-        await saveProject({ id: project.id, title: project.title, updated: Date.now(), models: models.map((m) => ({ id: m.id, name: m.name, ifc: m.ifc, frag: m.frag!, placement: m.placement, hiddenCats: m.hiddenCats, color: m.color, visible: m.visible })) });
+        await saveProject({ id: project.id, title: project.title, updated: Date.now(), models: models.map((m) => ({ id: m.id, name: m.name, ifc: m.ifc, frag: m.frag!, placement: m.placement, hiddenCats: m.hiddenCats, color: m.color, visible: m.visible, opacity: m.opacity })) });
         localStorage.setItem("ifm-last", JSON.stringify({ id: project.id, title: project.title, n: models.length }));
         setProject((p) => ({ ...p, saved: now() }));
       } catch (e) {
@@ -118,6 +120,7 @@ export default function App() {
     patch(m.id, { cats, elements: geo.size, status: "", pct: undefined });
     await applyCats({ ...m, cats }, hidden);
     if (!m.visible) v.setVisible(m.id, false);
+    if (m.opacity < 1) await v.setOpacity(m.id, m.opacity);
     if (tint) await v.tint(m.id, m.color);
     if (first) v.fit();
     say(`${m.name}: aberto em ${s(performance.now() - t0)} · ${geo.size.toLocaleString("pt-BR")} elementos com geometria.`, "ok");
@@ -153,7 +156,7 @@ export default function App() {
     for (const f of list) {
       if (existing.some((m) => m.name === f.name && m.size === f.size)) { say(`${f.name} já está aberto e foi ignorado.`, "warn"); continue; }
       const i = existing.length + added.length;
-      added.push({ id: uid(), name: f.name, size: f.size, ifc: f, placement: { ...ZERO }, color: PALETTE[i % PALETTE.length], visible: true, hiddenCats: [], excluded: [], cats: {}, elements: 0, status: "Na fila" });
+      added.push({ id: uid(), name: f.name, size: f.size, ifc: f, placement: { ...ZERO }, color: PALETTE[i % PALETTE.length], visible: true, opacity: 1, hiddenCats: [], excluded: [], cats: {}, elements: 0, status: "Na fila" });
     }
     if (!added.length) return;
     if (!existing.length) setProject((p) => ({ ...p, title: added[0].name.replace(/\.ifc$/i, "") }));
@@ -169,13 +172,24 @@ export default function App() {
     const p = await loadProject(meta.id);
     if (!p) { say("O projeto salvo não foi encontrado neste navegador.", "err"); return; }
     setProject({ id: p.id, title: p.title });
-    const ms: Model[] = p.models.map((m) => ({ ...m, size: m.ifc.size, excluded: [], cats: {}, elements: 0, status: "Abrindo" }));
+    const ms: Model[] = p.models.map((m) => ({ ...m, opacity: m.opacity ?? 1, size: m.ifc.size, excluded: [], cats: {}, elements: 0, status: "Abrindo" }));
     setModels(ms);
     setSel(ms[0]?.id ?? null);
     const t0 = performance.now();
     for (const [i, m] of ms.entries()) { const frag = new Uint8Array(await m.frag!.arrayBuffer()); await show(m, frag, i === 0); }
     say(`Projeto reaberto em ${s(performance.now() - t0)}, sem reconverter os IFC.`, "ok");
   }, [show, say]);
+
+  const setOpacity = (m: Model, opacity: number) => {
+    patch(m.id, { opacity });
+    void viewer.current?.setOpacity(m.id, opacity);
+  };
+  // "Ver só este": only this model stays visible and the camera frames it.
+  const soloModel = (m: Model) => {
+    for (const x of modelsRef.current) { patch(x.id, { visible: x.id === m.id }); viewer.current?.setVisible(x.id, x.id === m.id); }
+    setSel(m.id);
+    viewer.current?.fit();
+  };
 
   const remove = async (m: Model) => {
     await viewer.current?.remove(m.id);
@@ -344,10 +358,22 @@ export default function App() {
                       <span className="name" title={m.name}>{m.name}</span>
                       {i === 0 && <span className="tag">BASE</span>}
                       <button className="icon sm" title={m.visible ? "Ocultar" : "Mostrar"} onClick={(e) => { e.stopPropagation(); patch(m.id, { visible: !m.visible }); viewer.current?.setVisible(m.id, !m.visible); }}>{m.visible ? "👁" : "◌"}</button>
+                      <button className="icon sm" title="Ver só este" aria-label="Ver só este" onClick={(e) => { e.stopPropagation(); soloModel(m); }}>◎</button>
                       <button className="icon sm" title="Remover" onClick={(e) => { e.stopPropagation(); remove(m); }}>✕</button>
                     </div>
                     <div className="muted small">{mb(m.size)} · {m.status ? `${m.status}${m.pct != null ? ` ${m.pct}%` : "…"}` : `${m.elements.toLocaleString("pt-BR")} elementos`}</div>
                     {m.pct != null && <div className="bar"><i style={{ width: `${m.pct}%` }} /></div>}
+                    <div className="summary">
+                      <div>DX {fmtN(m.placement.dx)} · DY {fmtN(m.placement.dy)} · DZ {fmtN(m.placement.dz ?? 0)} m</div>
+                      <div>Ângulo {fmtN(m.placement.angle)}° · Centro X {fmtN(m.placement.cx ?? 0)} · Y {fmtN(m.placement.cy ?? 0)} m</div>
+                    </div>
+                    {m.frag && (
+                      <div className="opacity" title="Duplo clique volta para 0%" onClick={(e) => e.stopPropagation()} onDoubleClick={() => setOpacity(m, 1)}>
+                        <span>Transparência</span>
+                        <input type="range" min={0} max={90} step={5} aria-label={`Transparência de ${m.name}`} value={Math.round((1 - m.opacity) * 100)} onChange={(e) => setOpacity(m, 1 - Number(e.target.value) / 100)} />
+                        <span className="pct">{Math.round((1 - m.opacity) * 100)}%</span>
+                      </div>
+                    )}
                     {sel === m.id && m.frag && (
                       <div className="adjust" onClick={(e) => e.stopPropagation()}>
                         <b>Ajustes do modelo</b>
@@ -399,6 +425,7 @@ export default function App() {
         )}
 
         <div className="card toolbar" onClick={(e) => e.stopPropagation()}>
+          <button onClick={() => { setTab("models"); setSheet(true); }}>Modelos</button>
           <button onClick={() => viewer.current?.fit()}>Enquadrar</button>
           <label className="check"><input type="checkbox" checked={tint} onChange={toggleTint} /> Cor por modelo</label>
         </div>
