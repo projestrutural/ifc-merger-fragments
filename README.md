@@ -1,11 +1,10 @@
 # IFC Merger · Fragments (versão mínima)
 
-**Aplicativo:** https://projestrutural.github.io/ifc-merger-fragments/
-
 Primeira versão utilizável do novo IFC Merger, feita sobre o formato aberto [Fragments](https://github.com/ThatOpen/engine_fragment) (That Open Company). Entrada e saída são sempre IFC; o `.frag` é usado só por dentro, para exibir modelos grandes com fluidez e reabrir projetos sem reconverter.
 
 ## O que faz
-- Abre vários IFC (botão ou arrastar); o primeiro é a base.
+- Abre vários IFC pelo botão ou arrastando os arquivos para qualquer ponto da tela (aparece o aviso "Solte os arquivos IFC para adicionar"); o primeiro é a base.
+- Navegação igual à do IFC Merger Online: botão esquerdo gira; roda pressionada ou botão direito arrastam (pan); a roda aproxima em direção ao cursor e, perto do centro, continua avançando para entrar nos ambientes; duplo clique leva o centro de giro ao ponto clicado com um voo curto; Esc limpa a seleção. No celular: um dedo gira, dois dedos arrastam e aproximam centrando no que está entre eles, toque duplo voa até o ponto.
 - Converte cada IFC para Fragments no próprio navegador, em segundo plano. Os arquivos não saem do computador.
 - Mostra os modelos juntos, com cor por modelo, ocultar, remover, enquadrar e vistas Topo, Frente e Iso.
 - Ajustes do modelo: DX, DY, DZ, ângulo, centro de rotação e "Copiar encaixe de…".

@@ -22,6 +22,9 @@ export class Viewer {
   private moving = false;
   private disposed = false;
   private readonly fullRatio = Math.min(window.devicePixelRatio || 1, 2);
+  private fly: { t0: number; fromT: THREE.Vector3; toT: THREE.Vector3; fromC: THREE.Vector3; toC: THREE.Vector3 } | null = null;
+  private downAt: { x: number; y: number } | null = null;
+  private readonly fwd = new THREE.Vector3();
   onRender?: () => void;
 
   constructor(private readonly host: HTMLElement, workerUrl: string) {
@@ -31,10 +34,13 @@ export class Viewer {
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 5000);
     this.camera.position.set(40, 30, 40);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    // Same navigation as IFC Merger Online: left turns, wheel-button and right button pan, wheel zooms toward the cursor.
     this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.12;
+    this.controls.dampingFactor = 0.25;
+    this.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
     this.controls.screenSpacePanning = true;
     this.controls.zoomToCursor = true;
+    this.bindPointer();
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8890a0, 2.2));
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
     sun.position.set(50, 80, 30);
@@ -60,6 +66,14 @@ export class Viewer {
     const loop = () => {
       if (this.disposed) return;
       requestAnimationFrame(loop);
+      if (this.fly) {
+        const k = Math.min((performance.now() - this.fly.t0) / 450, 1), ease = 1 - (1 - k) ** 3;
+        this.controls.target.lerpVectors(this.fly.fromT, this.fly.toT, ease);
+        this.camera.position.lerpVectors(this.fly.fromC, this.fly.toC, ease);
+        if (k >= 1) { this.fly = null; this.fragments.update(true); }
+        else this.fragments.update();
+        this.dirty = true;
+      }
       const damping = this.controls.update();
       if (!this.dirty && !damping && !this.moving) return;
       this.dirty = false;
@@ -70,6 +84,83 @@ export class Viewer {
   }
 
   request() { this.dirty = true; }
+
+  /** True when the pointer went up close to where it went down: a click, not the end of an orbit or pan. */
+  isClick(ev: { clientX: number; clientY: number }) {
+    const d = this.downAt;
+    return !d || Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 5;
+  }
+
+  private bindPointer() {
+    const el = this.renderer.domElement;
+    el.addEventListener("contextmenu", (e) => e.preventDefault());
+    el.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });
+    el.addEventListener("pointerdown", (e) => { this.downAt = { x: e.clientX, y: e.clientY }; });
+    // Near the orbit centre the wheel keeps going forward, moving the centre along, so you can walk into rooms.
+    el.addEventListener("wheel", (e) => {
+      if (e.deltaY >= 0) return;
+      this.fly = null;
+      const limit = Math.max(1, this.camera.far / 10000);
+      if (this.camera.position.distanceTo(this.controls.target) > limit) return;
+      this.camera.getWorldDirection(this.fwd);
+      const step = this.fwd.clone().multiplyScalar(limit * 0.6);
+      this.camera.position.add(step); this.controls.target.add(step);
+      this.fragments.update(); this.request();
+    }, { passive: true });
+    // Double click: the point clicked becomes the orbit centre and the camera flies toward it.
+    el.addEventListener("dblclick", (e) => { void this.flyTo(e.clientX, e.clientY); });
+
+    // Touch: gentler speeds than a mouse, a quick double tap flies like a double click,
+    // a pinch re-centres on what is between the fingers and keeps advancing when the normal zoom stalls.
+    const touches = new Map<number, { x: number; y: number }>();
+    let pinchD = 0, lastTap = { t: 0, x: 0, y: 0 };
+    const spread = () => { const [a, b] = [...touches.values()]; return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; };
+    el.addEventListener("pointerdown", (e) => {
+      const touch = e.pointerType === "touch";
+      this.controls.rotateSpeed = touch ? 0.25 : 1;
+      this.controls.panSpeed = touch ? 0.4 : 1;
+      this.controls.zoomSpeed = touch ? 0.6 : 1;
+      if (!touch) return;
+      if (e.isPrimary) { touches.clear(); this.fly = null; }
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.size === 2) {
+        pinchD = spread();
+        const [a, b] = [...touches.values()];
+        void this.pick({ clientX: (a!.x + b!.x) / 2, clientY: (a!.y + b!.y) / 2 }).then((hit) => { if (hit) { this.controls.target.copy(hit.point); this.request(); } });
+      } else if (touches.size === 1) {
+        const now = performance.now();
+        if (now - lastTap.t < 300 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 25) { void this.flyTo(e.clientX, e.clientY); lastTap.t = 0; }
+        else lastTap = { t: now, x: e.clientX, y: e.clientY };
+      }
+    }, { capture: true });
+    el.addEventListener("pointermove", (e) => {
+      if (e.pointerType !== "touch" || !touches.has(e.pointerId)) return;
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.size !== 2) return;
+      const d = spread(), grow = d - pinchD;
+      pinchD = d;
+      if (grow <= 0) return;
+      const limit = Math.max(1, this.camera.far / 10000);
+      if (this.camera.position.distanceTo(this.controls.target) > limit) return;
+      this.camera.getWorldDirection(this.fwd);
+      const step = this.fwd.clone().multiplyScalar((limit * grow) / 40);
+      this.camera.position.add(step); this.controls.target.add(step);
+      this.request();
+    });
+    const up = (e: PointerEvent) => { touches.delete(e.pointerId); if (touches.size === 2) pinchD = spread(); };
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  }
+
+  /** Flies the camera so the model point under (x, y) becomes the orbit centre. */
+  async flyTo(x: number, y: number) {
+    const hit = await this.pick({ clientX: x, clientY: y });
+    if (!hit) return;
+    const off = this.camera.position.clone().sub(this.controls.target);
+    const d = Math.max(this.camera.position.distanceTo(hit.point) * 0.25, 2);
+    this.fly = { t0: performance.now(), fromT: this.controls.target.clone(), toT: hit.point.clone(), fromC: this.camera.position.clone(), toC: hit.point.clone().add(off.setLength(d)) };
+    this.request();
+  }
 
   private resize() {
     const w = this.host.clientWidth || 1, h = this.host.clientHeight || 1;
@@ -183,6 +274,7 @@ export class Viewer {
   }
 
   fit() {
+    this.fly = null;
     const box = new THREE.Box3();
     for (const [, m] of this.fragments.models.list) if (m.object.visible) { m.object.updateMatrixWorld(true); const base = this.base.get(m.modelId); const rel = base ? m.object.matrixWorld.clone().multiply(base.clone().invert()) : new THREE.Matrix4(); box.union(m.box.clone().applyMatrix4(rel)); }
     if (box.isEmpty()) return;
@@ -199,12 +291,11 @@ export class Viewer {
     this.request();
   }
 
+  /** Standard views turn around the current orbit centre with the same short flight as a double click. */
   view(dir: "top" | "front" | "right" | "iso") {
-    const t = this.controls.target, d = this.camera.position.distanceTo(t);
-    const v = { top: new THREE.Vector3(0, 1, 0.0001), front: new THREE.Vector3(0, 0, 1), right: new THREE.Vector3(1, 0, 0), iso: new THREE.Vector3(0.7, 0.55, 0.7).normalize() }[dir];
-    this.camera.position.copy(t).add(v.multiplyScalar(d));
-    this.controls.update();
-    this.fragments.update(true);
+    const t = this.controls.target.clone(), d = this.camera.position.distanceTo(t);
+    const v = { top: new THREE.Vector3(0, 1, 0.001), front: new THREE.Vector3(0, 0, 1), right: new THREE.Vector3(1, 0, 0), iso: new THREE.Vector3(0.7, 0.55, 0.7).normalize() }[dir];
+    this.fly = { t0: performance.now(), fromT: t.clone(), toT: t.clone(), fromC: this.camera.position.clone(), toC: t.clone().add(v.normalize().multiplyScalar(d)) };
     this.request();
   }
 

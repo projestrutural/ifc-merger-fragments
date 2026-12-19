@@ -82,3 +82,4 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
 
 .nogl { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; }
 .nogl .drop { cursor: default; max-width: 520px; }
+.dropzone { position: fixed; inset: 8px; z-index: 50; display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: 12px; background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); font-weight: 600; font-size: 14px; pointer-events: none; }

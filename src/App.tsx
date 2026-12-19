@@ -29,6 +29,7 @@ export default function App() {
   const viewer = useRef<Viewer | null>(null);
   const [models, setModels] = useState<Model[]>([]);
   const [noGL, setNoGL] = useState(false);
+  const [drag, setDrag] = useState(false);
   const modelsRef = useRef<Model[]>([]);
   modelsRef.current = models;
   const [sel, setSel] = useState<string | null>(null);
@@ -39,6 +40,8 @@ export default function App() {
   const [bg, setBg] = useState<Background>(() => (localStorage.getItem("ifm-bg") as Background) || "theme");
   const [grid, setGrid] = useState(() => localStorage.getItem("ifm-grid") !== "0");
   const [tint, setTint] = useState(true);
+  const tintRef = useRef(true);
+  tintRef.current = tint;
   const [lookOpen, setLookOpen] = useState(false);
   const [picked, setPicked] = useState<Picked | null>(null);
   const pickedRef = useRef<Picked | null>(null);
@@ -59,6 +62,7 @@ export default function App() {
     catch { setNoGL(true); return; }
     storageInfo().catch(() => {});
     viewer.current = v;
+    if (new URLSearchParams(location.search).has("debug")) (window as unknown as { viewer: Viewer }).viewer = v; // for automated checks
     // The last project's name is kept apart so "Continuar" shows at once; its files load only when chosen.
     try { const last = JSON.parse(localStorage.getItem("ifm-last") || "null") as { id: string; title: string; n: number } | null; if (last?.n) setResume({ id: last.id, title: last.title, updated: 0, models: Array(last.n) } as StoredProject); } catch { /* no saved project */ }
     return () => v.dispose();
@@ -142,7 +146,7 @@ export default function App() {
 
   const addFiles = useCallback(async (files: FileList | File[]) => {
     const list = [...files].filter((f) => /\.ifc$/i.test(f.name));
-    if (!list.length) return;
+    if (!list.length) { say("Só arquivos .ifc podem ser adicionados.", "warn"); return; }
     setResume(null);
     const existing = modelsRef.current;
     const added: Model[] = [];
@@ -188,9 +192,23 @@ export default function App() {
     for (const m of models) await viewer.current?.tint(m.id, on ? m.color : null);
   };
 
+  const clearPick = useCallback(async () => {
+    const v = viewer.current;
+    if (!v || !pickedRef.current) return;
+    await v.select(null, pickedRef.current, new Map(modelsRef.current.map((m) => [m.id, tintRef.current ? m.color : null])));
+    pickedRef.current = null;
+    setPicked(null);
+  }, []);
+  // Esc clears the selection, as in IFC Merger Online.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") void clearPick(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [clearPick]);
+
   const onPick = async (e: React.MouseEvent) => {
     const v = viewer.current;
-    if (!v || (e.target as HTMLElement).tagName !== "CANVAS") return;
+    if (!v || (e.target as HTMLElement).tagName !== "CANVAS" || !v.isClick(e)) return;
     const p = await v.pick(e);
     await v.select(p, pickedRef.current, new Map(models.map((m) => [m.id, tint ? m.color : null])));
     pickedRef.current = p;
@@ -231,7 +249,7 @@ export default function App() {
       w.terminate();
       if (!r.ok) throw new Error(r.message);
       r.log.forEach((l) => say(l));
-      const name = ready.length === 1 ? ready[0].name.replace(/\.ifc$/i, "_editado.ifc") : `${project.title || "merge"}_merge.ifc`;
+      const name = ready.length === 1 ? ready[0].name.replace(/\.ifc$/i, "_editado.ifc") : (project.title ? `${project.title}_merged_output.ifc` : "merged_output.ifc");
       setMerged({ bytes: r.bytes, name, entities: r.entityCount });
       say(`IFC final pronto em ${s(performance.now() - t0)} · ${r.entityCount.toLocaleString("pt-BR")} entidades · ${mb(r.bytes.length)}. A vista já mostra o resultado.`, "ok");
     } catch (e) { say(`O merge falhou: ${e instanceof Error ? e.message : e}`, "err"); }
@@ -259,7 +277,13 @@ export default function App() {
   );
 
   return (
-    <div className="app" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); addFiles(e.dataTransfer.files); }}>
+    <div
+      className="app"
+      onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDrag(true); } }}
+      onDragLeave={(e) => { if (!e.relatedTarget) setDrag(false); }}
+      onDrop={(e) => { e.preventDefault(); setDrag(false); if (e.dataTransfer.files.length) void addFiles(e.dataTransfer.files); }}
+    >
+      {drag && <div className="dropzone">Solte os arquivos IFC para adicionar</div>}
       <header className="top">
         <div className="brand">
           <div className="logo">JB</div>
@@ -369,7 +393,7 @@ export default function App() {
 
         {picked && props.length > 0 && (
           <aside className="card props" onClick={(e) => e.stopPropagation()}>
-            <div className="line"><b>Elemento selecionado</b><button className="icon sm" onClick={async () => { await viewer.current?.select(null, picked, new Map(models.map((m) => [m.id, tint ? m.color : null]))); pickedRef.current = null; setPicked(null); }}>✕</button></div>
+            <div className="line"><b>Elemento selecionado</b><button className="icon sm" onClick={() => void clearPick()}>✕</button></div>
             <dl>{props.map(([k, v], i) => k.startsWith("§ ") ? <h4 key={i}>{k.slice(2)}</h4> : <div key={i}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
           </aside>
         )}
