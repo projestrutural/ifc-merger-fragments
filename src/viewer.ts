@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { FragmentsModels, RenderedFaces, type FragmentsModel } from "@thatopen/fragments";
 import type { Placement } from "./lib/ifc-merge";
+import { buildViewCube } from "./viewcube";
 
 export interface Picked { modelId: string; localId: number; point: THREE.Vector3 }
 export type Background = "theme" | "sky" | "grey" | "white" | "black";
@@ -25,6 +26,8 @@ export class Viewer {
   private fly: { t0: number; fromT: THREE.Vector3; toT: THREE.Vector3; fromC: THREE.Vector3; toC: THREE.Vector3 } | null = null;
   private downAt: { x: number; y: number } | null = null;
   private readonly fwd = new THREE.Vector3();
+  private readonly cube: ReturnType<typeof buildViewCube>;
+  private cubeKey = "";
   onRender?: () => void;
 
   constructor(private readonly host: HTMLElement, workerUrl: string) {
@@ -41,6 +44,27 @@ export class Viewer {
     this.controls.screenSpacePanning = true;
     this.controls.zoomToCursor = true;
     this.bindPointer();
+    this.cube = buildViewCube((dir) => {
+      const t = this.controls.target.clone(), d = this.camera.position.distanceTo(t);
+      const v = new THREE.Vector3(...dir);
+      if (Math.abs(v.y) > 0.99) v.z += 0.001; // keep OrbitControls away from the pole
+      this.fly = { t0: performance.now(), fromT: t.clone(), toT: t.clone(), fromC: this.camera.position.clone(), toC: t.clone().add(v.normalize().multiplyScalar(d)) };
+      this.request();
+    }, (rad, animate) => {
+      const t = this.controls.target.clone();
+      const off = this.camera.position.clone().sub(t).applyAxisAngle(new THREE.Vector3(0, 1, 0), rad);
+      if (animate) this.fly = { t0: performance.now(), fromT: t.clone(), toT: t.clone(), fromC: this.camera.position.clone(), toC: t.clone().add(off) };
+      else { this.camera.position.copy(t).add(off); this.controls.update(); this.fragments.update(); }
+      this.request();
+    }, (dAz, dPolar) => {
+      this.fly = null;
+      const t = this.controls.target, off = this.camera.position.clone().sub(t);
+      const sph = new THREE.Spherical().setFromVector3(off);
+      sph.theta += dAz; sph.phi = Math.min(Math.PI - 0.01, Math.max(0.01, sph.phi + dPolar));
+      this.camera.position.copy(t).add(new THREE.Vector3().setFromSpherical(sph)); this.controls.update();
+      this.fragments.update(); this.request();
+    });
+    host.parentElement!.appendChild(this.cube.root);
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8890a0, 2.2));
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
     sun.position.set(50, 80, 30);
@@ -75,6 +99,9 @@ export class Viewer {
         this.dirty = true;
       }
       const damping = this.controls.update();
+      this.camera.updateMatrixWorld();
+      const e = this.camera.matrixWorldInverse.elements, k = e.slice(0, 11).map((x) => x.toFixed(3)).join();
+      if (k !== this.cubeKey) { this.cubeKey = k; this.cube.turn(e); }
       if (!this.dirty && !damping && !this.moving) return;
       this.dirty = false;
       this.renderer.render(this.scene, this.camera);
@@ -302,5 +329,8 @@ export class Viewer {
   /** How many draw calls the last frame took (for the status line). */
   get drawCalls() { return this.renderer.info.render.calls; }
 
-  dispose() { this.disposed = true; this.controls.dispose(); this.renderer.dispose(); this.fragments.dispose(); }
+  /** Home view of the ViewCube: isometric around the current orbit centre. */
+  home() { this.view("iso"); }
+
+  dispose() { this.cube.root.remove(); this.disposed = true; this.controls.dispose(); this.renderer.dispose(); this.fragments.dispose(); }
 }

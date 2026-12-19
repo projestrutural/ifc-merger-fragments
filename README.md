@@ -7,6 +7,7 @@ Primeira versão utilizável do novo IFC Merger, feita sobre o formato aberto [F
 - Navegação igual à do IFC Merger Online: botão esquerdo gira; roda pressionada ou botão direito arrastam (pan); a roda aproxima em direção ao cursor e, perto do centro, continua avançando para entrar nos ambientes; duplo clique leva o centro de giro ao ponto clicado com um voo curto; Esc limpa a seleção. No celular: um dedo gira, dois dedos arrastam e aproximam centrando no que está entre eles, toque duplo voa até o ponto.
 - Converte cada IFC para Fragments no próprio navegador, em segundo plano. Os arquivos não saem do computador.
 - Mostra os modelos juntos, com cor por modelo, ocultar, remover, enquadrar e vistas Topo, Frente e Iso.
+- ViewCube igual ao do IFC Merger Online: faces, bordas e cantos escolhem a vista; arrastar o cubo gira; o anel N, L, S, O gira em planta (clique numa direção para trazê-la à frente); casa volta à isométrica; setas giram 90°.
 - Ajustes do modelo: DX, DY, DZ, ângulo, centro de rotação e "Copiar encaixe de…".
 - Guia Elementos: liga e desliga categorias; o que fica desligado sai da vista e do IFC final. Mobiliário, louças e genéricos começam desligados (genéricos ficam ligados quando o modelo só tem genéricos, como estruturas metálicas).
 - Seleção de elemento com atributos e conjuntos de propriedades.

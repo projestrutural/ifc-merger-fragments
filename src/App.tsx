@@ -400,9 +400,6 @@ export default function App() {
 
         <div className="card toolbar" onClick={(e) => e.stopPropagation()}>
           <button onClick={() => viewer.current?.fit()}>Enquadrar</button>
-          <button onClick={() => viewer.current?.view("top")}>Topo</button>
-          <button onClick={() => viewer.current?.view("front")}>Frente</button>
-          <button onClick={() => viewer.current?.view("iso")}>Iso</button>
           <label className="check"><input type="checkbox" checked={tint} onChange={toggleTint} /> Cor por modelo</label>
         </div>
 
