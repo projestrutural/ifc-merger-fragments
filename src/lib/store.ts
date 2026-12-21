@@ -1,5 +1,5 @@
 // Projects saved in this browser (IndexedDB): the original IFC (for the merge) and its converted .frag (for the view).
-export interface StoredModel { id: string; name: string; ifc: Blob; frag: Blob; placement: Placement; hiddenCats: string[]; color: string; visible: boolean; opacity?: number; filters?: ElementFilters }
+export interface StoredModel { id: string; name: string; ifc: Blob; frag: Blob; placement: Placement; hiddenCats: string[]; color: string; visible: boolean; opacity?: number; filters?: ElementFilters; ghost?: number[] }
 export interface StoredProject { id: string; title: string; updated: number; models: StoredModel[]; theme?: "light" | "dark" }
 import type { Placement } from "./ifc-merge";
 import type { ElementFilters } from "./ifc-categories";

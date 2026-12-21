@@ -27,6 +27,10 @@ export class Viewer {
   private fly: { t0: number; fromT: THREE.Vector3; toT: THREE.Vector3; fromC: THREE.Vector3; toC: THREE.Vector3 } | null = null;
   private downAt: { x: number; y: number } | null = null;
   private readonly fwd = new THREE.Vector3();
+  private readonly offset = new Map<string, THREE.Vector3>();
+  private origin: THREE.Vector3 | null = null;
+  private readonly ghosts = new Map<string, number[]>();
+  private readonly opacities = new Map<string, number>();
   private readonly cube: ReturnType<typeof buildViewCube>;
   private cubeKey = "";
   onRender?: () => void;
@@ -212,6 +216,10 @@ export class Viewer {
     const model = await this.fragments.load(frag, { modelId: id, camera: this.camera });
     model.object.updateMatrix();
     this.base.set(id, model.object.matrix.clone());
+    // The .frag stores its geometry shifted by its own offset; the first model's offset becomes the scene origin.
+    const c = (await model.getCoordinates()).slice(0, 3);
+    this.offset.set(id, new THREE.Vector3(c[0] ?? 0, c[1] ?? 0, c[2] ?? 0));
+    if (!this.origin) this.origin = this.offset.get(id)!.clone();
     this.place(id, placement);
     await this.fragments.update(true);
     this.request();
@@ -222,20 +230,23 @@ export class Viewer {
     const m = this.model(id);
     if (m) this.scene.remove(m.object);
     this.base.delete(id);
+    this.offset.delete(id);
     await this.fragments.disposeModel(id);
     this.request();
   }
 
   /** IFC placement (metres, Z up, angle CCW around Z about cx, cy) applied on top of the model's own coordination. */
   place(id: string, p: Placement) {
-    const m = this.model(id), base = this.base.get(id);
-    if (!m || !base) return;
+    const m = this.model(id), off = this.offset.get(id);
+    if (!m || !off || !this.origin) return;
     // IFC (x, y, z) is three (x, z, -y): a CCW turn around IFC Z is a positive turn around three Y.
     const cx = p.cx ?? 0, cy = p.cy ?? 0;
     const mat = new THREE.Matrix4().makeTranslation(p.dx + cx, p.dz ?? 0, -(p.dy + cy))
       .multiply(new THREE.Matrix4().makeRotationY((p.angle * Math.PI) / 180))
-      .multiply(new THREE.Matrix4().makeTranslation(-cx, 0, cy))
-      .multiply(base);
+      .multiply(new THREE.Matrix4().makeTranslation(-cx, 0, cy));
+    // Placement acts on the file's own coordinates (as in the merge), then the shared origin keeps numbers small.
+    mat.premultiply(new THREE.Matrix4().makeTranslation(this.origin.x, this.origin.y, this.origin.z))
+      .multiply(new THREE.Matrix4().makeTranslation(-off.x, -off.y, -off.z));
     m.object.matrixAutoUpdate = false;
     m.object.matrix.copy(mat);
     m.object.matrixWorldNeedsUpdate = true;
@@ -259,8 +270,11 @@ export class Viewer {
   async setOpacity(id: string, opacity: number) {
     const m = this.model(id);
     if (!m) return;
+    this.opacities.set(id, opacity);
     if (opacity >= 1) await m.resetOpacity(undefined);
     else await m.setOpacity(undefined, opacity);
+    const g = this.ghosts.get(id);
+    if (g?.length) await m.setOpacity(g, Math.min(opacity, 0.15));
     await this.fragments.update(true);
     this.request();
   }
@@ -314,6 +328,33 @@ export class Viewer {
     if (hidden.length) await m.setVisible(hidden, false);
     await this.fragments.update(true);
     this.request();
+  }
+
+  /** Elements made see-through one by one (0.15, as in IFC Merger Online), on top of the model transparency. */
+  async setGhost(id: string, ids: number[]) {
+    this.ghosts.set(id, ids);
+    await this.setOpacity(id, this.opacities.get(id) ?? 1);
+  }
+
+  /** Three (Y up) point → IFC axes (Z up). */
+  private static ifc(v: THREE.Vector3): [number, number, number] { return [v.x, -v.z, v.y]; }
+
+  /** Coordinates of a picked element: in the file's own axes and in the scene (after the model's placement). */
+  async coordinates(p: Picked) {
+    const m = this.model(p.modelId), off = this.offset.get(p.modelId);
+    if (!m || !off || !this.origin) return null;
+    m.object.updateMatrixWorld(true);
+    const toFrag = m.object.matrixWorld.clone().invert();
+    const local = (frag: THREE.Vector3) => Viewer.ifc(frag.clone().sub(off));
+    const scene = (frag: THREE.Vector3) => Viewer.ifc(frag.clone().applyMatrix4(m.object.matrixWorld).sub(this.origin!));
+    const pf = p.point.clone().applyMatrix4(toFrag);
+    const b = await m.getMergedBox([p.localId]);
+    const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new THREE.Vector3(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z));
+    const box = (f: (v: THREE.Vector3) => [number, number, number]) => {
+      const pts = corners.map(f), min = [0, 1, 2].map((k) => Math.min(...pts.map((q) => q[k]!))), max = [0, 1, 2].map((k) => Math.max(...pts.map((q) => q[k]!)));
+      return { min, max, center: min.map((v, k) => (v + max[k]!) / 2) };
+    };
+    return { pointLocal: local(pf), pointScene: scene(pf), boxLocal: box(local), boxScene: box(scene) };
   }
 
   /** Item ids of the given IFC categories, without touching visibility. */
@@ -370,7 +411,8 @@ export class Viewer {
   fit() {
     this.fly = null;
     const box = new THREE.Box3();
-    for (const [, m] of this.fragments.models.list) if (m.object.visible) { m.object.updateMatrixWorld(true); const base = this.base.get(m.modelId); const rel = base ? m.object.matrixWorld.clone().multiply(base.clone().invert()) : new THREE.Matrix4(); box.union(m.box.clone().applyMatrix4(rel)); }
+    // model.box is in the .frag's own space: the model's matrix takes it to the scene.
+    for (const [, m] of this.fragments.models.list) if (m.object.visible) { m.object.updateMatrixWorld(true); box.union(m.box.clone().applyMatrix4(m.object.matrixWorld)); }
     if (box.isEmpty()) return;
     const c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2;
     const d = r / Math.sin((this.camera.fov * Math.PI) / 360);
