@@ -6,6 +6,7 @@ import type { ConvertJob, ConvertReply } from "./workers/convert.worker";
 import type { MergeJob, MergeReply } from "./workers/merge.worker";
 import ElementsPanel from "./ElementsPanel";
 import SelectionPanel, { type SelInfo, type V3 } from "./SelectionPanel";
+import SectionPanel, { type SectionState } from "./SectionPanel";
 import type { PlacementReply } from "./workers/placement.worker";
 import { BUILTIN_PROFILES, defaultFilters, EMPTY_FILTERS, excludedIds, mergeExcludedIds, type ElementFilters, type ElementMeta, type FilterProfile } from "./lib/ifc-categories";
 
@@ -60,6 +61,16 @@ export default function App() {
   const pickedRef = useRef<Picked | null>(null);
   const [props, setProps] = useState<[string, string][]>([]);
   const [selInfo, setSelInfo] = useState<SelInfo | null>(null);
+  // Section box (view only), as in IFC Merger Online: the toolbar button turns it on fitted to the models.
+  const [section, setSection] = useState<SectionState | null>(null);
+  const [capsBusy, setCapsBusy] = useState(false);
+  useEffect(() => { viewer.current?.setSection(section?.box ?? null, section?.show, section?.fill, section?.hatch); }, [section]);
+  const toggleSection = () => {
+    if (section) { setSection(null); return; }
+    const box = viewer.current?.sectionFit();
+    if (box) setSection({ box, show: true, fill: true, hatch: false });
+    else say("Adicione um modelo para usar a caixa de corte.", "warn");
+  };
   const [merged, setMerged] = useState<{ bytes: Uint8Array; name: string; entities: number } | null>(null);
   const [merging, setMerging] = useState(false);
   const [project, setProject] = useState<{ id: string; title: string; saved?: string }>({ id: uid(), title: "Novo projeto" });
@@ -76,6 +87,8 @@ export default function App() {
     catch { setNoGL(true); return; }
     storageInfo().catch(() => {});
     viewer.current = v;
+    v.onSectionChange = (box) => setSection((s) => (s ? { ...s, box } : s));
+    v.onCapsBusy = setCapsBusy;
     if (new URLSearchParams(location.search).has("debug")) (window as unknown as { viewer: Viewer }).viewer = v; // for automated checks
     // The last project's name is kept apart so "Continuar" shows at once; its files load only when chosen.
     try { const last = JSON.parse(localStorage.getItem("ifm-last") || "null") as { id: string; title: string; n: number } | null; if (last?.n) setResume({ id: last.id, title: last.title, updated: 0, models: Array(last.n) } as StoredProject); } catch { /* no saved project */ }
@@ -95,7 +108,7 @@ export default function App() {
     if (!models.length || models.some((m) => !m.frag)) return;
     const h = setTimeout(async () => {
       try {
-        await saveProject({ id: project.id, title: project.title, updated: Date.now(), models: models.map((m) => ({ id: m.id, name: m.name, ifc: m.ifc, frag: m.frag!, placement: m.placement, hiddenCats: m.filters?.types ?? [], filters: m.filters ?? undefined, ghost: m.ghost, color: m.color, visible: m.visible, opacity: m.opacity })) });
+        await saveProject({ id: project.id, title: project.title, updated: Date.now(), models: models.map((m) => ({ id: m.id, name: m.name, ifc: m.ifc, frag: m.frag!, placement: m.placement, hiddenCats: m.filters?.types ?? [], filters: m.filters ?? undefined, ghost: m.ghost, color: m.color, visible: m.visible, opacity: m.opacity })), section: section ?? undefined });
         localStorage.setItem("ifm-last", JSON.stringify({ id: project.id, title: project.title, n: models.length }));
         setProject((p) => ({ ...p, saved: now() }));
       } catch (e) {
@@ -104,7 +117,7 @@ export default function App() {
       }
     }, 2500);
     return () => clearTimeout(h);
-  }, [models, project.id, project.title, say]);
+  }, [models, project.id, project.title, say, section]);
 
   // Same rules as IFC Merger Online: what is switched off leaves the view and the merged IFC (spaces only the view).
   const applyFilters = useCallback(async (m: Model, f: ElementFilters, meta = m.meta) => {
@@ -187,6 +200,7 @@ export default function App() {
     setSel(ms[0]?.id ?? null);
     const t0 = performance.now();
     for (const [i, m] of ms.entries()) { const frag = new Uint8Array(await m.frag!.arrayBuffer()); await show(m, frag, i === 0); }
+    setSection(p.section ?? null);
     say(`Projeto reaberto em ${s(performance.now() - t0)}, sem reconverter os IFC.`, "ok");
   }, [show, say]);
 
@@ -296,6 +310,8 @@ export default function App() {
     const nf = fam ? { ...f, families: [...new Set([...f.families, fam.key])] } : { ...f, ids: [...new Set([...(f.ids ?? []), p.localId])] };
     await clearPick();
     await applyFilters(m, nf);
+    const left = (p.stacked ?? []).filter((x) => !(m.meta ? excludedIds(m.meta, nf).has(x) : false));
+    if (left.length) say(`   ↳ Ainda há ${left.length} elemento(s) sobreposto(s) neste ponto, que podem parecer o mesmo. Clique de novo para selecionar o próximo ou use "Ocultar tudo neste ponto".`);
     say(all ? `🙈 Ocultados: todos do tipo ${selInfo?.type ?? ""} ${selInfo?.name ?? ""}` : `🙈 Ocultado: ${selInfo?.type ?? ""} ${selInfo?.name ?? ""}`);
   };
   const setGhost = (m: Model, ids: number[]) => { patch(m.id, { ghost: ids }); void viewer.current?.setGhost(m.id, ids); };
@@ -305,6 +321,25 @@ export default function App() {
     const ids = all ? (sameFamily(m, p.localId)?.ids ?? [p.localId]) : [p.localId];
     await clearPick();
     setGhost(m, [...new Set([...m.ghost, ...ids])]);
+  };
+
+  const selModel = picked ? models.find((m) => m.id === picked.modelId) : undefined;
+  const selStorey = picked ? selModel?.meta?.find((x) => x.id === picked.localId)?.storey : undefined;
+  const cutStorey = async () => {
+    if (!picked || !selStorey || !selModel?.meta || !section) return;
+    const ids = selModel.meta.filter((x) => x.storey === selStorey).map((x) => x.id);
+    const z = await viewer.current?.zRange(selModel.id, ids);
+    if (!z) return;
+    setSection({ ...section, box: { min: [section.box.min[0], section.box.min[1], z[0] - 0.02], max: [section.box.max[0], section.box.max[1], z[1] + 0.02] } });
+    say(`✂️ Caixa de corte limitada ao pavimento ${selStorey}`);
+  };
+  const hideStack = async () => {
+    const p = pickedRef.current, m = modelsRef.current.find((x) => x.id === p?.modelId);
+    if (!p || !m) return;
+    const f = m.filters ?? EMPTY_FILTERS, ids = [p.localId, ...(p.stacked ?? [])];
+    await clearPick();
+    await applyFilters(m, { ...f, ids: [...new Set([...(f.ids ?? []), ...ids])] });
+    say(`🙈 Ocultados ${ids.length} elementos sobrepostos neste ponto`);
   };
 
   const merge = async () => {
@@ -468,13 +503,19 @@ export default function App() {
           </aside>
         )}
 
+        {section && (
+          <SectionPanel s={section} busy={capsBusy} storey={selStorey} onChange={setSection}
+            onFit={() => { const box = viewer.current?.sectionFit(); if (box) setSection((s) => (s ? { ...s, box } : s)); }}
+            onStorey={() => void cutStorey()} />
+        )}
         {picked && selInfo && (
-          <SelectionPanel sel={selInfo} props={props} onCenter={centerAt} onHide={(all) => void hideSel(all)} onGhost={(all) => void ghostSel(all)} onClose={() => void clearPick()} />
+          <SelectionPanel sel={selInfo} props={props} stacked={picked.stacked?.length ?? 0} onHideStack={() => void hideStack()} onCenter={centerAt} onHide={(all) => void hideSel(all)} onGhost={(all) => void ghostSel(all)} onClose={() => void clearPick()} />
         )}
 
         <div className="card toolbar" onClick={(e) => e.stopPropagation()}>
           <button onClick={() => { setTab("models"); setSheet(true); }}>Modelos</button>
           <button onClick={() => viewer.current?.fit()}>Enquadrar</button>
+          <button className={section ? "on" : ""} aria-pressed={!!section} onClick={toggleSection}>Caixa de corte</button>
           <label className="check"><input type="checkbox" checked={tint} onChange={toggleTint} /> Cor por modelo</label>
         </div>
 

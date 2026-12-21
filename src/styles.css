@@ -122,3 +122,13 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
 .sel-grid { display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px; align-items: center; border-top: 1px solid var(--rule); padding-top: 8px; }
 .psets { margin: 0; border-top: 1px solid var(--rule); padding-top: 6px; }
 @media (max-width: 767px) { .props { width: auto; } }
+/* Section box panel (port of IFC Merger Online) */
+.section { position: absolute; left: 332px; top: 16px; width: 290px; padding: 12px; z-index: 3; font-size: 12px; display: flex; flex-direction: column; gap: 8px; }
+.section .title { margin: 0; }
+.sec-grid { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) minmax(0, 1fr); gap: 6px; align-items: center; }
+.sec-grid input { height: 28px; min-width: 0; border: 1px solid var(--rule); border-radius: 7px; background: var(--card); color: var(--ink); padding: 0 6px; font-family: ui-monospace, monospace; font-size: 12px; }
+.line.wrap { flex-wrap: wrap; gap: 6px 10px; }
+.toolbar button.on { background: var(--accent); color: #fff; }
+.stack-note { grid-column: 1 / -1; margin: 0; padding: 6px 8px; border-radius: 7px; background: rgba(245, 158, 11, .12); color: #b45309; font-size: 11px; }
+.link.inline { display: inline; color: var(--accent); text-decoration: underline; font-size: 11px; }
+@media (max-width: 767px) { .section { left: 8px; right: 8px; top: auto; bottom: 64px; width: auto; } }

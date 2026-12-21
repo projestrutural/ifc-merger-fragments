@@ -15,9 +15,10 @@ const fmtV = (v: readonly number[] | null) => (v ? v.map(f3).join("; ") : "calcu
 interface Props {
   sel: SelInfo; props: [string, string][];
   onCenter: (p: V3) => void; onHide: (all: boolean) => void; onGhost: (all: boolean) => void; onClose: () => void;
+  stacked: number; onHideStack: () => void;
 }
 
-export default function SelectionPanel({ sel, props, onCenter, onHide, onGhost, onClose }: Props) {
+export default function SelectionPanel({ sel, props, onCenter, onHide, onGhost, onClose, stacked, onHideStack }: Props) {
   const [tab, setTab] = useState<"local" | "world">("local");
   const local = tab === "local";
   const point = local ? sel.pointLocal : sel.pointScene;
@@ -66,6 +67,12 @@ export default function SelectionPanel({ sel, props, onCenter, onHide, onGhost, 
         <span className="muted">Ocultar</span>
         <button className="ghost" onClick={() => onHide(false)}>Só este elemento</button>
         <button className="ghost" onClick={() => onHide(true)}>Todos do mesmo tipo</button>
+        {stacked > 0 && (
+          <p className="stack-note">
+            Há mais {stacked} elemento(s) logo atrás deste ponto. Ao ocultar só este, o de trás pode parecer o mesmo.{" "}
+            <button className="link inline" onClick={onHideStack}>Ocultar tudo neste ponto ({stacked + 1})</button>
+          </p>
+        )}
         <span className="muted">Transparente</span>
         <button className="ghost" aria-label="Transparente: só este elemento" onClick={() => onGhost(false)}>Só este elemento</button>
         <button className="ghost" aria-label="Transparente: todos do mesmo tipo" onClick={() => onGhost(true)}>Todos do mesmo tipo</button>
