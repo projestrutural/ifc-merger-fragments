@@ -4,18 +4,18 @@ import type { Placement } from "./lib/ifc-merge";
 import { loadProject, saveProject, storageInfo, type StoredProject } from "./lib/store";
 import type { ConvertJob, ConvertReply } from "./workers/convert.worker";
 import type { MergeJob, MergeReply } from "./workers/merge.worker";
+import ElementsPanel from "./ElementsPanel";
+import { BUILTIN_PROFILES, defaultFilters, EMPTY_FILTERS, excludedIds, mergeExcludedIds, type ElementFilters, type ElementMeta, type FilterProfile } from "./lib/ifc-categories";
 
 // Types that start hidden (out of the view and of the merge), as in IFC Merger Online.
 // Spaces (rooms) start hidden like in IFC Merger Online: some models carry rooms far from the building. They still go to the merged IFC.
-const VIEW_ONLY = new Set(["IFCSPACE"]);
-const DEFAULT_OFF = ["IFCSPACE", "IFCFURNISHINGELEMENT", "IFCFURNITURE", "IFCSYSTEMFURNITUREELEMENT", "IFCSANITARYTERMINAL", "IFCFLOWTERMINAL", "IFCBUILDINGELEMENTPROXY"];
 // Same model colours as IFC Merger Online.
 const PALETTE = ["#38bdf8", "#f59e0b", "#e879f9", "#4ade80", "#a78bfa", "#fb7185"];
 const ZERO: Placement = { dx: 0, dy: 0, dz: 0, angle: 0, cx: 0, cy: 0 };
 
 interface Model {
   id: string; name: string; size: number; ifc: Blob; frag?: Blob; placement: Placement; color: string; visible: boolean; opacity: number;
-  hiddenCats: string[]; excluded: number[]; cats: Record<string, number>; elements: number; status: string; pct?: number;
+  filters: ElementFilters | null; meta?: ElementMeta[]; excluded: number[]; out: number; elements: number; status: string; pct?: number;
 }
 interface Log { t: string; text: string; kind?: "ok" | "warn" | "err" }
 
@@ -32,6 +32,10 @@ export default function App() {
   const [models, setModels] = useState<Model[]>([]);
   const [noGL, setNoGL] = useState(false);
   const [drag, setDrag] = useState(false);
+  // Filter profiles: the two built-in ones plus the user's own, kept in this browser.
+  const [own, setOwn] = useState<FilterProfile[]>(() => { try { return JSON.parse(localStorage.getItem("ifm-profiles") ?? "[]"); } catch { return []; } });
+  const profiles = [...BUILTIN_PROFILES, ...own.filter((p) => !BUILTIN_PROFILES.some((b) => b.name === p.name))];
+  const saveProfiles = (all: FilterProfile[]) => { const mine = all.filter((p) => !p.builtin); setOwn(mine); try { localStorage.setItem("ifm-profiles", JSON.stringify(mine)); } catch { /* private mode */ } };
   const modelsRef = useRef<Model[]>([]);
   modelsRef.current = models;
   const [sel, setSel] = useState<string | null>(null);
@@ -83,7 +87,7 @@ export default function App() {
     if (!models.length || models.some((m) => !m.frag)) return;
     const h = setTimeout(async () => {
       try {
-        await saveProject({ id: project.id, title: project.title, updated: Date.now(), models: models.map((m) => ({ id: m.id, name: m.name, ifc: m.ifc, frag: m.frag!, placement: m.placement, hiddenCats: m.hiddenCats, color: m.color, visible: m.visible, opacity: m.opacity })) });
+        await saveProject({ id: project.id, title: project.title, updated: Date.now(), models: models.map((m) => ({ id: m.id, name: m.name, ifc: m.ifc, frag: m.frag!, placement: m.placement, hiddenCats: m.filters?.types ?? [], filters: m.filters ?? undefined, color: m.color, visible: m.visible, opacity: m.opacity })) });
         localStorage.setItem("ifm-last", JSON.stringify({ id: project.id, title: project.title, n: models.length }));
         setProject((p) => ({ ...p, saved: now() }));
       } catch (e) {
@@ -94,12 +98,12 @@ export default function App() {
     return () => clearTimeout(h);
   }, [models, project.id, project.title, say]);
 
-  const applyCats = useCallback(async (m: Model, hidden: string[]) => {
-    const v = viewer.current!;
-    const hiddenIds = await v.hideCategories(m.id, hidden);
-    const mergeOut = hidden.filter((c) => !VIEW_ONLY.has(c));
-    const excluded = mergeOut.length === hidden.length ? hiddenIds : await v.categoryIds(m.id, mergeOut);
-    patch(m.id, { hiddenCats: hidden, excluded });
+  // Same rules as IFC Merger Online: what is switched off leaves the view and the merged IFC (spaces only the view).
+  const applyFilters = useCallback(async (m: Model, f: ElementFilters, meta = m.meta) => {
+    if (!meta) return;
+    const out = excludedIds(meta, f);
+    await viewer.current!.setHidden(m.id, [...out]);
+    patch(m.id, { filters: f, excluded: [...mergeExcludedIds(meta, f)], out: out.size });
     setMerged(null);
   }, [patch]);
 
@@ -107,24 +111,21 @@ export default function App() {
     const v = viewer.current!;
     const t0 = performance.now();
     const model = await v.load(m.id, frag, m.placement);
-    const cats: Record<string, number> = {};
-    const geo = new Set(await model.getItemsIdsWithGeometry());
-    const byCat = await model.getItemsOfCategories([/.*/]);
-    for (const [c, ids] of Object.entries(byCat)) { const n = ids.filter((i) => geo.has(i)).length; if (n) cats[c] = n; }
-    let hidden = m.hiddenCats.length ? m.hiddenCats : DEFAULT_OFF.filter((c) => cats[c]);
-    const visibleLeft = Object.entries(cats).filter(([c]) => !hidden.includes(c)).reduce((a, [, n]) => a + n, 0);
-    if (!m.hiddenCats.length && visibleLeft === 0 && cats.IFCBUILDINGELEMENTPROXY) {
-      hidden = hidden.filter((c) => c !== "IFCBUILDINGELEMENTPROXY");
-      say(`${m.name}: todos os elementos são genéricos (IfcBuildingElementProxy), então foram mantidos ligados.`, "warn");
+    const meta = await v.elementMeta(m.id);
+    let f = m.filters;
+    if (!f) {
+      const d = defaultFilters(meta);
+      f = d.filters;
+      if (d.proxiesKept) say(`${m.name}: todos os elementos são genéricos (IfcBuildingElementProxy), então foram mantidos ligados.`, "warn");
     }
-    patch(m.id, { cats, elements: geo.size, status: "", pct: undefined });
-    await applyCats({ ...m, cats }, hidden);
+    patch(m.id, { meta, elements: meta.length, status: "", pct: undefined });
+    await applyFilters(m, f, meta);
     if (!m.visible) v.setVisible(m.id, false);
     if (m.opacity < 1) await v.setOpacity(m.id, m.opacity);
     if (tint) await v.tint(m.id, m.color);
     if (first) v.fit();
-    say(`${m.name}: aberto em ${s(performance.now() - t0)} · ${geo.size.toLocaleString("pt-BR")} elementos com geometria.`, "ok");
-  }, [applyCats, patch, say, tint]);
+    say(`${m.name}: aberto em ${s(performance.now() - t0)} · ${meta.length.toLocaleString("pt-BR")} elementos com geometria.`, "ok");
+  }, [applyFilters, patch, say, tint]);
 
   const convert = useCallback((m: Model) => {
     queue.current = queue.current.then(() => new Promise<void>((done) => {
@@ -156,7 +157,7 @@ export default function App() {
     for (const f of list) {
       if (existing.some((m) => m.name === f.name && m.size === f.size)) { say(`${f.name} já está aberto e foi ignorado.`, "warn"); continue; }
       const i = existing.length + added.length;
-      added.push({ id: uid(), name: f.name, size: f.size, ifc: f, placement: { ...ZERO }, color: PALETTE[i % PALETTE.length], visible: true, opacity: 1, hiddenCats: [], excluded: [], cats: {}, elements: 0, status: "Na fila" });
+      added.push({ id: uid(), name: f.name, size: f.size, ifc: f, placement: { ...ZERO }, color: PALETTE[i % PALETTE.length], visible: true, opacity: 1, filters: null, excluded: [], out: 0, elements: 0, status: "Na fila" });
     }
     if (!added.length) return;
     if (!existing.length) setProject((p) => ({ ...p, title: added[0].name.replace(/\.ifc$/i, "") }));
@@ -172,7 +173,7 @@ export default function App() {
     const p = await loadProject(meta.id);
     if (!p) { say("O projeto salvo não foi encontrado neste navegador.", "err"); return; }
     setProject({ id: p.id, title: p.title });
-    const ms: Model[] = p.models.map((m) => ({ ...m, opacity: m.opacity ?? 1, size: m.ifc.size, excluded: [], cats: {}, elements: 0, status: "Abrindo" }));
+    const ms: Model[] = p.models.map((m) => ({ ...m, opacity: m.opacity ?? 1, filters: m.filters ?? { ...EMPTY_FILTERS, types: m.hiddenCats }, size: m.ifc.size, excluded: [], out: 0, elements: 0, status: "Abrindo" }));
     setModels(ms);
     setSel(ms[0]?.id ?? null);
     const t0 = performance.now();
@@ -361,7 +362,7 @@ export default function App() {
                       <button className="icon sm" title="Ver só este" aria-label="Ver só este" onClick={(e) => { e.stopPropagation(); soloModel(m); }}>◎</button>
                       <button className="icon sm" title="Remover" onClick={(e) => { e.stopPropagation(); remove(m); }}>✕</button>
                     </div>
-                    <div className="muted small">{mb(m.size)} · {m.status ? `${m.status}${m.pct != null ? ` ${m.pct}%` : "…"}` : `${m.elements.toLocaleString("pt-BR")} elementos`}</div>
+                    <div className="muted small">{mb(m.size)} · {m.status ? `${m.status}${m.pct != null ? ` ${m.pct}%` : "…"}` : `${m.elements.toLocaleString("pt-BR")} elementos${m.out ? ` · ${m.out.toLocaleString("pt-BR")} fora` : ""}`}</div>
                     {m.pct != null && <div className="bar"><i style={{ width: `${m.pct}%` }} /></div>}
                     <div className="summary">
                       <div>DX {fmtN(m.placement.dx)} · DY {fmtN(m.placement.dy)} · DZ {fmtN(m.placement.dz ?? 0)} m</div>
@@ -399,20 +400,13 @@ export default function App() {
               </div>
             )}
             {tab === "elements" && (
-              <div className="list">
-                <select value={sel ?? ""} onChange={(e) => setSel(e.target.value)}>{models.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
-                {cur && (
-                  <>
-                    <div className="muted small">O que fica desligado sai da vista e do IFC final (exceto espaços, que só saem da vista).</div>
-                    {Object.entries(cur.cats).sort((a, b) => b[1] - a[1]).map(([c, n]) => (
-                      <label key={c} className="check cat">
-                        <input type="checkbox" checked={!cur.hiddenCats.includes(c)} onChange={(e) => applyCats(cur, e.target.checked ? cur.hiddenCats.filter((x) => x !== c) : [...cur.hiddenCats, c])} />
-                        <span>{c.replace(/^IFC/, "").toLowerCase()}{VIEW_ONLY.has(c) && <span className="muted"> · só na vista, sempre vai para o IFC</span>}</span><span className="muted">{n.toLocaleString("pt-BR")}</span>
-                      </label>
-                    ))}
-                  </>
-                )}
-              </div>
+              <ElementsPanel
+                models={models.filter((m) => m.frag).map((m) => ({ id: m.id, name: m.name, meta: m.meta, filters: m.filters ?? EMPTY_FILTERS }))}
+                picked={sel} onPick={setSel} profiles={profiles}
+                onChange={(id, f) => { const m = modelsRef.current.find((x) => x.id === id); if (m) void applyFilters(m, f); }}
+                onSaveProfile={(p) => saveProfiles([...profiles.filter((x) => x.name !== p.name), p])}
+                onDeleteProfile={(name) => saveProfiles(profiles.filter((x) => x.name !== name))}
+              />
             )}
           </aside>
         )}

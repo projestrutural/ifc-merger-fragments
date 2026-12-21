@@ -30,7 +30,7 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
 .empty { position: absolute; inset: 0; display: grid; place-content: center; gap: 16px; justify-items: center; }
 .drop { display: grid; gap: 6px; justify-items: center; padding: 40px 56px; border: 2px dashed var(--rule); border-radius: 16px; background: var(--card); cursor: pointer; }
 .drop b { color: var(--accent); font-size: 16px; }
-.side { position: absolute; left: 16px; top: 16px; width: 300px; max-height: calc(100% - 288px); display: flex; flex-direction: column; overflow: hidden; z-index: 3; }
+.side { position: absolute; left: 16px; top: 16px; width: 300px; max-height: calc(100% - 96px); display: flex; flex-direction: column; overflow: hidden; z-index: 3; }
 .handle { display: none; }
 .seg { display: flex; gap: 4px; background: var(--soft); border-radius: 8px; padding: 3px; }
 .seg button { flex: 1; padding: 6px 8px; border-radius: 6px; font-size: 13px; color: var(--muted); } .seg button.on { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
@@ -86,4 +86,29 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
 @media (max-width: 767px) { .viewcube { transform: scale(.72); transform-origin: top right; } }
 .summary { margin-top: 6px; font-family: ui-monospace, "IBM Plex Mono", monospace; font-size: 11px; color: var(--muted); line-height: 1.5; }
 .opacity { margin-top: 6px; display: grid; grid-template-columns: auto 1fr 3em; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
-.opacity input { width: 100%; accent-color: var(--accent); } .opacity .pct { text-align: right; font-family: ui-monospace, monospace; color: var(--text); }
+.opacity input { width: 100%; accent-color: var(--accent); } .opacity .pct { text-align: right; font-family: ui-monospace, monospace; color: var(--ink); }
+/* Elements tab (port of IFC Merger Online) */
+.elements { overflow: auto; padding: 0 12px 12px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.elements select, .elements .search, .profiles input { height: 32px; border: 1px solid var(--rule); border-radius: 8px; background: var(--card); color: var(--ink); padding: 0 8px; font-size: 13px; min-width: 0; }
+.elements .search { width: 100%; box-sizing: border-box; }
+.elements .out { margin-left: auto; font-size: 11px; }
+.mono { font-family: ui-monospace, "IBM Plex Mono", monospace; } .caps { text-transform: uppercase; letter-spacing: .06em; font-size: 11px; margin: 0; }
+.ghost { height: 28px; padding: 0 10px; border-radius: 7px; background: var(--soft); color: var(--ink); font-size: 12px; } .ghost:hover { background: var(--rule); } .ghost:disabled { opacity: .5; }
+.link { background: none; color: var(--ink); font-size: 13px; display: flex; align-items: center; gap: 4px; min-width: 0; text-align: left; padding: 0; }
+.groups { display: flex; flex-direction: column; gap: 4px; }
+.grow-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 7px; font-size: 13px; }
+.grow-row.item, .groups > .grow-row { grid-template-columns: minmax(0, 1fr) auto auto; cursor: pointer; } .grow-row.item:hover { background: var(--soft); }
+.profiles .grow-row, .hidden-groups .grow-row { grid-template-columns: minmax(0, 1fr) auto auto; } .hidden-groups .grow-row.leaf { grid-template-columns: minmax(0, 1fr) auto; padding-left: 22px; }
+.txt { min-width: 0; display: flex; flex-direction: column; } .txt > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .txt small { font-size: 10px; }
+.txt small.warn { white-space: normal; color: #d97706; }
+.storey { border: 1px solid var(--rule); border-radius: 8px; } .storey .sub { border-top: 1px solid var(--rule); padding: 4px 0 4px 18px; }
+.chev { background: none; color: var(--muted); font-size: 16px; line-height: 1; width: 16px; display: inline-block; transition: transform .15s; } .chev.open { transform: rotate(90deg); }
+.chip { margin-left: 4px; padding: 0 4px; border-radius: 4px; background: var(--soft); }
+.hidden-groups { background: var(--soft); border-radius: 8px; padding: 4px 6px; } .hidden-groups > .line { justify-content: space-between; } .hg-list { max-height: 240px; overflow: auto; }
+.profiles { border-top: 1px solid var(--rule); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; } .profiles .line input { flex: 1; } .profiles .line button { height: 32px; padding: 0 10px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; } .profiles .line button:disabled { opacity: .45; }
+.switch { appearance: none; width: 30px; height: 18px; border-radius: 9px; background: var(--rule); position: relative; cursor: pointer; transition: background .15s; margin: 0; flex: none; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: left .15s; }
+.switch:checked { background: var(--accent); } .switch:checked::after { left: 14px; }
+
+.elements { flex: 1; }
+.hidden-groups .link.txt { flex-direction: row; align-items: center; } .hidden-groups .link.txt > span[title] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; } .hidden-groups .link.txt small { flex: none; }
