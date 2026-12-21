@@ -10,7 +10,8 @@ const FIELD: Record<Mode, "types" | "storeys" | "families"> = { type: "types", s
 const MODES: [Mode, string][] = [["storey", "Pavimento"], ["type", "Categoria"], ["family", "Família/tipo"]];
 
 interface Props {
-  models: { id: string; name: string; meta?: ElementMeta[]; filters: ElementFilters }[];
+  models: { id: string; name: string; meta?: ElementMeta[]; filters: ElementFilters; ghost: number[] }[];
+  onGhost: (id: string, ids: number[]) => void;
   picked: string | null;
   onPick: (id: string) => void;
   profiles: FilterProfile[];
@@ -23,7 +24,7 @@ const Switch = ({ on, label, onChange }: { on: boolean; label: string; onChange:
   <input type="checkbox" role="switch" className="switch" aria-label={label} checked={on} onChange={(e) => onChange(e.target.checked)} />
 );
 
-export default function ElementsPanel({ models, picked, onPick, profiles, onChange, onSaveProfile, onDeleteProfile }: Props) {
+export default function ElementsPanel({ models, picked, onPick, onGhost, profiles, onChange, onSaveProfile, onDeleteProfile }: Props) {
   const [mode, setMode] = useState<Mode>("storey");
   const [q, setQ] = useState("");
   const [profileName, setProfileName] = useState("");
@@ -68,6 +69,9 @@ export default function ElementsPanel({ models, picked, onPick, profiles, onChan
       {outIds.length > 0 && list && (
         <HiddenGroups title="Ocultados" ids={outIds} meta={list} allLabel="Mostrar todos" oneLabel="Mostrar"
           onSet={(keep) => { const k = new Set(keep); onChange(id, keep.length ? restoreIds(list, f, outIds.filter((x) => !k.has(x))) : { ...EMPTY_FILTERS }); }} />
+      )}
+      {(cur?.ghost.length ?? 0) > 0 && list && (
+        <HiddenGroups title="Transparentes" ids={cur!.ghost} meta={list} allLabel="Restaurar todos" oneLabel="Restaurar" onSet={(keep) => onGhost(id, keep)} />
       )}
       <div className="groups">
         {!list && <p className="muted small">Carregando elementos…</p>}

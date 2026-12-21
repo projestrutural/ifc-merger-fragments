@@ -112,3 +112,13 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
 
 .elements { flex: 1; }
 .hidden-groups .link.txt { flex-direction: row; align-items: center; } .hidden-groups .link.txt > span[title] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; } .hidden-groups .link.txt small { flex: none; }
+/* Selection panel (port of IFC Merger Online) */
+.props { width: 380px; display: flex; flex-direction: column; gap: 8px; }
+.sel-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: start; } .sel-head b { font-size: 13px; }
+.props .seg button { font-size: 11px; }
+.coords { margin: 0; font-size: 11px; display: flex; flex-direction: column; gap: 3px; }
+.props .coords > div { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 6px; } .coords dt { font-family: inherit; color: var(--muted); font-family: system-ui, sans-serif; } .coords dd { margin: 0; overflow-wrap: anywhere; }
+.sel-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.sel-grid { display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px; align-items: center; border-top: 1px solid var(--rule); padding-top: 8px; }
+.psets { margin: 0; border-top: 1px solid var(--rule); padding-top: 6px; }
+@media (max-width: 767px) { .props { width: auto; } }

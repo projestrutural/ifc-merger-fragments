@@ -5,6 +5,8 @@ import { loadProject, saveProject, storageInfo, type StoredProject } from "./lib
 import type { ConvertJob, ConvertReply } from "./workers/convert.worker";
 import type { MergeJob, MergeReply } from "./workers/merge.worker";
 import ElementsPanel from "./ElementsPanel";
+import SelectionPanel, { type SelInfo, type V3 } from "./SelectionPanel";
+import type { PlacementReply } from "./workers/placement.worker";
 import { BUILTIN_PROFILES, defaultFilters, EMPTY_FILTERS, excludedIds, mergeExcludedIds, type ElementFilters, type ElementMeta, type FilterProfile } from "./lib/ifc-categories";
 
 // Types that start hidden (out of the view and of the merge), as in IFC Merger Online.
@@ -15,11 +17,16 @@ const ZERO: Placement = { dx: 0, dy: 0, dz: 0, angle: 0, cx: 0, cy: 0 };
 
 interface Model {
   id: string; name: string; size: number; ifc: Blob; frag?: Blob; placement: Placement; color: string; visible: boolean; opacity: number;
-  filters: ElementFilters | null; meta?: ElementMeta[]; excluded: number[]; out: number; elements: number; status: string; pct?: number;
+  filters: ElementFilters | null; meta?: ElementMeta[]; ghost: number[]; excluded: number[]; out: number; elements: number; status: string; pct?: number;
 }
 interface Log { t: string; text: string; kind?: "ok" | "warn" | "err" }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
+/** IFC point in the file's axes → scene, with the merge's placement (turn about the centre, then shift). */
+const toScene = (q: V3, p: Placement): V3 => {
+  const a = (p.angle * Math.PI) / 180, cx = p.cx ?? 0, cy = p.cy ?? 0, x = q[0] - cx, y = q[1] - cy;
+  return [x * Math.cos(a) - y * Math.sin(a) + cx + p.dx, x * Math.sin(a) + y * Math.cos(a) + cy + p.dy, q[2] + (p.dz ?? 0)];
+};
 const fmtN = (n: number) => (Math.round(n * 1000) / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 const mb = (n: number) => `${(n / 1e6).toFixed(1).replace(".", ",")} MB`;
 const s = (ms: number) => `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
@@ -52,6 +59,7 @@ export default function App() {
   const [picked, setPicked] = useState<Picked | null>(null);
   const pickedRef = useRef<Picked | null>(null);
   const [props, setProps] = useState<[string, string][]>([]);
+  const [selInfo, setSelInfo] = useState<SelInfo | null>(null);
   const [merged, setMerged] = useState<{ bytes: Uint8Array; name: string; entities: number } | null>(null);
   const [merging, setMerging] = useState(false);
   const [project, setProject] = useState<{ id: string; title: string; saved?: string }>({ id: uid(), title: "Novo projeto" });
@@ -87,7 +95,7 @@ export default function App() {
     if (!models.length || models.some((m) => !m.frag)) return;
     const h = setTimeout(async () => {
       try {
-        await saveProject({ id: project.id, title: project.title, updated: Date.now(), models: models.map((m) => ({ id: m.id, name: m.name, ifc: m.ifc, frag: m.frag!, placement: m.placement, hiddenCats: m.filters?.types ?? [], filters: m.filters ?? undefined, color: m.color, visible: m.visible, opacity: m.opacity })) });
+        await saveProject({ id: project.id, title: project.title, updated: Date.now(), models: models.map((m) => ({ id: m.id, name: m.name, ifc: m.ifc, frag: m.frag!, placement: m.placement, hiddenCats: m.filters?.types ?? [], filters: m.filters ?? undefined, ghost: m.ghost, color: m.color, visible: m.visible, opacity: m.opacity })) });
         localStorage.setItem("ifm-last", JSON.stringify({ id: project.id, title: project.title, n: models.length }));
         setProject((p) => ({ ...p, saved: now() }));
       } catch (e) {
@@ -121,6 +129,7 @@ export default function App() {
     patch(m.id, { meta, elements: meta.length, status: "", pct: undefined });
     await applyFilters(m, f, meta);
     if (!m.visible) v.setVisible(m.id, false);
+    if (m.ghost.length) await v.setGhost(m.id, m.ghost);
     if (m.opacity < 1) await v.setOpacity(m.id, m.opacity);
     if (tint) await v.tint(m.id, m.color);
     if (first) v.fit();
@@ -157,7 +166,7 @@ export default function App() {
     for (const f of list) {
       if (existing.some((m) => m.name === f.name && m.size === f.size)) { say(`${f.name} já está aberto e foi ignorado.`, "warn"); continue; }
       const i = existing.length + added.length;
-      added.push({ id: uid(), name: f.name, size: f.size, ifc: f, placement: { ...ZERO }, color: PALETTE[i % PALETTE.length], visible: true, opacity: 1, filters: null, excluded: [], out: 0, elements: 0, status: "Na fila" });
+      added.push({ id: uid(), name: f.name, size: f.size, ifc: f, placement: { ...ZERO }, color: PALETTE[i % PALETTE.length], visible: true, opacity: 1, ghost: [], filters: null, excluded: [], out: 0, elements: 0, status: "Na fila" });
     }
     if (!added.length) return;
     if (!existing.length) setProject((p) => ({ ...p, title: added[0].name.replace(/\.ifc$/i, "") }));
@@ -173,7 +182,7 @@ export default function App() {
     const p = await loadProject(meta.id);
     if (!p) { say("O projeto salvo não foi encontrado neste navegador.", "err"); return; }
     setProject({ id: p.id, title: p.title });
-    const ms: Model[] = p.models.map((m) => ({ ...m, opacity: m.opacity ?? 1, filters: m.filters ?? { ...EMPTY_FILTERS, types: m.hiddenCats }, size: m.ifc.size, excluded: [], out: 0, elements: 0, status: "Abrindo" }));
+    const ms: Model[] = p.models.map((m) => ({ ...m, ghost: m.ghost ?? [], opacity: m.opacity ?? 1, filters: m.filters ?? { ...EMPTY_FILTERS, types: m.hiddenCats }, size: m.ifc.size, excluded: [], out: 0, elements: 0, status: "Abrindo" }));
     setModels(ms);
     setSel(ms[0]?.id ?? null);
     const t0 = performance.now();
@@ -213,6 +222,7 @@ export default function App() {
     await v.select(null, pickedRef.current, new Map(modelsRef.current.map((m) => [m.id, tintRef.current ? m.color : null])));
     pickedRef.current = null;
     setPicked(null);
+    setSelInfo(null);
   }, []);
   // Esc clears the selection, as in IFC Merger Online.
   useEffect(() => {
@@ -229,13 +239,30 @@ export default function App() {
     pickedRef.current = p;
     setPicked(p);
     setProps([]);
+    setSelInfo(null);
     if (!p) return;
+    const model = models.find((m) => m.id === p.modelId);
     const data = await v.model(p.modelId)?.getItemsData([p.localId], { attributesDefault: true, relations: { IsDefinedBy: { attributes: true, relations: true }, DefinesOcurrence: { attributes: false, relations: false } } } as never);
-    const rows: [string, string][] = [["Modelo", models.find((m) => m.id === p.modelId)?.name ?? ""], ["ID no IFC", `#${p.localId}`]];
+    const rows: [string, string][] = [];
     type Node = Record<string, unknown>;
     const val = (n: Node, k: string) => { const x = n[k] as { value?: unknown } | undefined; return x && typeof x === "object" && "value" in x ? String(x.value) : undefined; };
-    const label: Record<string, string> = { _category: "Tipo IFC", _guid: "GlobalId", Name: "Nome", Description: "Descrição", ObjectType: "Tipo", Tag: "Tag" };
+    const label: Record<string, string> = { _guid: "GlobalId", Description: "Descrição", ObjectType: "Tipo", Tag: "Tag" };
     const top = (data?.[0] ?? {}) as Node;
+    const c = await v.coordinates(p);
+    if (c && model) {
+      const info: SelInfo = { type: val(top, "_category") ?? "", name: val(top, "Name") ?? "", id: p.localId, model: model.name, ...c, insertionLocal: null, insertionScene: null };
+      setSelInfo(info);
+      // Insertion point: read from the IFC text in a worker (the .frag has no placements).
+      const w = new Worker(new URL("./workers/placement.worker.ts", import.meta.url), { type: "module" });
+      w.onmessage = (ev: MessageEvent<PlacementReply>) => {
+        w.terminate();
+        if (pickedRef.current !== p) return;
+        if (!ev.data.ok) { setSelInfo((s) => (s ? { ...s, insertionError: ev.data.ok ? undefined : ev.data.message } : s)); return; }
+        const q = ev.data.point;
+        setSelInfo((s) => (s ? { ...s, insertionLocal: q, insertionScene: toScene(q, model.placement) } : s));
+      };
+      w.postMessage({ file: model.ifc, id: p.localId });
+    }
     for (const k of Object.keys(label)) { const v = val(top, k); if (v) rows.push([label[k], v]); }
     // Property sets: one heading per set, then "property: value" (single values only).
     const sets = (top.IsDefinedBy as Node[] | undefined) ?? [];
@@ -249,6 +276,35 @@ export default function App() {
       }
     }
     setProps(rows.slice(0, 200));
+  };
+
+  const centerAt = (q: V3) => {
+    const m = modelsRef.current.find((x) => x.id === pickedRef.current?.modelId);
+    if (!m) return;
+    const r = (n: number) => Math.round(n * 1000) / 1000;
+    setPlacement(m, { ...m.placement, cx: r(q[0]), cy: r(q[1]) });
+    say(`🎯 Centro de rotação definido em (${fmtN(q[0])}, ${fmtN(q[1])})`);
+  };
+  const sameFamily = (m: Model, id: number) => {
+    const me = m.meta?.find((x) => x.id === id);
+    return me ? { key: `${me.type}|${me.family}`, ids: m.meta!.filter((x) => x.type === me.type && x.family === me.family).map((x) => x.id) } : null;
+  };
+  const hideSel = async (all: boolean) => {
+    const p = pickedRef.current, m = modelsRef.current.find((x) => x.id === p?.modelId);
+    if (!p || !m) return;
+    const f = m.filters ?? EMPTY_FILTERS, fam = all ? sameFamily(m, p.localId) : null;
+    const nf = fam ? { ...f, families: [...new Set([...f.families, fam.key])] } : { ...f, ids: [...new Set([...(f.ids ?? []), p.localId])] };
+    await clearPick();
+    await applyFilters(m, nf);
+    say(all ? `🙈 Ocultados: todos do tipo ${selInfo?.type ?? ""} ${selInfo?.name ?? ""}` : `🙈 Ocultado: ${selInfo?.type ?? ""} ${selInfo?.name ?? ""}`);
+  };
+  const setGhost = (m: Model, ids: number[]) => { patch(m.id, { ghost: ids }); void viewer.current?.setGhost(m.id, ids); };
+  const ghostSel = async (all: boolean) => {
+    const p = pickedRef.current, m = modelsRef.current.find((x) => x.id === p?.modelId);
+    if (!p || !m) return;
+    const ids = all ? (sameFamily(m, p.localId)?.ids ?? [p.localId]) : [p.localId];
+    await clearPick();
+    setGhost(m, [...new Set([...m.ghost, ...ids])]);
   };
 
   const merge = async () => {
@@ -401,7 +457,8 @@ export default function App() {
             )}
             {tab === "elements" && (
               <ElementsPanel
-                models={models.filter((m) => m.frag).map((m) => ({ id: m.id, name: m.name, meta: m.meta, filters: m.filters ?? EMPTY_FILTERS }))}
+                models={models.filter((m) => m.frag).map((m) => ({ id: m.id, name: m.name, meta: m.meta, filters: m.filters ?? EMPTY_FILTERS, ghost: m.ghost }))}
+                onGhost={(id, ids) => { const m = modelsRef.current.find((x) => x.id === id); if (m) setGhost(m, ids); }}
                 picked={sel} onPick={setSel} profiles={profiles}
                 onChange={(id, f) => { const m = modelsRef.current.find((x) => x.id === id); if (m) void applyFilters(m, f); }}
                 onSaveProfile={(p) => saveProfiles([...profiles.filter((x) => x.name !== p.name), p])}
@@ -411,11 +468,8 @@ export default function App() {
           </aside>
         )}
 
-        {picked && props.length > 0 && (
-          <aside className="card props" onClick={(e) => e.stopPropagation()}>
-            <div className="line"><b>Elemento selecionado</b><button className="icon sm" onClick={() => void clearPick()}>✕</button></div>
-            <dl>{props.map(([k, v], i) => k.startsWith("§ ") ? <h4 key={i}>{k.slice(2)}</h4> : <div key={i}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-          </aside>
+        {picked && selInfo && (
+          <SelectionPanel sel={selInfo} props={props} onCenter={centerAt} onHide={(all) => void hideSel(all)} onGhost={(all) => void ghostSel(all)} onClose={() => void clearPick()} />
         )}
 
         <div className="card toolbar" onClick={(e) => e.stopPropagation()}>
