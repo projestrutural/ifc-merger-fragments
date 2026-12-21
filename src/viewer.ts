@@ -6,8 +6,15 @@ import { FragmentsModels, RenderedFaces, type FragmentsModel } from "@thatopen/f
 import type { Placement } from "./lib/ifc-merge";
 import { buildViewCube } from "./viewcube";
 import type { ElementMeta } from "./lib/ifc-categories";
+import type { CapsReply } from "./workers/section-caps.worker";
 
-export interface Picked { modelId: string; localId: number; point: THREE.Vector3 }
+/** Section box in scene metres, IFC axes (Z up), as in IFC Merger Online. View only. */
+export interface SectionBox { min: [number, number, number]; max: [number, number, number] }
+export type Face = { axis: 0 | 1 | 2; side: "min" | "max" };
+export const FACES: Face[] = [0, 1, 2].flatMap((axis) => (["min", "max"] as const).map((side) => ({ axis: axis as 0 | 1 | 2, side })));
+const OVERLAY = 1; // camera layer drawn without the cut: grid, section box, caps
+
+export interface Picked { modelId: string; localId: number; point: THREE.Vector3; stacked?: number[] }
 export type Background = "theme" | "sky" | "grey" | "white" | "black";
 
 const BG: Record<Exclude<Background, "theme">, string> = { sky: "#cfe0f2", grey: "#8a919b", white: "#ffffff", black: "#000000" };
@@ -31,6 +38,29 @@ export class Viewer {
   private origin: THREE.Vector3 | null = null;
   private readonly ghosts = new Map<string, number[]>();
   private readonly opacities = new Map<string, number>();
+  private readonly hiddenIds = new Map<string, Set<number>>();
+  // Section box state (port of IFC Merger Online's IfcViewer)
+  private section: SectionBox | null = null;
+  private sectionShow = true;
+  private sectionFill = true;
+  private sectionHatch = false;
+  private readonly allPlanes = FACES.map(() => new THREE.Plane());
+  private readonly activePlanes: THREE.Plane[] = [];
+  private sbGroup!: THREE.Group;
+  private sbEdges!: THREE.LineSegments;
+  private handles: THREE.Mesh[] = [];
+  private capsGroup!: THREE.Group;
+  private capMats: THREE.MeshBasicMaterial[] = [];
+  private capMeshes: THREE.Mesh[] = [];
+  private hatchTex!: THREE.CanvasTexture;
+  private capsWorker: Worker | null = null;
+  private capsSeq = 0;
+  private capsKey = "";
+  private capsDue = 0;
+  private dragFace: { face: Face; p0: THREE.Vector3; d: THREE.Vector3; start: number; t0: number } | null = null;
+  private readonly boxCache = new Map<string, Map<number, THREE.Box3>>();
+  onSectionChange?: (b: SectionBox) => void;
+  onCapsBusy?: (busy: boolean) => void;
   private readonly cube: ReturnType<typeof buildViewCube>;
   private cubeKey = "";
   onRender?: () => void;
@@ -78,10 +108,14 @@ export class Viewer {
     (this.grid.material as THREE.Material).transparent = true;
     (this.grid.material as THREE.Material).opacity = 0.45;
     this.scene.add(this.grid);
+    this.grid.layers.set(OVERLAY);
+    this.camera.layers.enable(OVERLAY);
+    this.buildSection();
 
     this.fragments = new FragmentsModels(workerUrl);
     this.fragments.models.list.onItemSet.add(({ value: model }) => {
       model.useCamera(this.camera);
+      model.useClippingPlanes(this.activePlanes);
       this.scene.add(model.object);
       model.onViewUpdated.add(() => this.request());
     });
@@ -109,13 +143,224 @@ export class Viewer {
       if (k !== this.cubeKey) { this.cubeKey = k; this.cube.turn(e); }
       if (!this.dirty && !damping && !this.moving) return;
       this.dirty = false;
-      this.renderer.render(this.scene, this.camera);
+      this.draw();
       this.onRender?.();
     };
     loop();
   }
 
   request() { this.dirty = true; }
+
+  /** IFC scene point (Z up, from the shared origin) ↔ three world. */
+  private toWorld(p: readonly number[]) { const o = this.origin ?? new THREE.Vector3(); return new THREE.Vector3(p[0]! + o.x, p[2]! + o.y, -p[1]! + o.z); }
+  private toScene(v: THREE.Vector3): [number, number, number] { const o = this.origin ?? new THREE.Vector3(); return [v.x - o.x, -(v.z - o.z), v.y - o.y]; }
+  private inSection(v: THREE.Vector3) {
+    const b = this.section;
+    if (!b) return true;
+    const p = this.toScene(v);
+    return p.every((c, i) => c >= b.min[i]! - 1e-6 && c <= b.max[i]! + 1e-6);
+  }
+
+  private buildSection() {
+    this.sbGroup = new THREE.Group();
+    this.sbEdges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0xf59e0b, depthTest: false, transparent: true }));
+    this.sbEdges.renderOrder = 998;
+    this.sbGroup.add(this.sbEdges);
+    const hMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, depthTest: false, transparent: true, opacity: 0.9 });
+    this.handles = FACES.map((f) => { const h = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), hMat); h.userData["face"] = f; h.renderOrder = 999; this.sbGroup.add(h); return h; });
+    this.sbGroup.visible = false;
+    this.sbGroup.traverse((o) => o.layers.set(OVERLAY));
+    this.scene.add(this.sbGroup);
+    const c = document.createElement("canvas");
+    c.width = c.height = 32;
+    const g = c.getContext("2d");
+    if (g) { g.fillStyle = "#7d858f"; g.fillRect(0, 0, 32, 32); g.strokeStyle = "#3b4149"; g.lineWidth = 3; g.beginPath(); for (const o of [-32, 0, 32]) { g.moveTo(o, 32); g.lineTo(o + 32, 0); } g.stroke(); }
+    this.hatchTex = new THREE.CanvasTexture(c);
+    this.hatchTex.wrapS = this.hatchTex.wrapT = THREE.RepeatWrapping;
+    // Caps: real flat meshes computed in a worker, each clipped by the other five planes.
+    this.renderer.localClippingEnabled = true;
+    this.capsGroup = new THREE.Group();
+    this.capMats = FACES.map((_, i) => new THREE.MeshBasicMaterial({ color: 0x7d858f, side: THREE.DoubleSide, clippingPlanes: this.allPlanes.filter((__, k) => k !== i), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    this.capMeshes = this.capMats.map((m) => { const me = new THREE.Mesh(new THREE.BufferGeometry(), m); me.frustumCulled = false; me.layers.set(OVERLAY); this.capsGroup.add(me); return me; });
+    this.capsGroup.visible = false;
+    this.scene.add(this.capsGroup);
+
+    // Dragging a handle moves that face along its axis; the camera stays still.
+    const el = this.renderer.domElement, ray = new THREE.Raycaster();
+    ray.layers.set(OVERLAY);
+    const ndc = (e: PointerEvent) => { const r = el.getBoundingClientRect(); return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); };
+    const AX = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0)]; // IFC X, Y, Z in three
+    const closest = (p0: THREE.Vector3, d: THREE.Vector3) => {
+      const o = ray.ray.origin, u = ray.ray.direction, w = o.clone().sub(p0), b = d.dot(u), den = 1 - b * b;
+      return den < 1e-9 ? null : (d.dot(w) - b * u.dot(w)) / den;
+    };
+    el.addEventListener("pointerdown", (e) => {
+      const b = this.section;
+      if (e.button !== 0 || !b || !this.sbGroup.visible) return;
+      ray.setFromCamera(ndc(e), this.camera);
+      const hit = ray.intersectObjects(this.handles, false)[0];
+      if (!hit) return;
+      e.stopImmediatePropagation(); e.preventDefault();
+      const face = hit.object.userData["face"] as Face, p0 = hit.object.position.clone(), d = AX[face.axis]!.clone();
+      this.dragFace = { face, p0, d, start: b[face.side][face.axis], t0: closest(p0, d) ?? 0 };
+      this.downAt = null;
+      el.setPointerCapture(e.pointerId);
+    }, { capture: true });
+    el.addEventListener("pointermove", (e) => {
+      const b = this.section;
+      if (!this.dragFace || !b) {
+        if (this.sbGroup.visible && e.buttons === 0) { ray.setFromCamera(ndc(e), this.camera); el.style.cursor = ray.intersectObjects(this.handles, false).length ? "grab" : ""; }
+        return;
+      }
+      ray.setFromCamera(ndc(e), this.camera);
+      const t = closest(this.dragFace.p0, this.dragFace.d);
+      if (t === null) return;
+      this.onSectionChange?.(moveFace(b, this.dragFace.face, this.dragFace.start + (t - this.dragFace.t0)));
+    });
+    el.addEventListener("pointerup", (e) => { if (this.dragFace) { this.dragFace = null; el.releasePointerCapture(e.pointerId); this.capsKey = ""; this.request(); } });
+  }
+
+  /** Section box: null removes the cut. */
+  setSection(b: SectionBox | null, show = this.sectionShow, fill = this.sectionFill, hatch = this.sectionHatch) {
+    this.section = b; this.sectionShow = show; this.sectionFill = fill; this.sectionHatch = hatch;
+    this.activePlanes.length = 0;
+    if (b) {
+      const o = this.origin ?? new THREE.Vector3(), pl = this.allPlanes;
+      // n·p + c ≥ 0 is kept. IFC X → three X, IFC Y → three −Z, IFC Z → three Y.
+      pl[0]!.set(new THREE.Vector3(1, 0, 0), -(b.min[0] + o.x)); pl[1]!.set(new THREE.Vector3(-1, 0, 0), b.max[0] + o.x);
+      pl[2]!.set(new THREE.Vector3(0, 0, -1), o.z - b.min[1]); pl[3]!.set(new THREE.Vector3(0, 0, 1), b.max[1] - o.z);
+      pl[4]!.set(new THREE.Vector3(0, 1, 0), -(b.min[2] + o.y)); pl[5]!.set(new THREE.Vector3(0, -1, 0), b.max[2] + o.y);
+      this.activePlanes.push(...pl);
+      const sz = [0, 1, 2].map((i) => b.max[i]! - b.min[i]!);
+      this.sbEdges.position.copy(this.toWorld([0, 1, 2].map((i) => (b.max[i]! + b.min[i]!) / 2)));
+      this.sbEdges.scale.set(sz[0]!, sz[2]!, sz[1]!);
+    }
+    for (const [, m] of this.fragments.models.list) m.useClippingPlanes(this.activePlanes);
+    this.fragments.update(true);
+    this.request();
+  }
+
+  /** Box around what is visible, 2% clearance (at least 5 cm), scene metres. */
+  sectionFit(): SectionBox | null {
+    const box = new THREE.Box3();
+    for (const [, m] of this.fragments.models.list) if (m.object.visible) { m.object.updateMatrixWorld(true); box.union(m.box.clone().applyMatrix4(m.object.matrixWorld)); }
+    if (box.isEmpty()) return null;
+    const a = this.toScene(box.min), c = this.toScene(box.max);
+    const min = [0, 1, 2].map((i) => Math.min(a[i]!, c[i]!)), max = [0, 1, 2].map((i) => Math.max(a[i]!, c[i]!));
+    const pad = (i: number) => Math.max((max[i]! - min[i]!) * 0.02, 0.05);
+    return { min: [0, 1, 2].map((i) => min[i]! - pad(i)) as SectionBox["min"], max: [0, 1, 2].map((i) => max[i]! + pad(i)) as SectionBox["max"] };
+  }
+
+  /** Height (scene Z) of some elements, for "cut at the selected storey". */
+  async zRange(id: string, ids: number[]): Promise<[number, number] | null> {
+    const m = this.model(id);
+    if (!m || !ids.length) return null;
+    const b = await m.getMergedBox(ids);
+    m.object.updateMatrixWorld(true);
+    b.applyMatrix4(m.object.matrixWorld);
+    return [b.min.y - (this.origin?.y ?? 0), b.max.y - (this.origin?.y ?? 0)];
+  }
+
+  private draw() {
+    const b = this.section;
+    if (b) {
+      const r = Math.max(this.camera.position.distanceTo(this.controls.target) * 0.008, 0.05);
+      this.handles.forEach((h) => {
+        const f = h.userData["face"] as Face, p = [0, 1, 2].map((i) => (b.max[i]! + b.min[i]!) / 2);
+        p[f.axis] = b[f.side][f.axis];
+        h.position.copy(this.toWorld(p)); h.scale.setScalar(r);
+      });
+    }
+    this.sbGroup.visible = !!b && this.sectionShow;
+    // Pass 1: models, cut by the box. Pass 2: grid, box and caps, uncut, sharing depth.
+    this.renderer.autoClear = true;
+    this.renderer.clippingPlanes = this.activePlanes;
+    this.camera.layers.set(0);
+    this.renderer.render(this.scene, this.camera);
+    this.renderer.autoClear = false;
+    this.renderer.clippingPlanes = [];
+    if (b && this.sectionFill) {
+      for (const m of this.capMats) if ((m.map !== null) !== this.sectionHatch) { m.map = this.sectionHatch ? this.hatchTex : null; m.color.set(this.sectionHatch ? 0xffffff : 0x7d858f); m.needsUpdate = true; }
+      const key = JSON.stringify(b);
+      if (this.dragFace) { this.capsGroup.visible = false; this.capsKey = ""; this.capsDue = 0; }
+      else if (key !== this.capsKey) { this.capsKey = key; this.capsDue = performance.now() + 150; }
+      if (this.capsDue && performance.now() >= this.capsDue) { this.capsDue = 0; void this.runCaps(); }
+      if (this.capsDue) this.dirty = true;
+    } else if (this.capsGroup.visible || this.capsKey) { this.capsGroup.visible = false; this.capsKey = ""; this.capsDue = 0; this.capsSeq++; this.onCapsBusy?.(false); }
+    // The background is drawn once: a gradient background would otherwise cover the first pass.
+    const bg = this.scene.background;
+    this.scene.background = null;
+    this.camera.layers.set(OVERLAY);
+    this.renderer.render(this.scene, this.camera);
+    this.scene.background = bg;
+    this.camera.layers.enable(0);
+  }
+
+  /** Flat caps where the box cuts solids: triangles of the items that cross each plane, sliced in a worker. */
+  private async runCaps() {
+    const b = this.section;
+    if (!b) return;
+    const id = ++this.capsSeq;
+    this.onCapsBusy?.(true);
+    const region = new THREE.Box3().setFromPoints([this.toWorld(b.min), this.toWorld(b.max)]).expandByScalar(1e-3);
+    const shells: Float32Array[] = [];
+    const perPlane: number[][] = this.allPlanes.map(() => []);
+    for (const [mid, m] of this.fragments.models.list) {
+      if (!m.object.visible || (this.opacities.get(mid) ?? 1) < 0.99) continue;
+      let boxes = this.boxCache.get(mid);
+      if (!boxes) {
+        const ids = await m.getItemsIdsWithGeometry(), bx = await m.getBoxes(ids);
+        boxes = new Map(ids.map((x, i) => [x, bx[i]!]));
+        this.boxCache.set(mid, boxes);
+      }
+      m.object.updateMatrixWorld(true);
+      const mw = m.object.matrixWorld, hidden = this.hiddenIds.get(mid), ghost = new Set(this.ghosts.get(mid) ?? []);
+      const want = new Map<number, number[]>(); // item → planes it crosses
+      const wb = new THREE.Box3();
+      for (const [lid, fb] of boxes) {
+        if (hidden?.has(lid) || ghost.has(lid)) continue;
+        wb.copy(fb).applyMatrix4(mw);
+        if (!wb.intersectsBox(region)) continue;
+        const pls = this.allPlanes.map((pl, i) => (pl.intersectsBox(wb) ? i : -1)).filter((i) => i >= 0);
+        if (pls.length) want.set(lid, pls);
+      }
+      if (!want.size) continue;
+      const geos = await m.getItemsGeometry([...want.keys()]);
+      if (id !== this.capsSeq) return;
+      const v = new THREE.Vector3(), t = new THREE.Matrix4();
+      for (const meshes of geos) {
+        const lid = meshes[0]?.localId;
+        if (lid === undefined) continue;
+        const tris: number[] = [];
+        for (const md of meshes) {
+          if (!md.positions || !md.indices) continue;
+          t.copy(mw).multiply(md.transform);
+          for (let k = 0; k < md.indices.length; k++) { const i = md.indices[k]! * 3; v.set(md.positions[i]!, md.positions[i + 1]!, md.positions[i + 2]!).applyMatrix4(t); tris.push(v.x, v.y, v.z); }
+        }
+        if (!tris.length) continue;
+        const k = shells.push(new Float32Array(tris)) - 1;
+        for (const pi of want.get(lid) ?? []) perPlane[pi]!.push(k);
+      }
+    }
+    if (id !== this.capsSeq) return;
+    if (!this.capsWorker) {
+      this.capsWorker = new Worker(new URL("./workers/section-caps.worker.ts", import.meta.url), { type: "module" });
+      this.capsWorker.onmessage = (e: MessageEvent<CapsReply>) => {
+        if (e.data.id !== this.capsSeq) return;
+        this.onCapsBusy?.(false);
+        e.data.caps.forEach((c, i) => {
+          const g = new THREE.BufferGeometry();
+          g.setAttribute("position", new THREE.BufferAttribute(c.positions, 3));
+          g.setAttribute("uv", new THREE.BufferAttribute(c.uvs, 2));
+          this.capMeshes[i]!.geometry.dispose(); this.capMeshes[i]!.geometry = g;
+        });
+        this.capsGroup.visible = true;
+        this.request();
+      };
+    }
+    const planes = this.allPlanes.map((pl, i) => ({ plane: { n: [pl.normal.x, pl.normal.y, pl.normal.z] as [number, number, number], c: pl.constant }, shells: perPlane[i]! }));
+    this.capsWorker.postMessage({ id, planes, shells }, shells.map((x) => x.buffer));
+  }
 
   /** True when the pointer went up close to where it went down: a click, not the end of an orbit or pan. */
   isClick(ev: { clientX: number; clientY: number }) {
@@ -231,6 +476,8 @@ export class Viewer {
     if (m) this.scene.remove(m.object);
     this.base.delete(id);
     this.offset.delete(id);
+    this.boxCache.delete(id);
+    this.hiddenIds.delete(id);
     await this.fragments.disposeModel(id);
     this.request();
   }
@@ -324,6 +571,8 @@ export class Viewer {
   async setHidden(id: string, hidden: number[]) {
     const m = this.model(id);
     if (!m) return;
+    this.hiddenIds.set(id, new Set(hidden));
+    this.capsKey = "";
     await m.setVisible(undefined, true);
     if (hidden.length) await m.setVisible(hidden, false);
     await this.fragments.update(true);
@@ -333,6 +582,7 @@ export class Viewer {
   /** Elements made see-through one by one (0.15, as in IFC Merger Online), on top of the model transparency. */
   async setGhost(id: string, ids: number[]) {
     this.ghosts.set(id, ids);
+    this.capsKey = "";
     await this.setOpacity(id, this.opacities.get(id) ?? 1);
   }
 
@@ -382,11 +632,15 @@ export class Viewer {
   async pick(ev: { clientX: number; clientY: number }): Promise<Picked | null> {
     const mouse = new THREE.Vector2(ev.clientX, ev.clientY);
     let best: Picked | null = null, dist = Infinity;
+    let stacked: number[] = [];
     for (const [id, m] of this.fragments.models.list) {
       if (!m.object.visible) continue;
-      const r = await m.raycast({ camera: this.camera, mouse, dom: this.renderer.domElement });
-      if (r && r.distance < dist) { dist = r.distance; best = { modelId: id, localId: r.localId, point: r.point }; }
+      // All hits along the ray: the first one inside the section box is picked; the rest are "behind this point".
+      const all = ((await m.raycastAll({ camera: this.camera, mouse, dom: this.renderer.domElement })) ?? []).filter((r) => this.inSection(r.point));
+      const r = all.sort((a, b) => a.distance - b.distance)[0];
+      if (r && r.distance < dist) { dist = r.distance; best = { modelId: id, localId: r.localId, point: r.point }; stacked = [...new Set(all.slice(1).map((x) => x.localId))].filter((x) => x !== r.localId); }
     }
+    if (best) best.stacked = stacked;
     return best;
   }
 
@@ -442,4 +696,13 @@ export class Viewer {
   home() { this.view("iso"); }
 
   dispose() { this.cube.root.remove(); this.disposed = true; this.controls.dispose(); this.renderer.dispose(); this.fragments.dispose(); }
+}
+
+/** Moves one face; it never crosses the opposite face (keeps 5 cm). */
+export function moveFace(b: SectionBox, f: Face, value: number): SectionBox {
+  if (!Number.isFinite(value)) return b;
+  const min = [...b.min] as SectionBox["min"], max = [...b.max] as SectionBox["max"];
+  if (f.side === "min") min[f.axis] = Math.min(value, max[f.axis] - 0.05);
+  else max[f.axis] = Math.max(value, min[f.axis] + 0.05);
+  return { min, max };
 }
