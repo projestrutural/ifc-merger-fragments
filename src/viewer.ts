@@ -63,6 +63,10 @@ export class Viewer {
   private floorKind: Floor = "plain";
   private floorShow = false;
   private floorPic: FloorImage | null = null;
+  private groundArch = new Set<string>(); // architecture models: their lowest point is the ground
+  private groundLevel: number | null = null; // manual ground level, project Z in metres
+  private groundAuto: { z: number; arch: boolean } | null = null;
+  onGround?: (info: { z: number; arch: boolean } | null) => void;
   private gridKey = "";
   private sceneRadius = 50;
   private dirty = true;
@@ -682,6 +686,14 @@ export class Viewer {
     return [Math.round(c.x * 2) / 2, Math.round(-c.z * 2) / 2];
   }
 
+  /** Ground (floor and grid) level: the lowest point of the visible architecture models, or a level the user typed. */
+  setGround(archIds: string[], level: number | null) {
+    this.groundArch = new Set(archIds); this.groundLevel = level;
+    this.placeGrid();
+  }
+  /** Automatic ground level in project Z metres, and whether it came from architecture models. */
+  groundInfo() { return this.groundAuto; }
+
   /** Floor under the models (view only): pattern or a picture placed in project coordinates. */
   setFloor(kind: Floor, show: boolean, pic: FloorImage | null) {
     if (kind !== this.floorKind) {
@@ -953,8 +965,15 @@ export class Viewer {
   placeGrid() {
     const box = new THREE.Box3();
     for (const [, m] of this.fragments.models.list) if (m.object.visible) { m.object.updateMatrixWorld(true); box.union(m.box.clone().applyMatrix4(m.object.matrixWorld)); }
-    if (box.isEmpty()) { this.floor.visible = this.floorImg.visible = false; this.request(); return; }
+    if (box.isEmpty()) { this.floor.visible = this.floorImg.visible = false; if (this.groundAuto) { this.groundAuto = null; this.onGround?.(null); } this.request(); return; }
     const o = this.origin ?? new THREE.Vector3(), sz = box.getSize(new THREE.Vector3());
+    // Ground: buried structure and foundations go below it, so the architecture's lowest point sets it.
+    const arch = new THREE.Box3();
+    for (const [id, m] of this.fragments.models.list) if (m.object.visible && this.groundArch.has(id)) arch.union(m.box.clone().applyMatrix4(m.object.matrixWorld));
+    const autoY = arch.isEmpty() ? box.min.y : arch.min.y;
+    const ga = { z: Math.round((autoY - o.y) * 1000) / 1000, arch: !arch.isEmpty() };
+    if (ga.z !== this.groundAuto?.z || ga.arch !== this.groundAuto?.arch) { this.groundAuto = ga; this.onGround?.(ga); }
+    const gy = this.groundLevel !== null ? o.y + this.groundLevel : autoY;
     const span = Math.max(sz.x, sz.z), cell = span <= 150 ? 1 : span <= 400 ? 2 : span <= 1000 ? 5 : 10;
     const size = Math.ceil((span * 1.2 + 10) / (cell * 10)) * cell * 10; // 10% margin each side, at least 5 m
     const c = box.getCenter(new THREE.Vector3());
@@ -968,10 +987,10 @@ export class Viewer {
       this.gridKey = key;
     }
     const half = (size / cell) % 2 ? cell / 2 : 0; // odd number of cells: lines sit half a cell from the centre
-    this.grid.position.set(snap(c.x, o.x) + half, box.min.y, snap(c.z, o.z) + half);
+    this.grid.position.set(snap(c.x, o.x) + half, gy, snap(c.z, o.z) + half);
     // Floor: twice the grid (at least 200 m) under it; the picture sits in project coordinates.
     const fs = Math.max(size * 2, 200);
-    this.floor.position.set(this.grid.position.x, box.min.y - 0.005, this.grid.position.z);
+    this.floor.position.set(this.grid.position.x, gy - 0.005, this.grid.position.z);
     this.floor.scale.set(fs, fs, 1);
     this.floor.material.map?.repeat.set(fs / FLOOR_TILE, fs / FLOOR_TILE);
     this.floor.visible = this.floorShow && this.floorKind !== "image";
@@ -980,7 +999,7 @@ export class Viewer {
     if (pic) {
       this.floorImg.rotation.set(-Math.PI / 2, 0, (pic.rot * Math.PI) / 180);
       this.floorImg.scale.set(pic.width, pic.width / pic.aspect, 1);
-      this.floorImg.position.set(o.x + pic.dx, box.min.y - 0.004, o.z - pic.dy);
+      this.floorImg.position.set(o.x + pic.dx, gy - 0.004, o.z - pic.dy);
     }
     this.sceneRadius = Math.max(sz.length() / 2, 5);
     this.request();
