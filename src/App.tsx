@@ -3,6 +3,9 @@ import { Viewer, type Background, type Floor, type FloorImage, type GroundInfo, 
 import type { Placement } from "./lib/ifc-merge";
 import { loadProject, newProjectId, saveProject, storageInfo, type StoredProject } from "./lib/store";
 import ProjectsDialog from "./ProjectsDialog";
+import { useCompare } from "./useCompare";
+import { parseReviews } from "./lib/review";
+import { CompareDialog, ComparePanel, DiffElementCard, ReviewList } from "./Compare";
 import BomPanel from "./BomPanel";
 import { fmtN, type Model } from "./model";
 import { usePlacementTools } from "./usePlacement";
@@ -117,6 +120,17 @@ export default function App() {
 
   const say = useCallback((text: string, kind?: Log["kind"]) => setLog((l) => [...l.slice(-199), { t: now(), text, kind }]), []);
   const patch = useCallback((id: string, p: Partial<Model>) => setModels((ms) => ms.map((m) => (m.id === id ? { ...m, ...p } : m))), []);
+  const setPlacement = (m: Model, p: Placement) => { patch(m.id, { placement: p }); viewer.current?.place(m.id, p); setMerged(null); };
+  /** Removes a model without questions (comparison endings). */
+  const removeQuiet = async (id: string) => {
+    await viewer.current?.remove(id);
+    setModels((ms) => ms.filter((x) => x.id !== id));
+    setSel((s) => (s === id ? modelsRef.current.find((x) => x.id !== id)?.id ?? null : s));
+    setMerged(null);
+  };
+  const cmp = useCompare({ viewer, models, modelsRef, setModels, patch, setPlacement, say, removeModel: removeQuiet, setSketches, tint, wasm: new URL("wasm/", base()).href, projectTitle: project.title,
+    select: (modelId, localId) => { void viewer.current?.pickById(modelId, localId).then((p) => showPickedRef.current(p)); } });
+  const showPickedRef = useRef<(p: Picked | null) => Promise<void>>(async () => {});
 
   useEffect(() => {
     let v: Viewer;
@@ -171,7 +185,7 @@ export default function App() {
     if (!models.length || models.some((m) => !m.frag)) { saveNow.current = async () => {}; return; }
     const run = async () => {
       try {
-        await saveProject({ id: project.id, title: project.title, created: project.created ?? Date.now(), updated: Date.now(), models: models.map((m) => ({ id: m.id, name: m.name, ifc: m.ifc, frag: m.frag!, placement: m.placement, hiddenCats: m.filters?.types ?? [], filters: m.filters ?? undefined, ghost: m.ghost, color: m.color, visible: m.visible, opacity: m.opacity, ...(m.light ? { light: true, skipTypes: m.skipTypes, meta: m.meta } : {}) })), section: section ?? undefined, sketches, groundLevel });
+        await saveProject({ id: project.id, title: project.title, created: project.created ?? Date.now(), updated: Date.now(), models: models.map((m) => ({ id: m.id, name: m.name, ifc: m.ifc, frag: m.frag!, placement: m.placement, hiddenCats: m.filters?.types ?? [], filters: m.filters ?? undefined, ghost: m.ghost, color: m.color, visible: m.visible, opacity: m.opacity, ...(m.light ? { light: true, skipTypes: m.skipTypes, meta: m.meta } : {}) })), section: section ?? undefined, sketches, groundLevel, reviews: cmp.reviews });
         localStorage.setItem("ifm-last", JSON.stringify({ id: project.id, title: project.title, n: models.length }));
         setProject((p) => ({ ...p, saved: now() }));
       } catch (e) {
@@ -184,7 +198,7 @@ export default function App() {
     saveNow.current = async () => { if (pending) { pending = false; clearTimeout(h); await run(); } };
     const h = setTimeout(() => { pending = false; void run(); }, 2500);
     return () => clearTimeout(h);
-  }, [models, project.id, project.title, project.created, say, section, sketches, groundLevel]);
+  }, [models, project.id, project.title, project.created, say, section, sketches, groundLevel, cmp.reviews]);
 
   // Same rules as IFC Merger Online: what is switched off leaves the view and the merged IFC (spaces only the view).
   const applyFilters = useCallback(async (m: Model, f: ElementFilters, meta = m.meta) => {
@@ -251,7 +265,7 @@ export default function App() {
       m.ifc.arrayBuffer().then((buf) => {
         w.onmessage = (ev: MessageEvent<MetaReply>) => {
           const r = ev.data; w.terminate();
-          if (r.kind === "error") { patch(m.id, { status: "Falhou" }); say(`${m.name}: não foi possível ler o arquivo — ${r.message}`, "err"); done(); return; }
+          if (r.kind !== "done") { patch(m.id, { status: "Falhou" }); say(`${m.name}: não foi possível ler o arquivo — ${r.kind === "error" ? r.message : "resposta inesperada"}`, "err"); done(); return; }
           const d = defaultFilters(r.meta);
           const f = m.filters ?? d.filters;
           patch(m.id, { meta: r.meta, elements: r.meta.length, status: WAIT3D, filters: f, excluded: [...mergeExcludedIds(r.meta, f)], out: excludedIds(r.meta, f).size });
@@ -298,7 +312,8 @@ export default function App() {
     setMerged(null);
     say(`${added.length} arquivo(s) adicionado(s). Espaços, mobiliário, louças e genéricos começam desligados e o terreno não é desenhado; ligue na guia Elementos se precisar.`);
     added.forEach((m) => (m.light ? readMeta(m) : convert(m)));
-  }, [convert, readMeta, say, sel]);
+    cmp.checkRevision(added, existing);
+  }, [convert, readMeta, say, sel, cmp]);
 
   const reopen = useCallback(async (meta: StoredProject) => {
     setResume(null);
@@ -313,6 +328,7 @@ export default function App() {
     setSection(p.section ?? null);
     setSketches(p.sketches ?? []);
     setGroundLevel(p.groundLevel ?? null);
+    cmp.setReviews(parseReviews(p.reviews));
     say(`Projeto reaberto em ${s(performance.now() - t0)}, sem reconverter os IFC.`, "ok");
   }, [show, say]);
 
@@ -339,7 +355,6 @@ export default function App() {
     setMerged(null);
   };
 
-  const setPlacement = (m: Model, p: Placement) => { patch(m.id, { placement: p }); viewer.current?.place(m.id, p); setMerged(null); };
   const { estimate, fitByRefs, autoFit, refs, setRefs, zStep, estimating, hasPlacement, snapNote, onDrag, moveUndo, resetPlacementTools } = usePlacementTools({ viewer, models, modelsRef, say, setPlacement, patch });
   const autoFitRef = useRef(autoFit); autoFitRef.current = autoFit;
   dragHandler.current = onDrag;
@@ -388,7 +403,7 @@ export default function App() {
     await saveNow.current();
     await clearPick();
     for (const m of modelsRef.current) await viewer.current?.remove(m.id);
-    resetPlacementTools();
+    resetPlacementTools(); cmp.setReviews([]); cmp.setCompare(null); cmp.setRevAsk(null);
     setModels([]); setSel(null); setSection(null); setSketches([]); setGroundLevel(null); setSkSel(null); setMerged(null); setDrawOn(false);
     setProject({ id: newProjectId(), title: "Novo projeto" });
   }, [clearPick]);
@@ -419,6 +434,13 @@ export default function App() {
     if (drawOn) { setSkSel(sid); if (sid && sketches.find((x) => x.id === sid)?.kind === "image") setViewImg(sid); if (sid) return; }
     else if (sid) { const k = sketches.find((x) => x.id === sid); if (k?.kind === "image") setViewImg(sid); else if (k) setViewCmt(sid); return; }
     const p = await v.pick(e);
+    if (p) cmp.onPickElement(p.modelId, p.localId);
+    await showPicked(p);
+  };
+  /** Selects an element (click in the 3D, "Ir até" of a verdict): highlight, panel, coordinates and properties. */
+  const showPicked = async (p: Picked | null) => {
+    const v = viewer.current;
+    if (!v) return;
     await v.select(p, pickedRef.current, new Map(models.map((m) => [m.id, tint ? m.color : null])));
     pickedRef.current = p;
     setPicked(p);
@@ -461,6 +483,7 @@ export default function App() {
     }
     setProps(rows.slice(0, 200));
   };
+  showPickedRef.current = showPicked;
 
   const centerAt = (q: V3) => {
     const m = modelsRef.current.find((x) => x.id === pickedRef.current?.modelId);
@@ -496,7 +519,7 @@ export default function App() {
   const ownerOf = (key?: string) => (key ? models.find((m) => m.id === key) : undefined);
   const ownSketch = (sk: Sketch, modelId: string | null) => { const m = modelId ? models.find((x) => x.id === modelId) : undefined; return m ? attachSketch(sk, m.id, m.placement) : sk; };
   const worldSketches = useMemo(() => sketches.filter((x) => !x.model || ownerOf(x.model)?.visible !== false).map((x) => sketchInWorld(x, ownerOf(x.model)?.placement)), [sketches, models]);
-  useEffect(() => { viewer.current?.setSketches(worldSketches, drawOn ? skSel : null); }, [worldSketches, drawOn, skSel]);
+  useEffect(() => { viewer.current?.setSketches(cmp.diffMarks.length ? [...worldSketches, ...cmp.diffMarks] : worldSketches, drawOn ? skSel : null); }, [worldSketches, drawOn, skSel, cmp.diffMarks]);
   const onImage = useCallback(async (f: Blob) => {
     try {
       const im = await prepareImage(f);
@@ -669,8 +692,25 @@ export default function App() {
           <aside className={`card side ${sheet ? "" : "closed"}`} onClick={(e) => e.stopPropagation()}>
             <button className="handle" onClick={() => setSheet((o) => !o)} aria-label="Recolher painel" />
             <div className="seg tabs"><button className={tab === "models" ? "on" : ""} onClick={() => setTab("models")}>Modelos</button><button className={tab === "elements" ? "on" : ""} onClick={() => setTab("elements")}>Elementos</button><button className={tab === "materials" ? "on" : ""} onClick={() => setTab("materials")}>Materiais</button></div>
-            {tab === "models" && (
+            {tab === "models" && cmp.compare && cmp.showPanel && (
+              <ComparePanel
+                discardLabel={cmp.compare.origin === "manual" ? "Remover a nova" : "Descartar a nova"}
+                oldName={models.find((i) => i.id === cmp.compare!.oldId)?.name ?? ""} newName={models.find((i) => i.id === cmp.compare!.newId)?.name ?? ""}
+                result={cmp.diff} error={cmp.compare.error ?? null} busy={cmp.compare.busy ?? null}
+                noGeom={models.some((i) => (i.id === cmp.compare!.oldId || i.id === cmp.compare!.newId) && !i.frag)}
+                show={cmp.compare.show} onShow={(v) => cmp.setCompare((c) => (c ? { ...c, show: v } : c))}
+                equal={cmp.compare.equal} onEqual={(m) => cmp.setCompare((c) => (c ? { ...c, equal: m } : c))}
+                ignored={cmp.compare.ignored} onIgnored={(k) => cmp.setCompare((c) => (c ? { ...c, ignored: k } : c))}
+                onGo={(r) => void cmp.goToDiff(r)}
+                onReplace={() => void cmp.endCompare("replace")} onKeep={() => void cmp.endCompare("keep")} onDiscard={() => void cmp.endCompare("discard")}
+                verdictOf={(r) => cmp.reviewOf(r)?.verdict ?? null} onApproveRest={cmp.approveRest} onExportBcf={() => void cmp.exportReviewBcf()}
+                colorByVerdict={cmp.colorByVerdict} onColorByVerdict={cmp.setColorByVerdict} onExport={cmp.exportExcel} />
+            )}
+            {tab === "models" && !(cmp.compare && cmp.showPanel) && (
               <div className="list">
+                {cmp.compare && <button className="ghost-btn" onClick={() => cmp.setShowPanel(true)}>Voltar à comparação</button>}
+                {models.length >= 2 && !cmp.compare && <button className="ghost-btn" onClick={() => cmp.setCmpAsk(true)}>⇄ Comparar revisões</button>}
+                <ReviewList reviews={cmp.reviews} canGo={(e) => !!cmp.reviewModel(e)} onGo={(e) => void cmp.goReview(e)} />
                 {models.map((m, i) => (
                   <div key={m.id} className={`row ${sel === m.id ? "sel" : ""}`} onClick={() => setSel(m.id)}>
                     <div className="line">
@@ -774,7 +814,27 @@ export default function App() {
             onFit={() => { const box = viewer.current?.sectionFit(); if (box) setSection((s) => (s ? { ...s, box } : s)); }}
             onStorey={() => void cutStorey()} />
         )}
-        {picked && selInfo && (
+        {cmp.compare && cmp.cmpFocus && (
+          <DiffElementCard row={cmp.cmpFocus} view={cmp.compare.focusView} onView={cmp.setFocusView}
+            index={cmp.cmpRows.indexOf(cmp.cmpFocus)} total={cmp.cmpRows.length} onStep={cmp.stepDiff} table={cmp.table}
+            onClose={() => cmp.setCompare((c) => { if (!c) return c; const { focus: _f, ...rest } = c; return rest; })}
+            verdict={cmp.reviewOf(cmp.cmpFocus)?.verdict ?? null} note={cmp.reviewOf(cmp.cmpFocus)?.note ?? ""}
+            onVerdict={(v) => cmp.giveVerdict(cmp.cmpFocus!, v)}
+            onNote={(t) => { const e = cmp.reviewOf(cmp.cmpFocus!); if (e) cmp.giveVerdict(cmp.cmpFocus!, e.verdict, t); else if (t.trim()) cmp.giveVerdict(cmp.cmpFocus!, "review", t); }}
+            autoNext={cmp.autoNext} onAutoNext={cmp.setAutoNext} />
+        )}
+        {cmp.revAsk && (
+          <div className="card rev-ask" role="alertdialog" aria-label="Nova revisão" onClick={(e) => e.stopPropagation()}>
+            <p><b>🔁 Nova revisão?</b> {models.find((i) => i.id === cmp.revAsk!.newId)?.name} tem o mesmo nome de {models.find((i) => i.id === cmp.revAsk!.oldId)?.name}, a não ser pelos dois últimos números.</p>
+            <div className="row-btns">
+              <button className="primary sm" disabled={!models.find((i) => i.id === cmp.revAsk!.newId)?.frag || !models.find((i) => i.id === cmp.revAsk!.oldId)?.frag} onClick={() => void cmp.startCompare(cmp.revAsk!.oldId, cmp.revAsk!.newId)}>{models.find((i) => i.id === cmp.revAsk!.newId)?.frag ? "Comparar e substituir" : "Aguarde o 3D…"}</button>
+              <button className="ghost-btn" onClick={() => cmp.setRevAsk(null)}>Adicionar como modelo separado</button>
+              <button className="ghost-btn" onClick={() => { const id = cmp.revAsk!.newId; cmp.setRevAsk(null); void removeQuiet(id); say("Nova revisão cancelada."); }}>Cancelar</button>
+            </div>
+          </div>
+        )}
+        {cmp.cmpAsk && <CompareDialog onClose={() => cmp.setCmpAsk(false)} onCompare={(a, b) => void cmp.startCompare(a, b, "manual")} models={models.map((i) => ({ id: i.id, name: i.name, ready: !!i.frag, types: [...new Set((i.meta ?? []).map((x) => x.type))] }))} />}
+        {picked && selInfo && !cmp.cmpFocus && (
           <SelectionPanel sel={selInfo} props={props} onReference={() => { const b = selInfo.boxLocal; setRefs((r) => ({ ...r, [picked.modelId]: { x: b.center[0]!, y: b.center[1]!, sx: b.max[0]! - b.min[0]!, sy: b.max[1]! - b.min[1]! } })); say(`📌 Referência de encaixe marcada: ${selInfo.type} ${selInfo.name}`); }} onCloud={() => void cloudFromSel()} stacked={picked.stacked?.length ?? 0} onHideStack={() => void hideStack()} onCenter={centerAt} onHide={(all) => void hideSel(all)} onGhost={(all) => void ghostSel(all)} onClose={() => void clearPick()} />
         )}
 
