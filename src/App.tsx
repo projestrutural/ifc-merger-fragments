@@ -3,6 +3,7 @@ import { Viewer, type Background, type Floor, type FloorImage, type GroundInfo, 
 import type { Placement } from "./lib/ifc-merge";
 import { loadProject, newProjectId, saveProject, storageInfo, type StoredProject } from "./lib/store";
 import ProjectsDialog from "./ProjectsDialog";
+import BomPanel from "./BomPanel";
 import { fmtN, type Model } from "./model";
 import { usePlacementTools } from "./usePlacement";
 import AppearanceMenu, { type FloorState } from "./AppearanceMenu";
@@ -21,7 +22,7 @@ import SketchBar, { CommentViewCard, ImageViewDialog } from "./SketchBar";
 import { attachSketch, detachSketch, sketchFrom, sketchInWorld, sketchPath, type P3, type Sketch, type SketchKind } from "./lib/sketch";
 import { prepareImage } from "./lib/sketch-image";
 import type { PlacementReply } from "./workers/placement.worker";
-import { BUILTIN_PROFILES, defaultFilters, EMPTY_FILTERS, excludedIds, LIGHT_MB, mergeExcludedIds, type ElementFilters, type ElementMeta, type FilterProfile } from "./lib/ifc-categories";
+import { BUILTIN_PROFILES, defaultFilters, EMPTY_FILTERS, excludedIds, LIGHT_MB, mergeExcludedIds, STRUCTURAL_TYPES, type ElementFilters, type ElementMeta, type FilterProfile } from "./lib/ifc-categories";
 
 // Types that start hidden (out of the view and of the merge), as in IFC Merger Online.
 // Spaces (rooms) start hidden like in IFC Merger Online: some models carry rooms far from the building. They still go to the merged IFC.
@@ -58,7 +59,7 @@ export default function App() {
   const modelsRef = useRef<Model[]>([]);
   modelsRef.current = models;
   const [sel, setSel] = useState<string | null>(null);
-  const [tab, setTab] = useState<"models" | "elements">("models");
+  const [tab, setTab] = useState<"models" | "elements" | "materials">("models");
   const [log, setLog] = useState<Log[]>([]);
   const [logOpen, setLogOpen] = useState(false);
   const [dark, setDark] = useState(() => localStorage.getItem("ifm-theme") === "dark");
@@ -585,6 +586,31 @@ export default function App() {
 
   const cur = models.find((m) => m.id === sel) ?? null;
   const step = merged ? 3 : models.length ? 2 : 1;
+  // Materiais: volumes, areas and sizes from the 3D (structure types), steel profiles read from the IFC (web-ifc).
+  const [measuring, setMeasuring] = useState<string | null>(null);
+  const measureModel = useCallback(async (id: string) => {
+    const m = modelsRef.current.find((x) => x.id === id), v = viewer.current;
+    if (!m?.meta || !v) return;
+    setMeasuring(id);
+    try {
+      const ids = m.meta.filter((x) => STRUCTURAL_TYPES.has(x.type) && x.geom !== false).map((x) => x.id);
+      const stats = m.frag ? await v.measure(id, ids) : new Map();
+      let steel = new Map<number, ElementMeta>();
+      if (!m.light) {
+        const r = await new Promise<MetaReply>((ok) => {
+          const w = new Worker(new URL("./workers/meta.worker.ts", import.meta.url), { type: "module" });
+          w.onmessage = (e: MessageEvent<MetaReply>) => { w.terminate(); ok(e.data); };
+          void m.ifc.arrayBuffer().then((buf) => w.postMessage({ id, bytes: new Uint8Array(buf), wasmPath: new URL("wasm/", base()).href } satisfies MetaJob, [buf]));
+        });
+        if (r.kind === "done") steel = new Map(r.meta.map((x) => [x.id, x]));
+      }
+      const meta = m.meta.map((x) => {
+        const st = stats.get(x.id), sp = steel.get(x.id);
+        return { ...x, ...(st ?? {}), ...(sp?.profile ? { profile: sp.profile, shape: sp.shape, length: sp.length, section: sp.section } : {}), ...(sp?.material ? { material: sp.material } : {}), ...(!st && !x.dims ? { dims: [0, 0, 0] as [number, number, number] } : {}) };
+      });
+      patch(id, { meta });
+    } finally { setMeasuring(null); }
+  }, [patch]);
   const busy = models.some((m) => !m.frag && m.status !== "Falhou" && m.status !== WAIT3D);
 
   if (noGL) return (
@@ -642,7 +668,7 @@ export default function App() {
         {models.length > 0 && (
           <aside className={`card side ${sheet ? "" : "closed"}`} onClick={(e) => e.stopPropagation()}>
             <button className="handle" onClick={() => setSheet((o) => !o)} aria-label="Recolher painel" />
-            <div className="seg tabs"><button className={tab === "models" ? "on" : ""} onClick={() => setTab("models")}>Modelos</button><button className={tab === "elements" ? "on" : ""} onClick={() => setTab("elements")}>Elementos</button></div>
+            <div className="seg tabs"><button className={tab === "models" ? "on" : ""} onClick={() => setTab("models")}>Modelos</button><button className={tab === "elements" ? "on" : ""} onClick={() => setTab("elements")}>Elementos</button><button className={tab === "materials" ? "on" : ""} onClick={() => setTab("materials")}>Materiais</button></div>
             {tab === "models" && (
               <div className="list">
                 {models.map((m, i) => (
@@ -720,9 +746,10 @@ export default function App() {
                 </label>
               </div>
             )}
+            {tab === "materials" && <BomPanel models={models.filter((m) => m.meta).map((m) => ({ id: m.id, name: m.name, meta: m.meta, excluded: m.excluded }))} measure={measureModel} measuring={measuring} />}
             {tab === "elements" && (
               <ElementsPanel
-                models={models.filter((m) => m.frag).map((m) => ({ id: m.id, name: m.name, meta: m.meta, filters: m.filters ?? EMPTY_FILTERS, ghost: m.ghost }))}
+                models={models.filter((m) => m.frag || m.status === WAIT3D).map((m) => ({ id: m.id, name: m.name, meta: m.meta, filters: m.filters ?? EMPTY_FILTERS, ghost: m.ghost }))}
                 onGhost={(id, ids) => { const m = modelsRef.current.find((x) => x.id === id); if (m) setGhost(m, ids); }}
                 picked={sel} onPick={setSel} profiles={profiles}
                 onChange={(id, f) => { const m = modelsRef.current.find((x) => x.id === id); if (m) void applyFilters(m, f); }}
