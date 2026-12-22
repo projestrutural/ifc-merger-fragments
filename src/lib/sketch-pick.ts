@@ -8,7 +8,7 @@ export function clickable(sk: Sketch, editing: boolean): boolean {
 
 /** Closed shapes that can be picked anywhere inside, not only on their line. */
 export function pickInside(sk: Sketch): boolean {
-  return sk.kind === "image" || sk.kind === "cloud" || sk.kind === "rect";
+  return sk.kind === "image" || sk.kind === "cloud" || sk.kind === "rect" || (sk.kind === "measure" && !!sk.closed);
 }
 
 /** Even-odd test of a screen point against a screen polygon. */

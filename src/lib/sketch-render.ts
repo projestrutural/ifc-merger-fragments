@@ -40,12 +40,13 @@ export function buildSketchObjects(g: THREE.Group, list: Sketch[], selected: str
         (line.material as LineMaterial).resolution.set(rw, rh);
         line.computeLineDistances(); line.renderOrder = 10;
         g.add(line);
-        if ((sk.kind === "cloud" || sk.kind === "rect") && sk.comment?.trim()) {
+        const tag = sk.kind === "measure" ? sk.text : sk.kind === "cloud" || sk.kind === "rect" ? sk.comment : undefined;
+        if (tag?.trim()) {
           const ctr = new THREE.Vector3(); for (const p of pts) ctr.add(new THREE.Vector3(...p)); ctr.divideScalar(pts.length || 1);
           let rr = 0; for (const p of pts) rr += ctr.distanceTo(new THREE.Vector3(...p)); rr /= pts.length || 1;
           const c = document.createElement("canvas"), k = c.getContext("2d")!, W = 512, F = 44;
           k.font = `bold ${F}px sans-serif`;
-          const words = sk.comment.trim().split(/\s+/), lines: string[] = [];
+          const words = tag.trim().split(/\s+/), lines: string[] = [];
           for (const w of words) { const l = lines.length ? lines[lines.length - 1] + " " + w : w; if (lines.length && k.measureText(l).width <= W - 24) lines[lines.length - 1] = l; else lines.push(w); }
           if (lines.length > 3) { lines.length = 3; lines[2] += "…"; }
           c.width = W; c.height = lines.length * (F + 8) + 16;
@@ -53,7 +54,7 @@ export function buildSketchObjects(g: THREE.Group, list: Sketch[], selected: str
           k.fillStyle = sk.color; k.textAlign = "center"; k.textBaseline = "middle";
           lines.forEach((l, i) => k.fillText(l, W / 2, 8 + (F + 8) * (i + 0.5), W - 24));
           const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
-          const w = Math.max(rr * 1.1, 0.05); sp.scale.set(w, (w * c.height) / W, 1); sp.renderOrder = 11; sp.position.copy(ctr);
+          const w = sk.kind === "measure" ? Math.max(rr * 0.9, 1.5) : Math.max(rr * 1.1, 0.05); sp.scale.set(w, (w * c.height) / W, 1); sp.renderOrder = 11; sp.position.copy(ctr);
           g.add(sp);
         }
       }

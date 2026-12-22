@@ -3,12 +3,12 @@ import { placementOrigin, type Placement } from "./ifc-merge";
 
 /** Screen sketches (markup) anchored to 3D scene points (three.js axes, metres). View-only: never merged. */
 export type P3 = [number, number, number];
-export type SketchKind = "line" | "arrow" | "rect" | "circle" | "text" | "cloud" | "image";
+export type SketchKind = "line" | "arrow" | "rect" | "circle" | "text" | "cloud" | "image" | "measure";
 /** Camera right/up at the moment of drawing: a cloud stands in that view plane. */
 export interface Basis { right: P3; up: P3 }
 export interface Sketch { id: string; kind: SketchKind; points: P3[]; color: string; text?: string; comment?: string; basis?: Basis; plane?: CirclePlane; /** Image sketch: data URL and width/height. */ image?: string; aspect?: number; /** Element outlined by "Nuvem neste elemento" (STEP id in the owner model). */ ref?: number; /** Owner model (item id or sha256); points/basis are then in that model's local frame. */ model?: string; /** Precomputed world path (view only, never stored). */ path?: P3[];
   /** Follow-up of the comment (exported to BCF): priority, due date (YYYY-MM-DD), when it was recorded (ISO), who answers for it. */
-  priority?: Priority; due?: string; created?: string; owner?: string; ownerEmail?: string; /** Disciplines involved (the list below, or any other typed). */ disciplines?: string[]; /** Where the comment stands. */ status?: SketchStatus }
+  priority?: Priority; due?: string; created?: string; owner?: string; ownerEmail?: string; /** Disciplines involved (the list below, or any other typed). */ disciplines?: string[]; /** Where the comment stands. */ status?: SketchStatus; /** Measure saved from the Medir tool: a closed outline (area) rather than a line. */ closed?: boolean }
 export type Priority = "Aviso" | "Importante" | "Crítico";
 export const PRIORITIES: Priority[] = ["Aviso", "Importante", "Crítico"];
 export type SketchStatus = "Verificar" | "Em análise" | "Concluído";
@@ -43,7 +43,7 @@ export function fitAspect(v: CameraView, aspect: number, fov: number): CameraVie
   return { position: v.target.map((t, i) => t + d[i]! * k) as P3, target: v.target };
 }
 
-export const KIND_LABEL: Record<SketchKind, string> = { line: "Linha", arrow: "Seta", rect: "Retângulo", circle: "Círculo", text: "Texto", cloud: "Nuvem", image: "Imagem" };
+export const KIND_LABEL: Record<SketchKind, string> = { line: "Linha", arrow: "Seta", rect: "Retângulo", circle: "Círculo", text: "Texto", cloud: "Nuvem", image: "Imagem", measure: "Medida" };
 export const clicksNeeded = (k: SketchKind) => (k === "text" ? 1 : 2);
 export const newSketchId = () => Math.random().toString(36).slice(2, 10);
 /** Old share links have sketches without id. */
@@ -151,6 +151,7 @@ export function sketchPath(s: Sketch): P3[] {
   if (s.kind === "arrow" && s.basis) return arrowPoints(s.points[0]!, s.points[1]!, s.basis);
   if ((s.kind === "image" || s.kind === "rect") && s.basis) return rectPoints(s.points[0]!, s.points[1]!, s.basis);
   if (s.kind === "cloud" && s.basis) return cloudPoints(s.points[0]!, s.points[1]!, s.basis);
+  if (s.kind === "measure" && s.closed && s.points.length > 2) return [...s.points, s.points[0]!];
   return s.points;
 }
 

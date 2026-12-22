@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import type { Viewer } from "./viewer";
+import { newSketchId, type P3, type Sketch } from "./lib/sketch";
 
 type Mode = "dist" | "planes" | "area";
 interface Hit { p: THREE.Vector3; n: THREE.Vector3 | null }
@@ -29,8 +30,9 @@ function areaPerimeter(pts: THREE.Vector3[]) {
   return { area: n.length() / 2, per, normal: n.normalize() };
 }
 
-export default function MeasurePanel({ viewer, setPick, onClose }: {
+export default function MeasurePanel({ viewer, setPick, onClose, onSave }: {
   viewer: () => Viewer | null; setPick: (f: ((e: Click) => Promise<boolean>) | null) => void; onClose: () => void;
+  /** Keeps a measure as a comment (sketch): saved with the project and exported with the comments (BCF, IFC). */ onSave: (sk: Sketch[]) => void;
 }) {
   const [mode, setMode] = useState<Mode>("dist");
   const [results, setResults] = useState<Result[]>([]);
@@ -146,6 +148,16 @@ export default function MeasurePanel({ viewer, setPick, onClose }: {
     v.request();
   }, [results, pending, mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const save = (rs: Result[]) => {
+    const v = viewer(); if (!v || !rs.length) return;
+    const o = v.geoTools.h.origin();
+    onSave(rs.map((r) => ({
+      id: newSketchId(), kind: "measure", color: COLOR[r.mode], points: r.pts.map((p) => [p.x - o.x, p.y - o.y, p.z - o.z] as P3),
+      text: r.text, comment: `${MODES.find((m) => m.k === r.mode)!.label.replace(/^\S+\s/, "")}: ${r.text} — ${r.detail}`, created: new Date().toISOString(),
+      ...(r.mode === "area" ? { closed: true } : {}),
+    })));
+    const ids = new Set(rs.map((r) => r.id)); setResults((all) => all.filter((r) => !ids.has(r.id)));
+  };
   const hint = MODES.find((m) => m.k === mode)!.hint;
   return (
     <div className="card measure-panel" role="dialog" aria-label="Medir" onClick={(e) => e.stopPropagation()}>
@@ -163,11 +175,13 @@ export default function MeasurePanel({ viewer, setPick, onClose }: {
           {results.map((r, i) => (
             <li key={r.id}><span className="dot" style={{ background: COLOR[r.mode] }} />
               <span className="txt1"><b>{i + 1}. {r.text}</b> <span className="muted small">{r.detail}</span></span>
+              <button className="icon sm" title="Salvar como comentário (fica no projeto e vai no BCF)" aria-label={`Salvar medida ${i + 1} como comentário`} onClick={() => save([r])}>💾</button>
               <button className="icon sm" aria-label={`Apagar medida ${i + 1}`} onClick={() => setResults((rs) => rs.filter((x) => x.id !== r.id))}>✕</button></li>
           ))}
         </ul>
       )}
-      {results.length > 0 && <div className="line"><button className="ghost" onClick={() => { const t = results.map((r, i) => `${i + 1}. ${r.text} — ${r.detail}`).join("\n"); void navigator.clipboard?.writeText(t); }}>Copiar medidas</button><button className="ghost danger push" onClick={() => { setResults([]); setPending([]); }}>Limpar</button></div>}
+      {results.length > 0 && <div className="line"><button className="ghost" onClick={() => { const t = results.map((r, i) => `${i + 1}. ${r.text} — ${r.detail}`).join("\n"); void navigator.clipboard?.writeText(t); }}>Copiar medidas</button><button className="ghost" onClick={() => save(results)}>💾 Salvar todas como comentários</button><button className="ghost danger push" onClick={() => { setResults([]); setPending([]); }}>Limpar</button></div>}
+      <p className="muted small">Medidas salvas viram comentários: ficam no projeto, aparecem na lista de rascunhos (Desenhar) e vão no BCF e no IFC de anotações.</p>
     </div>
   );
 }
