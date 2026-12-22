@@ -197,3 +197,4 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
 .ground .row { display: flex; gap: 6px; align-items: center; }
 .ground input { flex: 1; height: 30px; padding: 0 8px; border: 1px solid var(--rule); border-radius: 6px; font-size: 12px; background: var(--card); color: var(--ink); min-width: 0; }
 .ground .ghost-btn { height: 30px; font-size: 12px; border: 1px solid var(--rule); }
+.floor-op { margin-top: 0; }
