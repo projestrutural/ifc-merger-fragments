@@ -16,9 +16,11 @@ interface Props {
   sel: SelInfo; props: [string, string][];
   onCenter: (p: V3) => void; onHide: (all: boolean) => void; onGhost: (all: boolean) => void; onClose: () => void;
   stacked: number; onHideStack: () => void; onCloud: () => void; onReference: () => void;
+  /** Project X/Y → latitude/longitude when the site location is set. */
+  latLng?: ((x: number, y: number) => { lat: number; lng: number }) | null;
 }
 
-export default function SelectionPanel({ sel, props, onCenter, onHide, onGhost, onClose, stacked, onHideStack, onCloud, onReference }: Props) {
+export default function SelectionPanel({ sel, props, onCenter, onHide, onGhost, onClose, stacked, onHideStack, onCloud, onReference, latLng }: Props) {
   const [tab, setTab] = useState<"local" | "world">("local");
   const local = tab === "local";
   const point = local ? sel.pointLocal : sel.pointScene;
@@ -58,6 +60,22 @@ export default function SelectionPanel({ sel, props, onCenter, onHide, onGhost, 
         <div><dt>Caixa mín.</dt><dd>{fmtV(box.min)}</dd></div>
         <div><dt>Caixa máx.</dt><dd>{fmtV(box.max)}</dd></div>
       </dl>
+      {latLng && (
+        <div className="latlng">
+          <p className="muted small">Latitude, longitude (localização da obra)</p>
+          {([["Ponto clicado", sel.pointScene], ["Inserção", sel.insertionScene]] as const).map(([label, v]) => {
+            if (!v) return null;
+            const l = latLng(v[0], v[1]), t = `${l.lat.toFixed(7)}, ${l.lng.toFixed(7)}`;
+            return (
+              <div key={label} className="ll-row mono">
+                <span className="muted">{label}</span><span className="ll">{t}</span>
+                <button className="icon sm" aria-label={`Copiar latitude e longitude (${label})`} onClick={() => void navigator.clipboard?.writeText(t)}>⧉</button>
+                <a className="icon sm" aria-label={`Abrir no Google Maps (${label})`} href={`https://www.google.com/maps/search/?api=1&query=${l.lat.toFixed(7)},${l.lng.toFixed(7)}`} target="_blank" rel="noreferrer">↗</a>
+              </div>
+            );
+          })}
+        </div>
+      )}
       <div className="sel-actions">
         <button className="ghost" onClick={() => onCenter(sel.pointLocal)}>⌖ Usar como centro de rotação</button>
         <button className="ghost" disabled={!sel.insertionLocal} onClick={() => sel.insertionLocal && onCenter(sel.insertionLocal)}>⌖ Usar inserção como centro</button>

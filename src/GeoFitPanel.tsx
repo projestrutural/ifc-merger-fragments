@@ -1,0 +1,233 @@
+// "Encaixar no mapa", translated from IFC Merger Online's GeoFitPanel: point pairs (exact) or automatic scan of the
+// satellite edges against chosen site elements; the first map point also sets the Z of the map.
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { Viewer } from "./viewer";
+import type { Model } from "./model";
+import { worldToLatLng, type Geo } from "./lib/geo";
+import { terrainElevation } from "./lib/satellite";
+import { fitRigid, geoFromRigid, isSiteRef, worldToEN, type ScanHit, type XY } from "./lib/geo-fit";
+import type { SatTile } from "./lib/sat-layer";
+import { Transp } from "./GeoMenu";
+
+interface Pair { model?: XY; map?: XY }
+type Click = { clientX: number; clientY: number };
+const fmt = (v: number, d = 2) => v.toLocaleString("pt-BR", { maximumFractionDigits: d, minimumFractionDigits: d });
+const labelOf = (m: { family?: string; name?: string; type: string }) => (m.family || m.name || "").split(":")[0]!.trim() || m.type;
+
+/** Satellite tiles → one grey image on an east/north grid (as the original's scanInput). */
+function satGray(tiles: SatTile[]) {
+  const e0 = Math.min(...tiles.map((t) => t.en.e0)), e1 = Math.max(...tiles.map((t) => t.en.e1));
+  const n0 = Math.min(...tiles.map((t) => t.en.n0)), n1 = Math.max(...tiles.map((t) => t.en.n1));
+  const res = Math.max(0.5, Math.max(e1 - e0, n1 - n0) / 1024);
+  const w = Math.ceil((e1 - e0) / res), h = Math.ceil((n1 - n0) / res);
+  const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+  const c2 = cv.getContext("2d", { willReadFrequently: true }); if (!c2) return { error: "Navegador sem suporte a canvas." };
+  for (const t of tiles) c2.drawImage(t.img, (t.en.e0 - e0) / res, (n1 - t.en.n1) / res, (t.en.e1 - t.en.e0) / res, (t.en.n1 - t.en.n0) / res);
+  let px: Uint8ClampedArray;
+  try { px = c2.getImageData(0, 0, w, h).data; } catch { return { error: "O navegador não permitiu ler a imagem de satélite. Use o encaixe por pontos." }; }
+  const gray = new Float32Array(w * h);
+  for (let i = 0; i < gray.length; i++) gray[i] = 0.299 * px[i * 4]! + 0.587 * px[i * 4 + 1]! + 0.114 * px[i * 4 + 2]!;
+  return { gray, grid: { w, h, res, e0: e0 + res / 2, n0: n1 - res / 2 } };
+}
+
+export default function GeoFitPanel({ geo, onChange, onUndo, onLog, onClose, transp, onTransp, mapTransp, onMapTransp, siteElev, viewer, models, setPick }: {
+  geo: Geo; onChange: (g: Geo) => void; onUndo: () => void; onLog: (m: string) => void; onClose: () => void;
+  transp: number; onTransp: (v: number) => void; mapTransp: number; onMapTransp: (v: number) => void; siteElev: number | null;
+  viewer: () => Viewer | null; models: Model[]; setPick: (f: ((e: Click) => Promise<boolean>) | null) => void;
+}) {
+  const [tab, setTab] = useState<"pts" | "auto">("pts");
+  const [pairs, setPairs] = useState<Pair[]>([]);
+  const [picking, setPicking] = useState<"model" | "map" | null>(null);
+  const [groups, setGroups] = useState<{ key: string; type: string; label: string; count: number; on: boolean }[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [hits, setHits] = useState<ScanHit[] | null>(null);
+  const [used, setUsed] = useState<Geo | null>(null);
+  const [zState, setZState] = useState<{ busy: boolean; terrain?: number; input: string; applied?: number; hidden?: boolean } | null>(null);
+  const [min, setMin] = useState(false);
+  const [help, setHelp] = useState(false);
+  const [transpOpen, setTranspOpen] = useState(false);
+  const geoRef = useRef(geo); geoRef.current = geo;
+  const tools = () => viewer()?.geoTools ?? null;
+
+  const applyZero = (zeroAt: number, terrain = zState?.terrain) => {
+    const { mapZ: _manual, ...g } = geoRef.current;
+    const t = terrain ?? zeroAt;
+    onChange({ ...g, zeroAt, terrain: t });
+    onLog(`🌎 Cota Z: Z = 0 do modelo na cota ${fmt(zeroAt)} m; terreno no 1º ponto ${fmt(t)} m → satélite em Z = ${fmt(t - zeroAt)} m. O modelo não mudou de altura.`);
+    setZState((z) => ({ busy: false, ...z, terrain: t, input: String(zeroAt), applied: zeroAt }));
+  };
+  const askZ = (p: XY) => {
+    setZState({ busy: true, input: "" });
+    const ll = worldToLatLng(geoRef.current, p.x, p.y);
+    terrainElevation(ll.lat, ll.lng).then((t) => {
+      if (siteElev !== null) { setZState({ busy: false, terrain: t, input: String(siteElev) }); applyZero(siteElev, t); return; }
+      setZState({ busy: false, terrain: t, input: fmt(t).replace(",", ".") });
+    }, () => setZState({ busy: false, input: "" }));
+  };
+  const pairsRef = useRef(pairs); pairsRef.current = pairs;
+  const askZRef = useRef(askZ); askZRef.current = askZ;
+  const fit = useMemo(() => {
+    const full = pairs.filter((p): p is Required<Pair> => !!p.model && !!p.map);
+    return full.length >= 2 ? fitRigid(full.map((p) => p.model), full.map((p) => worldToEN(geo, p.map))) : null;
+  }, [pairs, geo]);
+
+  useEffect(() => {
+    tools()?.setMarks(pairs.flatMap((p) => [...(p.model ? [{ ...p.model, color: "#f97316" }] : []), ...(p.map ? [{ ...p.map, color: "#22d3ee" }] : [])]));
+  }, [pairs]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { setPick(null); tools()?.setMarks([]); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Clicks in the 3D go to the panel while marking: orange on the model, cyan on the satellite.
+  useEffect(() => {
+    if (!picking) { setPick(null); return; }
+    setPick(async (e) => {
+      const v = viewer(); if (!v) return false;
+      let p: XY | null = null;
+      if (picking === "model") { const q = await v.sketchPoint(e); if (q?.modelId) p = { x: q.p[0], y: -q.p[2] }; }
+      else p = v.geoTools.mapPoint(e);
+      if (!p) return true;
+      const pt = p;
+      if (picking === "map" && !pairsRef.current[0]?.map) askZRef.current(pt);
+      setPairs((ps) => {
+        const last = ps[ps.length - 1];
+        if (picking === "model") return last && !last.model ? [...ps.slice(0, -1), { ...last, model: pt }] : [...ps, { model: pt }];
+        return last && !last.map ? [...ps.slice(0, -1), { ...last, map: pt }] : [...ps, { map: pt }];
+      });
+      setPicking(picking === "model" ? "map" : "model");
+      return true;
+    });
+  }, [picking]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (tab !== "auto" || groups.length) return;
+    const map = new Map<string, { key: string; type: string; label: string; count: number; on: boolean }>();
+    for (const m of models) {
+      if (!m.visible || !m.meta) continue;
+      const off = new Set(m.excluded);
+      for (const e of m.meta) {
+        if (off.has(e.id) || e.geom === false) continue;
+        const label = labelOf(e), key = `${e.type}|${label}`;
+        const o = map.get(key) ?? { key, type: e.type, label, count: 0, on: isSiteRef(e.type, label) };
+        o.count++; map.set(key, o);
+      }
+    }
+    setGroups([...map.values()].sort((a, b) => b.count - a.count));
+  }, [tab, groups.length, models]);
+
+  const apply = () => {
+    if (!fit) return;
+    onChange(geoFromRigid(geo, fit.phi, fit.tx, fit.ty));
+    onLog(`🌎 Encaixe por ${pairs.length} pontos aplicado (erro médio ${fmt(fit.rms)} m).${Math.abs(fit.scale - 1) > 0.03 ? ` Atenção: os pontos indicam escala ${fmt(fit.scale, 3)}; confira as unidades do modelo ou os pontos.` : ""}`);
+    setPairs([]); setPicking(null);
+  };
+
+  const scan = async () => {
+    const t = tools(), v = viewer(); if (!t || !v) return;
+    const tiles = v.satTiles();
+    if (!tiles.length) { onLog("⚠️ As imagens de satélite ainda não carregaram."); return; }
+    setBusy(true); setHits(null); setUsed(null);
+    const want = new Set(groups.filter((g) => g.on).map((g) => g.key)), sel: Record<string, number[]> = {};
+    for (const m of models) if (m.visible && m.meta) { const off = new Set(m.excluded); sel[m.id] = m.meta.filter((e) => !off.has(e.id) && want.has(`${e.type}|${labelOf(e)}`)).map((e) => e.id); }
+    const raw = await t.itemPoints(sel);
+    if (raw.length < 3) { setBusy(false); onLog("⚠️ Os elementos escolhidos não têm geometria visível."); return; }
+    const model = raw.filter((_, i) => i % Math.max(1, Math.ceil(raw.length / 6000)) === 0);
+    const img = satGray(tiles);
+    if ("error" in img) { setBusy(false); onLog(`⚠️ ${img.error}`); return; }
+    const c = model.reduce((s, p) => ({ x: s.x + p.x / model.length, y: s.y + p.y / model.length }), { x: 0, y: 0 });
+    const w = new Worker(new URL("./workers/geo-scan.worker.ts", import.meta.url), { type: "module" });
+    w.onmessage = (e: MessageEvent<{ ok: boolean; hits?: ScanHit[]; error?: string }>) => {
+      w.terminate(); setBusy(false);
+      if (!e.data.ok || !e.data.hits) { onLog(`⚠️ Não foi possível estimar: ${e.data.error ?? "erro"}`); return; }
+      setHits(e.data.hits);
+      if (!e.data.hits.length) onLog("⚠️ Nenhuma posição encontrada. Tente escolher outros elementos de referência ou use o encaixe por pontos.");
+    };
+    w.onerror = () => { w.terminate(); setBusy(false); onLog("⚠️ A estimativa falhou."); };
+    w.postMessage({ gray: img.gray, grid: img.grid, model, centre: worldToEN(geo, c), half: Math.min(geo.radius * 0.6, 200) }, [img.gray.buffer]);
+  };
+
+  const zNum = Number(zState?.input.replace(",", ".") ?? "");
+  const zOk = !!zState?.input.trim() && Number.isFinite(zNum);
+  const status = picking === "model" ? "Clique no modelo…" : picking === "map" ? "Clique no satélite…" : fit ? `erro ${fmt(fit.rms)} m` : "";
+
+  if (min) return (
+    <button className="card geo-fit-min" onClick={() => setMin(false)} aria-label="Abrir encaixe no mapa">
+      📍 <b>Encaixar no mapa</b>{pairs.length > 0 && <span className="muted"> · {pairs.length} {pairs.length === 1 ? "par" : "pares"}</span>}{status && <span className="muted"> · {status}</span>} ▾
+    </button>
+  );
+  return (
+    <div className="card geo-fit" role="dialog" aria-label="Encaixar no mapa" onClick={(e) => e.stopPropagation()}>
+      <div className="gf-head">
+        <b>Encaixar no mapa</b>
+        <button className="icon sm" aria-label="Ajuda" aria-pressed={help} onClick={() => setHelp((h) => !h)}>?</button>
+        <button className="icon sm" aria-label="Minimizar" onClick={() => setMin(true)}>–</button>
+        <button className="icon sm" aria-label="Fechar" onClick={onClose}>✕</button>
+      </div>
+      <div className="seg">
+        <button className={tab === "pts" ? "on" : ""} onClick={() => setTab("pts")}>⌖ Por pontos</button>
+        <button className={tab === "auto" ? "on" : ""} onClick={() => { setTab("auto"); setPicking(null); }}>🪄 Automático</button>
+      </div>
+      <button className="link small" onClick={() => setTranspOpen((o) => !o)} aria-expanded={transpOpen}>Transparência · modelo {transp}% · satélite {mapTransp}% {transpOpen ? "▴" : "▾"}</button>
+      {transpOpen && <><Transp label="Modelo" value={transp} onChange={onTransp} /><Transp label="Satélite" value={mapTransp} onChange={onMapTransp} /></>}
+      {tab === "pts" ? (
+        <>
+          {help && <p className="muted small">Clique um ponto no modelo (laranja) e depois o mesmo ponto no satélite (azul). Use 2 ou mais pares, bem afastados, em coisas que já existem no local. O 1º ponto no satélite também define a cota Z.</p>}
+          {pairs.length > 0 && (
+            <ul className="gf-pairs">
+              {pairs.map((p, i) => {
+                const k = pairs.slice(0, i + 1).filter((q) => q.model && q.map).length - 1;
+                const r = p.model && p.map && fit ? fit.residuals[k] : undefined;
+                return (
+                  <li key={i}><b>{i + 1}</b> <span style={{ color: "#f97316" }}>{p.model ? "✓" : "—"}</span><span style={{ color: "#22d3ee" }}>{p.map ? "✓" : "—"}</span>
+                    {r !== undefined && <span className={r > 2 * (fit?.rms ?? 0) && pairs.length > 2 ? "err-text" : ""}> {fmt(r)} m</span>}
+                    <button className="icon sm" aria-label={`Apagar par ${i + 1}`} onClick={() => setPairs((ps) => ps.filter((_, j) => j !== i))}>✕</button></li>
+                );
+              })}
+            </ul>
+          )}
+          {zState && !zState.hidden && (
+            <div className="gf-z">
+              <p className="muted small">{zState.busy ? "Consultando altitude…" : <>{zState.terrain !== undefined ? `Terreno: ${fmt(zState.terrain, 1)} m` : "Altitude indisponível"}{siteElev !== null ? ` · IFC Z=0 em ${fmt(siteElev)} m` : ""}{zState.applied !== undefined ? ` · usando ${fmt(zState.applied)} m` : ""}</>}</p>
+              {!zState.busy && (
+                <div className="row-btns">
+                  <label className="small" title="O Z = 0 do modelo corresponde a qual cota do terreno? (m)">Z=0 na cota (m)</label>
+                  <input inputMode="decimal" aria-label="Z=0 na cota (m)" value={zState.input} onChange={(e) => setZState({ ...zState, input: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter" && zOk) applyZero(zNum); }} />
+                  <button className="primary sm" disabled={!zOk} onClick={() => applyZero(zNum)}>Usar</button>
+                  <button className="ghost-btn" aria-label="Não alinhar Z" onClick={() => setZState({ ...zState, hidden: true })}>Pular</button>
+                </div>
+              )}
+            </div>
+          )}
+          {zState?.hidden && <button className="link small" onClick={() => setZState({ ...zState, hidden: false })}>Ajustar cota Z</button>}
+          {fit && <p className="muted small">Erro médio {fmt(fit.rms)} m · norte {fmt(geoFromRigid(geo, fit.phi, fit.tx, fit.ty).north, 1)}°{Math.abs(fit.scale - 1) > 0.03 ? ` · escala indicada ${fmt(fit.scale, 3)}` : ""}</p>}
+          <div className="row-btns">
+            <button className={picking ? "primary sm" : "ghost-btn"} onClick={() => setPicking(picking ? null : pairs[pairs.length - 1] && !pairs[pairs.length - 1]!.map ? "map" : "model")}>📍 {picking === "model" ? "No modelo…" : picking === "map" ? "No satélite…" : "Marcar"}</button>
+            <button className="primary sm" disabled={!fit} onClick={apply}>✓ Aplicar</button>
+            <button className="ghost-btn" onClick={() => { onUndo(); setPairs([]); setPicking(null); }}>Desfazer</button>
+          </div>
+        </>
+      ) : (
+        <>
+          {help && <p className="muted small">A obra ainda não aparece no satélite. Escolha o que já existe no local (ruas, calçadas, meio-fios, terreno, edificações existentes) para comparar com as bordas da imagem.</p>}
+          <div className="gf-groups">
+            {groups.length === 0 && <p className="muted small">Nenhum elemento visível.</p>}
+            {groups.map((g) => (
+              <label key={g.key} className="check small"><input type="checkbox" checked={g.on} onChange={(e) => setGroups((gs) => gs.map((x) => (x.key === g.key ? { ...x, on: e.target.checked } : x)))} />
+                <span className="gl" title={`${g.type} · ${g.label}`}>{g.label}</span><span className="muted">{g.count}</span></label>
+            ))}
+          </div>
+          <button className="primary sm full" disabled={busy || !groups.some((g) => g.on)} onClick={() => void scan()}>{busy ? "Procurando…" : "🪄 Estimar posição"}</button>
+          {hits?.map((h, i) => {
+            const g = geoFromRigid(geo, h.phi, h.tx, h.ty);
+            return (
+              <div key={i} className="row-btns gf-hit">
+                <span>Opção {i + 1}: norte {fmt(g.north, 1)}° · {Math.round(h.confidence * 100)}% confiança</span>
+                <button className="ghost-btn" onClick={() => { if (used) onChange({ ...used, north: -used.north }); onChange(g); setUsed(g); onLog(`🌎 Posição estimada aplicada (opção ${i + 1}, ${Math.round(h.confidence * 100)}% de confiança). Refine com o encaixe por pontos se precisar.`); }}>Usar</button>
+              </div>
+            );
+          })}
+          {hits && hits.length > 0 && <button className="ghost-btn full" onClick={onUndo}>Voltar à posição inicial</button>}
+          <p className="muted small">Aproximado: a imagem pode ser antiga. Depois refine por pontos.</p>
+        </>
+      )}
+    </div>
+  );
+}

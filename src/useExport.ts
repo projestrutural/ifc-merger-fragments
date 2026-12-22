@@ -16,6 +16,7 @@ import type { Model } from "./model";
 interface Args {
   viewer: MutableRefObject<Viewer | null>; models: Model[]; modelsRef: MutableRefObject<Model[]>; say: (t: string, k?: "ok" | "warn" | "err") => void;
   title: string; getSketches: () => Sketch[]; reviews: ReviewEntry[]; reviewTopics: (l: ReviewEntry[], step?: (m: string) => void) => Promise<BcfTopic[]>; wasm: string;
+  mergeGeo: (ids: string[]) => Promise<{ geo?: import("./lib/ifc-merge").GeoRef; pts: Record<string, [number, number, number, number][]> }>;
 }
 const s = (ms: number) => `${(ms / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} s`;
 const mb = (n: number) => `${(n / 1024 / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB`;
@@ -72,9 +73,10 @@ export function useExport(a: Args) {
     const t0 = performance.now();
     say(`Gerando o IFC final de ${ready.length} modelo(s)…`);
     try {
-      const files = await Promise.all(ready.map(async (m) => ({ name: m.name, bytes: new Uint8Array(await m.ifc.arrayBuffer()), placement: m.placement, excludedIds: m.excluded })));
+      const g = await a.mergeGeo(ready.map((m) => m.id));
+      const files = await Promise.all(ready.map(async (m) => ({ name: m.name, bytes: new Uint8Array(await m.ifc.arrayBuffer()), placement: m.placement, excludedIds: m.excluded, ...(g.pts[m.id]?.length ? { geoPts: g.pts[m.id] } : {}) })));
       const w = new Worker(new URL("./workers/merge.worker.ts", import.meta.url), { type: "module" });
-      const r = await new Promise<MergeReply>((ok) => { w.onmessage = (e) => ok(e.data); w.onerror = (e) => ok({ ok: false, message: e.message || "o processo de merge parou (memória insuficiente?)" }); w.postMessage({ files } satisfies MergeJob, files.map((f) => f.bytes.buffer)); });
+      const r = await new Promise<MergeReply>((ok) => { w.onmessage = (e) => ok(e.data); w.onerror = (e) => ok({ ok: false, message: e.message || "o processo de merge parou (memória insuficiente?)" }); w.postMessage({ files, ...(g.geo ? { geo: g.geo } : {}) } satisfies MergeJob, files.map((f) => f.bytes.buffer)); });
       w.terminate();
       if (!r.ok) throw new Error(r.message);
       r.log.forEach((l) => say(l));
