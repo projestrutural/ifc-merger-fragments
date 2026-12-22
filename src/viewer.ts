@@ -70,8 +70,9 @@ export class Viewer {
   private groundAuto: GroundInfo | null = null;
   private foundBox = new Map<string, { key: string; box: THREE.Box3 }>(); // foundations of each model, in .frag space
   onGround?: (info: GroundInfo | null) => void;
-  /** Move mode: left-dragging a model moves it (Shift at the start: vertically); the delta is in IFC metres. */
+  /** Move mode: left-dragging anywhere in the 3D moves the model chosen in the list (Shift at the start: vertically); the delta is in IFC metres. */
   moveMode = false;
+  moveTarget: string | null = null;
   onModelDrag?: (id: string, d: { dx: number; dy: number; dz: number }, phase: "start" | "move" | "end") => void;
   private grab: { id: string; plane: THREE.Plane; p0: THREE.Vector3; vertical: boolean } | null = null;
   private gridKey = "";
@@ -302,22 +303,25 @@ export class Viewer {
     });
     el.addEventListener("pointerup", (e) => { if (this.dragFace) { this.dragFace = null; el.releasePointerCapture(e.pointerId); this.capsKey = ""; this.request(); } });
 
-    // Move mode: grab a model and drag it on the horizontal plane through the grabbed point
-    // (Shift at the start: on a vertical plane facing the camera, to change its height).
+    // Move mode: the model chosen in the list follows the drag on a horizontal plane through its centre
+    // (Shift at the start: on a vertical plane facing the camera, to change its height). The 3D is not picked.
     const hitOn = (plane: THREE.Plane, e: PointerEvent) => { ray.setFromCamera(ndc(e), this.camera); return ray.ray.intersectPlane(plane, new THREE.Vector3()); };
     el.addEventListener("pointerdown", (e) => {
       if (!this.moveMode || e.button !== 0 || this.dragFace) return;
       e.stopImmediatePropagation(); e.preventDefault(); // no orbit while moving models
       this.downAt = null;
-      const vertical = e.shiftKey, id0 = e.pointerId;
-      el.setPointerCapture(id0);
-      void this.pick(e).then((hit) => {
-        if (!hit || !el.hasPointerCapture(id0)) return;
-        const n = vertical ? this.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize() : new THREE.Vector3(0, 1, 0);
-        if (n.lengthSq() < 1e-6) n.set(0, 0, 1);
-        this.grab = { id: hit.modelId, plane: new THREE.Plane().setFromNormalAndCoplanarPoint(n, hit.point), p0: hit.point.clone(), vertical };
-        this.onModelDrag?.(hit.modelId, { dx: 0, dy: 0, dz: 0 }, "start");
-      });
+      const m = this.moveTarget ? this.model(this.moveTarget) : undefined;
+      if (!m) return;
+      m.object.updateMatrixWorld(true);
+      const c = m.box.clone().applyMatrix4(m.object.matrixWorld).getCenter(new THREE.Vector3());
+      const vertical = e.shiftKey;
+      const n = vertical ? this.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize() : new THREE.Vector3(0, 1, 0);
+      if (n.lengthSq() < 1e-6) n.set(0, 0, 1);
+      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, c), p0 = hitOn(plane, e);
+      if (!p0) return;
+      el.setPointerCapture(e.pointerId);
+      this.grab = { id: this.moveTarget!, plane, p0, vertical };
+      this.onModelDrag?.(this.moveTarget!, { dx: 0, dy: 0, dz: 0 }, "start");
     }, { capture: true });
     const delta = (e: PointerEvent) => {
       const mv = this.grab!, p = hitOn(mv.plane, e);
@@ -326,7 +330,7 @@ export class Viewer {
       return mv.vertical ? { dx: 0, dy: 0, dz: r(w.y) } : { dx: r(w.x), dy: r(-w.z), dz: 0 };
     };
     el.addEventListener("pointermove", (e) => {
-      if (this.moveMode && e.buttons === 0) el.style.cursor = "move";
+      if (this.moveMode && e.buttons === 0) el.style.cursor = this.moveTarget ? "move" : "not-allowed";
       if (!this.grab) return;
       const d = delta(e); if (d) this.onModelDrag?.(this.grab.id, d, "move");
     });
