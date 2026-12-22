@@ -154,17 +154,17 @@ export class Geo3D {
     // Until the ground is found the tiles are hidden (they would show hundreds of metres away) and frames keep coming.
     if (this.autoDz === null) {
       for (const l of this.layers) l.tiles.group.visible = false;
-      if (++this.tick % 10 === 0) this.findGround(anchor);
+      if (++this.tick % 10 === 0) this.findGround(anchor, y + o.dz);
       if (this.tick === 600 && !this.warned) { this.warned = true; this.onNote?.("⚠️ Não encontrei a altura do terreno do Cesium no ponto da obra. Use o ajuste de altura do 3D."); this.autoDz = 0; this.onHeight?.(null); }
       return this.autoDz === null;
     }
     // Finer terrain tiles keep arriving for a while: re-measure now and then so the fit gets exact.
-    if (++this.tick % 30 === 0 && this.tick < 1800) this.findGround(anchor);
+    if (++this.tick % 30 === 0 && this.tick < 1800) this.findGround(anchor, y + o.dz);
     return false;
   }
 
   /** Casts down at the site on the terrain (or photo tiles) and lowers the tiles so that surface meets the map plane. */
-  private findGround(anchor: THREE.Vector3) {
+  private findGround(anchor: THREE.Vector3, planeY: number) {
     const l = this.layers.find((x) => x.kind !== "buildings"); if (!l) return;
     const ray = new THREE.Raycaster(new THREE.Vector3(anchor.x, anchor.y + 20000, anchor.z), new THREE.Vector3(0, -1, 0), 0, 40000);
     ray.layers.enableAll();
@@ -173,7 +173,9 @@ export class Geo3D {
     const hit = ray.intersectObject(l.tiles.group, true)[0];
     this.style(l); // back to its own visibility (update() hides everything again while the ground is unknown)
     if (!hit) return;
-    const d = hit.point.y - anchor.y;
+    // Measured against the map plane, not the anchor: the anchor already carries autoDz, and measuring from it
+    // added the full terrain height again on every re-measure, so the relief drifted away.
+    const d = hit.point.y - planeY;
     if (this.autoDz !== null && Math.abs(d) < 0.01) return;
     this.autoDz = (this.autoDz ?? 0) - d;
     this.onHeight?.(-this.autoDz);
