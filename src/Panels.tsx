@@ -1,6 +1,12 @@
 // Resizable Log and side panel (IFC Merger Online: the Log grows by dragging its top edge; the side panel can be
 // hidden and its width dragged). Sizes stay in this browser.
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+
+const Manual = lazy(() => import("./ManualPage"));
+/** Ajuda inside the app, over the 3D: the models stay loaded and "Aplicativo" closes it. */
+export function HelpOverlay({ onClose }: { onClose: () => void }) {
+  return <div className="help-overlay"><Suspense fallback={<div className="muted" style={{ padding: 24 }}>Abrindo o manual…</div>}><Manual onClose={onClose} /></Suspense></div>;
+}
 
 export interface LogLine { t: string; text: string; kind?: "ok" | "warn" | "err" }
 const get = (k: string, d: number) => { try { const v = Number(localStorage.getItem(k)); return Number.isFinite(v) && v > 0 ? v : d; } catch { return d; } };

@@ -7,7 +7,8 @@
     "assets": "node scripts/copy-assets.mjs",
     "dev": "npm run assets && vite",
     "build": "npm run assets && tsc --noEmit && vite build",
-    "preview": "vite preview --port 4173"
+    "preview": "vite preview --port 4173",
+    "manual-pdf": "node scripts/manual-pdf.mjs"
   },
   "dependencies": {
     "@thatopen/fragments": "3.6.2",
@@ -25,6 +26,7 @@
     "@types/three": "0.187.0",
     "@vitejs/plugin-react": "5.2.0",
     "typescript": "5.8.3",
-    "vite": "7.1.12"
+    "vite": "7.1.12",
+    "playwright": "1.57.0"
   }
 }

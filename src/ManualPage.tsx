@@ -54,23 +54,32 @@ function Toc({ chapters, numberOf, onPick }: { chapters: Chapter[]; numberOf: (i
   );
 }
 
-export default function ManualPage() {
+export const PDF_NAME = "manual-ifc-merger-fragments.pdf";
+
+export default function ManualPage({ onClose }: { onClose?: () => void }) {
   const [query, setQuery] = useState("");
   const [zoom, setZoom] = useState<string | null>(null);
   const chapters = useMemo(() => searchManual(MANUAL, query), [query]);
   const numberOf = (id: string) => MANUAL.findIndex((c) => c.id === id) + 1;
   const found = chapters.reduce((n, c) => n + c.sections.length, 0);
-  useEffect(() => { document.title = `${MANUAL_TITLE} · ${MANUAL_APP}`; try { document.documentElement.dataset.theme = localStorage.getItem("ifm-theme") === "dark" ? "dark" : "light"; } catch { /* none */ } }, []);
-  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") setZoom(null); }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, []);
+  useEffect(() => { if (onClose) return; document.title = `${MANUAL_TITLE} · ${MANUAL_APP}`; try { document.documentElement.dataset.theme = localStorage.getItem("ifm-theme") === "dark" ? "dark" : "light"; } catch { /* none */ } }, []);
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") { if (document.querySelector(".m-zoom")) setZoom(null); else onClose?.(); } }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, []);
   /** PDF: every screenshot is loaded first, then the browser's print dialog (Salvar como PDF). */
-  const print = () => { setQuery(""); document.querySelectorAll<HTMLImageElement>(".m-shot img").forEach((i) => { i.loading = "eager"; }); setTimeout(() => window.print(), 1500); };
+  /** The PDF built with the site (scripts/manual-pdf.mjs); without it, the browser's print dialog (Salvar como PDF). */
+  const pdf = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    const url = new URL(PDF_NAME, base()).href;
+    const ok = await fetch(url, { method: "HEAD" }).then((r) => r.ok && !(r.headers.get("content-type") ?? "").includes("html"), () => false);
+    if (ok) { const a = document.createElement("a"); a.href = url; a.download = PDF_NAME; a.click(); return; }
+    setQuery(""); document.querySelectorAll<HTMLImageElement>(".m-shot img").forEach((i) => { i.loading = "eager"; }); setTimeout(() => window.print(), 1500);
+  };
   return (
     <div className="manual">
       <header className="m-head">
         <div className="m-brand"><div className="logo">JB</div><div><h1>{MANUAL_TITLE}</h1><p className="muted small mono">{MANUAL_APP} · {MANUAL_DATE}</p></div></div>
         <div className="m-actions">
-          <button className="ghost-btn" onClick={print} aria-label="Imprimir ou salvar o manual em PDF">⬇ PDF</button>
-          <a className="primary m-back" href={base()} aria-label="Voltar ao aplicativo">← Aplicativo</a>
+          <a className="ghost-btn m-pdf" href={PDF_NAME} onClick={(e) => void pdf(e)} aria-label="Baixar o manual em PDF">⬇ PDF</a>
+          {onClose ? <button className="primary m-back" onClick={onClose} aria-label="Voltar ao aplicativo">← Aplicativo</button> : <a className="primary m-back" href={base()} aria-label="Voltar ao aplicativo">← Aplicativo</a>}
         </div>
         <div className="m-search">
           <input type="search" aria-label="Buscar no manual" placeholder="Buscar no manual…" value={query} onChange={(e) => setQuery(e.target.value)} />

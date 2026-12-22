@@ -38,6 +38,7 @@
   .m-head, .m-side, .m-toc-mobile, .m-zoom, .m-foot { display: none !important; }
   .m-body { display: block; padding: 0; }
   .m-cover { display: block; text-align: center; padding-top: 35vh; break-after: page; } .m-cover h1 { font-size: 32px; }
-  .m-ch { break-before: page; } .m-fig, .m-table, .m-note { break-inside: avoid; }
+  .m-ch { break-before: page; } .m-fig, .m-note, .m-table tr { break-inside: avoid; } .m-table { overflow: visible; } .m-table thead { display: table-header-group; } .m-main h3 { break-after: avoid; }
   .m-shot { border-color: #ccc; } .m-shot img { max-height: 16cm; object-fit: contain; }
 }
+.m-pdf { display: inline-flex; align-items: center; text-decoration: none; }

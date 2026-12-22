@@ -1,4 +1,9 @@
-# IFC Merger · Fragments (versão mínima)
+# IFC Merger · Fragments
+
+**▶ Abrir o aplicativo: https://projestrutural.github.io/ifc-merger-fragments/**
+
+- Manual do usuário (página): https://projestrutural.github.io/ifc-merger-fragments/?ajuda — também pelo botão ❔ Ajuda dentro do aplicativo.
+- Manual do usuário (PDF): https://projestrutural.github.io/ifc-merger-fragments/manual-ifc-merger-fragments.pdf — gerado a cada publicação a partir da mesma página.
 
 Primeira versão utilizável do novo IFC Merger, feita sobre o formato aberto [Fragments](https://github.com/ThatOpen/engine_fragment) (That Open Company). Entrada e saída são sempre IFC; o `.frag` é usado só por dentro, para exibir modelos grandes com fluidez e reabrir projetos sem reconverter.
 
@@ -27,7 +32,7 @@ Primeira versão utilizável do novo IFC Merger, feita sobre o formato aberto [F
 - Janela Projetos igual à do IFC Merger Online: lista os projetos deste navegador (criado, editado, modelos, tamanho), Abrir, Renomear, Duplicar, Apagar, Novo projeto e espaço usado; o trabalho atual é salvo antes de trocar.
 - Localização da obra (botão 🌎 Mapa), como no IFC Merger Online: ler latitude e longitude do terreno do IFC, colar um link do Google Maps ou digitar; satélite no chão (Esri World Imagery sem chave, ou Google com uma chave colada no menu, guardada só no navegador), cota Z do mapa, transparência do modelo e do satélite, qualidade, área além do modelo, mapa sempre com o norte para cima (girar gira os modelos), centralizar no modelo, latitude e longitude do ponto clicado e da inserção no painel do elemento, e latitude/longitude gravadas no IFC gerado (IfcSite, IfcMapConversion em IFC4 e o conjunto JBD_Geolocalizacao em cada elemento). Encaixar no mapa por pares de pontos (com a altitude do terreno pela Open-Meteo, ou pelo Google com chave) ou automático pelas bordas da imagem.
 - Relevo e vizinhança em 3D (novo, com o Cesium ion), no menu 🌎 Mapa: relevo do terreno com imagem aérea (Cesium World Terrain + Bing Aerial), edifícios do OpenStreetMap (Cesium OSM Buildings) ou a cidade fotorrealista do Google (Google Photorealistic 3D Tiles), com transparência e ajuste de altura. O terreno no ponto do mapa é posto na cota do satélite. Precisa de um token do Cesium ion, colado no menu e guardado só no navegador (nunca no repositório). Usa a biblioteca 3d-tiles-renderer.
-- Ajuda (botão ❔ ou `?ajuda` no endereço): o manual do IFC Merger Online adaptado a esta versão, com busca, capturas desta versão ampliáveis e PDF pela impressão do navegador. As capturas ficam em `public/manual/*.webp`; as que faltarem são omitidas.
+- Ajuda (botão ❔, que abre o manual dentro do aplicativo sem fechar os modelos, ou `?ajuda` no endereço): o manual do IFC Merger Online adaptado a esta versão, com busca e capturas desta versão ampliáveis. O botão ⬇ PDF baixa o manual em PDF, gerado pela publicação no GitHub Actions (`scripts/manual-pdf.mjs`, com Playwright). As capturas ficam em `public/manual/*.webp`; as que faltarem são omitidas.
 - Celular: barra só com ícones, ferramentas da vista no alto, Log com as duas últimas linhas, gaveta recolhida no início com ponto laranja quando um modelo espera Gerar 3D, e o botão ⤢ para ampliar a vista escondendo os controles.
 - Painel lateral com largura ajustável (arrastar a borda direita) e botão « para ocultar; Log com altura ajustável (arrastar a borda de cima). O projeto guarda a câmera da última visita. Com o mapa ligado, no celular a câmera para sem inércia.
 - Tema claro e escuro, fundo do 3D e grid. Layout de computador e celular.
