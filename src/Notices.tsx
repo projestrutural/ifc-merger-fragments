@@ -35,3 +35,29 @@ export default function ViewNotices({ models, onGenerate, onChoose }: { models: 
     </div>
   );
 }
+
+/** The map (satellite and 3D terrain) is at another height than the models' ground: tell the user and let them
+ *  choose to move every model (DZ) onto the terrain, or keep it as it is. */
+export function HeightNotice({ g }: { g: { height: number | null; moveToTerrain: () => void; keepHeight: () => void; hMoved: { dz: number } | null; undoMove: () => void; closeMoved: () => void } }) {
+  if (g.height === null && !g.hMoved) return null;
+  const n = (v: number) => Math.abs(v).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+  return (
+    <div className="view-notices height-notice" onClick={(e) => e.stopPropagation()}>
+      {g.height !== null ? (
+        <div className="card notice-light" role="alertdialog" aria-label="Altura do terreno">
+          <b>⛰️ O terreno não coincide com o chão do modelo</b>
+          <p className="small">O terreno do mapa (satélite e relevo 3D) está <b>{n(g.height)} m {g.height > 0 ? "acima" : "abaixo"}</b> do chão dos modelos. Para encaixar, os modelos precisam {g.height > 0 ? "subir" : "descer"} {n(g.height)} m. Isso muda o DZ de todos os modelos e também o IFC gerado.</p>
+          <div className="row-btns">
+            <button className="primary sm" onClick={g.moveToTerrain}>{g.height > 0 ? "Subir" : "Descer"} os modelos {n(g.height)} m</button>
+            <button className="ghost-btn" onClick={g.keepHeight}>Manter como está</button>
+          </div>
+        </div>
+      ) : g.hMoved && (
+        <div className="card notice-busy" role="status">
+          <div className="nb-row"><span className="nl-name">Modelos {g.hMoved.dz > 0 ? "erguidos" : "baixados"} {n(g.hMoved.dz)} m (DZ)</span>
+            <span className="row-btns"><button className="ghost-btn" onClick={g.undoMove}>Desfazer</button><button className="icon sm" aria-label="Fechar" onClick={g.closeMoved}>✕</button></span></div>
+        </div>
+      )}
+    </div>
+  );
+}

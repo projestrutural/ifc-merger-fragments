@@ -38,7 +38,7 @@ export class GeoTools {
   /** Plan box (project X/Y, metres) of the visible models. */
   planBox(): { minX: number; minY: number; maxX: number; maxY: number } | null {
     const box = new THREE.Box3();
-    for (const [, m] of this.h.models()) if (m.object.visible) { m.object.updateMatrixWorld(true); box.union(m.box.clone().applyMatrix4(m.object.matrixWorld)); }
+    for (const [, m] of this.h.models()) if (m.object.visible) { m.object.updateMatrixWorld(true); box.union(m.box.clone()); }
     if (box.isEmpty()) return null;
     const o = this.h.origin();
     return { minX: box.min.x - o.x, maxX: box.max.x - o.x, minY: -(box.max.z - o.z), maxY: -(box.min.z - o.z) };

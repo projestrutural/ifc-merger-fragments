@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "rea
 import type { Viewer } from "./viewer";
 import type { Model } from "./model";
 import type { Placement, GeoRef } from "./lib/ifc-merge";
-import { readSiteElevation, recenterGeo, worldToLatLng, type Geo, type MapQuality } from "./lib/geo";
+import { groundZOf, readSiteElevation, recenterGeo, worldToLatLng, type Geo, type MapQuality } from "./lib/geo";
 import { rotatePlacement } from "./lib/geo-bake";
 import { Geo3D } from "./lib/geo3d";
 
@@ -44,6 +44,27 @@ export function useGeo(a: { viewer: MutableRefObject<Viewer | null>; models: Mod
     if (!g3.current) { g3.current = new Geo3D(v); g3.current.onCredit = setCredit3d; g3.current.onNote = say; g3.current.onHeight = setHeight3d; }
     g3.current.set(geo && token ? { token, lat: geo.lat, lng: geo.lng, x: geo.x, y: geo.y, terrain: v3d.terrain, buildings: v3d.buildings, photo: v3d.photo, opacity: 1 - v3d.transp / 100, dz: v3d.dz } : null);
   }, [geo, token, v3d]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Height check: when the map (satellite and 3D terrain) has its own Z, the models' ground may not sit on it.
+  // The user is told and chooses whether the models move (DZ of every model), as asked.
+  const [ground, setGround] = useState<number | null>(null);
+  useEffect(() => {
+    const t = window.setInterval(() => { const z = viewer.current?.groundInfo()?.z ?? null; setGround((g) => (g === z ? g : z)); }, 1000);
+    return () => window.clearInterval(t);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [hDismissed, setHDismissed] = useState("");
+  const [hMoved, setHMoved] = useState<{ dz: number; before: Record<string, Placement> } | null>(null);
+  const mapZ = geo ? groundZOf(geo) : null;
+  const on3d = !!token && (v3d.terrain || v3d.buildings || v3d.photo);
+  const delta = geo && (geo.show || on3d) && mapZ !== null && ground !== null ? Math.round((mapZ - ground) * 100) / 100 : null;
+  const height = delta !== null && Math.abs(delta) >= 0.15 && hDismissed !== delta.toFixed(2) ? delta : null;
+  const moveToTerrain = () => {
+    if (height === null) return;
+    const before = Object.fromEntries(a.modelsRef.current.map((m) => [m.id, m.placement]));
+    for (const m of a.modelsRef.current) a.setPlacement(m, { ...m.placement, dz: Math.round(((m.placement.dz ?? 0) + height) * 1000) / 1000 });
+    setHMoved({ dz: height, before });
+    say(`⛰️ Modelos ${height > 0 ? "erguidos" : "baixados"} ${Math.abs(height).toLocaleString("pt-BR")} m (DZ de todos os modelos) para o chão assentar no terreno do mapa. Isso vale também para o IFC gerado; desfaça no aviso ou corrija o DZ em Ajustes do modelo.`);
+  };
+  const undoMove = () => { const u = hMoved; if (!u) return; for (const m of a.modelsRef.current) { const p = u.before[m.id]; if (p) a.setPlacement(m, p); } setHMoved(null); say("⛰️ Altura dos modelos desfeita."); };
   const undo = useRef<{ geo: Geo | null; pl: Record<string, Placement> } | null>(null);
 
   /** The map stays north-up: a north angle turns every model about the site point instead. */
@@ -108,5 +129,6 @@ export function useGeo(a: { viewer: MutableRefObject<Viewer | null>; models: Mod
     setGeo(u.geo);
   };
   const latLng = useMemo(() => (geo ? (x: number, y: number) => worldToLatLng(geo, x, y) : null), [geo]);
-  return { geo, setGeo, setGeoTurn, menu, setMenu, fit, setFit, startFit, undoFit, writeProps, setWriteProps, transp, setTransp, mapTransp, setMapTransp, quality, setQuality, margin, setMargin, recenter, credit: [credit3d, geo?.show ? credit : null].filter(Boolean).join(" · ") || null, dim, token, setToken, v3d, setV3d, height3d, siteElev, mergeGeo, latLng, keyChanged: () => setKeyRev((k) => k + 1) };
+  return { geo, setGeo, setGeoTurn, menu, setMenu, fit, setFit, startFit, undoFit, writeProps, setWriteProps, transp, setTransp, mapTransp, setMapTransp, quality, setQuality, margin, setMargin, recenter, height, keepHeight: () => { if (height !== null) { setHDismissed(height.toFixed(2)); say(`⛰️ Altura mantida: o terreno do mapa fica ${Math.abs(height).toLocaleString("pt-BR")} m ${height > 0 ? "acima" : "abaixo"} do chão do modelo.`); } }, moveToTerrain, hMoved, undoMove, closeMoved: () => setHMoved(null),
+    credit: [credit3d, geo?.show ? credit : null].filter(Boolean).join(" · ") || null, dim, token, setToken, v3d, setV3d, height3d, siteElev, mergeGeo, latLng, keyChanged: () => setKeyRev((k) => k + 1) };
 }

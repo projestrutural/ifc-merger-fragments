@@ -28,6 +28,9 @@ export class Geo3D {
   onCredit?: (c: string | null) => void;
   onHeight?: (z: number | null) => void;
 
+  /** Lights for the ground pass: the models' lights are on layer 0, which that pass does not render, so the
+   *  buildings came out black. */
+  private lights: THREE.Light[] = [];
   constructor(private v: Viewer) { v.frameHooks.push(() => this.update()); }
 
   get active() { return this.layers.length > 0; }
@@ -47,7 +50,12 @@ export class Geo3D {
   }
 
   private build(o: Geo3DOpts) {
-    this.warned = false; this.autoDz = null; this.onHeight?.(null);
+    this.warned = false; this.autoDz = null; this.onHeight?.(null); this.tick = 0;
+    if (!this.lights.length) {
+      const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8f99, 2.2), sun = new THREE.DirectionalLight(0xffffff, 1.8);
+      sun.position.set(0.5, 1, 0.35);
+      for (const l of [hemi, sun]) { l.layers.set(GROUND); this.v.scene.add(l); this.lights.push(l); }
+    }
     new TilesRenderer().ellipsoid.getEastNorthUpFrame(o.lat * D, o.lng * D, 0, this.frame);
     this.frame.invert();
     const add = (kind: Layer["kind"], assetId: number, drape: boolean) => {
@@ -110,7 +118,15 @@ export class Geo3D {
       l.tiles.setResolutionFromRenderer(this.v.camera, this.v.renderer);
       l.tiles.update();
     }
-    if (this.autoDz === null && ++this.tick % 20 === 0) this.findGround(anchor);
+    // Until the ground is found the tiles are hidden (they would show hundreds of metres away) and frames keep coming.
+    if (this.autoDz === null) {
+      for (const l of this.layers) l.tiles.group.visible = false;
+      if (++this.tick % 10 === 0) this.findGround(anchor);
+      if (this.tick === 600 && !this.warned) { this.warned = true; this.onNote?.("⚠️ Não encontrei a altura do terreno do Cesium no ponto da obra. Use o ajuste de altura do 3D."); this.autoDz = 0; this.onHeight?.(null); }
+      return this.autoDz === null;
+    }
+    // Finer terrain tiles keep arriving for a while: re-measure now and then so the fit gets exact.
+    if (++this.tick % 30 === 0 && this.tick < 1800) this.findGround(anchor);
     return false;
   }
 
@@ -118,14 +134,17 @@ export class Geo3D {
   private findGround(anchor: THREE.Vector3) {
     const l = this.layers.find((x) => x.kind !== "buildings"); if (!l) return;
     const ray = new THREE.Raycaster(new THREE.Vector3(anchor.x, anchor.y + 20000, anchor.z), new THREE.Vector3(0, -1, 0), 0, 40000);
-    ray.layers.set(GROUND);
+    ray.layers.enableAll();
     (ray as unknown as { firstHitOnly: boolean }).firstHitOnly = true;
-    const vis = l.tiles.group.visible; l.tiles.group.visible = true;
+    l.tiles.group.visible = true; l.tiles.group.updateMatrixWorld(true);
     const hit = ray.intersectObject(l.tiles.group, true)[0];
-    l.tiles.group.visible = vis;
+    this.style(l); // back to its own visibility (update() hides everything again while the ground is unknown)
     if (!hit) return;
-    this.autoDz = -(hit.point.y - anchor.y);
+    const d = hit.point.y - anchor.y;
+    if (this.autoDz !== null && Math.abs(d) < 0.01) return;
+    this.autoDz = (this.autoDz ?? 0) - d;
     this.onHeight?.(-this.autoDz);
+    for (const x of this.layers) this.style(x);
     this.v.request();
   }
 
@@ -133,6 +152,8 @@ export class Geo3D {
     for (const l of this.layers) { this.v.scene.remove(l.tiles.group); l.tiles.dispose(); }
     this.layers = [];
     const sat = this.v.geoTools.h.sat(); if (sat) sat.visible = true;
+    for (const l of this.lights) this.v.scene.remove(l);
+    this.lights = [];
     this.onCredit?.(null);
     this.v.minFar = 0;
   }
