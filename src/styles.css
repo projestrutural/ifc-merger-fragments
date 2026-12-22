@@ -305,3 +305,4 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
   body.zen .top, body.zen .side, body.zen .log, body.zen .sat-credit { display: none; }
   body.zen .toolbar { right: auto; } body.zen .toolbar > :not(.zen-btn) { display: none; }
 }
+.help-overlay { position: fixed; inset: 0; z-index: 100; background: var(--bg); }
