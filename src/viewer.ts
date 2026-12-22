@@ -7,6 +7,7 @@ import type { Placement } from "./lib/ifc-merge";
 import type { Footprint } from "./lib/alignment";
 import type { PlanSeg } from "./lib/plan-match";
 import { planDataOf } from "./lib/plan-data";
+import { measureItems, type Measure } from "./lib/measure";
 import { buildViewCube } from "./viewcube";
 import type { ElementMeta } from "./lib/ifc-categories";
 import type { CapsReply } from "./workers/section-caps.worker";
@@ -692,6 +693,12 @@ export class Viewer {
     g.traverse((x) => x.layers.set(OVERLAY));
     this.scene.add(g); this.axes.set(id, g);
     this.request();
+  }
+
+  /** Volume, side/bottom areas and box size of elements (bill of materials). */
+  async measure(id: string, ids: number[], onProgress?: (done: number) => void): Promise<Map<number, Measure>> {
+    const m = this.model(id);
+    return m ? measureItems(m, ids, onProgress) : new Map();
   }
 
   /** Metres covered by one screen pixel at the orbit centre (snap distances that feel the same at any zoom). */
