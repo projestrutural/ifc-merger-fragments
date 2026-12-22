@@ -25,8 +25,9 @@ export function LogBox({ log, open, setOpen }: { log: LogLine[]; open: boolean; 
   const down = useDrag((_dx, dy) => setH(Math.min(window.innerHeight * 0.7, Math.max(80, base.current - dy))), () => put("ifm-log-h", start.current));
   return (
     <div className={`card log ${open ? "open" : ""}`} onClick={(e) => e.stopPropagation()}>
-      {open && <div className="log-grip" role="separator" aria-label="Redimensionar o Log" title="Arraste para mudar a altura do Log" onPointerDown={(e) => { base.current = h; down(e); }} />}
+      {open && <div className="log-grip" role="separator" aria-label="Redimensionar o Log" title="Arraste para mudar a altura do Log" onPointerDown={(e) => { base.current = h; down(e); }} onDoubleClick={() => { setH(220); put("ifm-log-h", 220); }} />}
       <button className="loghead" onClick={() => setOpen((o) => !o)}>{open ? "▾" : "▸"} Log · {log.length} mensagens{!open && log.length ? ` — ${log[log.length - 1]!.text}` : ""}</button>
+      {!open && log.length > 0 && <div className="log-last" onClick={() => setOpen(() => true)}>{log.slice(-2).reverse().map((l, i) => <div key={i} className={l.kind}>{l.text}</div>)}</div>}
       {open && <div className="logbody" style={{ maxHeight: h }}>{[...log].reverse().map((l, i) => <div key={i} className={l.kind}>{l.t} · {l.text}</div>)}</div>}
     </div>
   );
@@ -46,4 +47,11 @@ export function SideGrip() {
       <button className="side-hide" aria-label={hidden ? "Mostrar painel" : "Ocultar painel"} title={hidden ? "Mostrar painel" : "Ocultar painel"} onClick={() => setHidden((v) => !v)}>{hidden ? "»" : "«"}</button>
     </div>
   );
+}
+
+/** Phone: hides the bar, panel and Log to give the whole screen to the 3D; the same button brings them back. */
+export function ZenButton() {
+  const [on, setOn] = useState(false);
+  useEffect(() => { document.body.classList.toggle("zen", on); }, [on]);
+  return <button className={`zen-btn ${on ? "on" : ""}`} aria-pressed={on} aria-label={on ? "Mostrar controles" : "Ampliar a vista"} title={on ? "Mostrar controles" : "Ampliar a vista"} onClick={() => setOn((v) => !v)}>{on ? "⤡" : "⤢"}</button>;
 }
