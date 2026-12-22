@@ -829,10 +829,14 @@ export class Viewer {
     if (key !== this.satKey) {
       this.satKey = key;
       const seq = ++this.satSeq;
-      if (this.sat) { disposeGroup(this.sat); this.sat = null; }
+      // The old map stays until the new one has a tile, so the ground never goes blank while it reloads.
+      const old = this.sat; this.sat = null;
+      const drop = () => { if (old && old.parent) { disposeGroup(old); this.scene.remove(old); } };
+      if (!geo?.show) drop();
       this.onSatCredit?.(null);
       if (geo?.show) {
-        this.sat = buildSatellite(geo, quality, opacity, GROUND, { onLoad: () => this.request(), onNote: (m) => this.onSatNote?.(m), onCredit: (c) => this.onSatCredit?.(c), dead: () => seq !== this.satSeq });
+        setTimeout(drop, 8000);
+        this.sat = buildSatellite(geo, quality, opacity, GROUND, { onLoad: () => { drop(); this.request(); }, onNote: (m) => this.onSatNote?.(m), onCredit: (c) => this.onSatCredit?.(c), dead: () => seq !== this.satSeq });
         this.scene.add(this.sat);
       }
     } else if (this.sat) setGroupOpacity(this.sat, opacity);
