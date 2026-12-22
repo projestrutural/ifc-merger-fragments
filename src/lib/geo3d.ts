@@ -177,7 +177,11 @@ export class Geo3D {
     // added the full terrain height again on every re-measure, so the relief drifted away.
     const d = hit.point.y - planeY;
     if (this.autoDz !== null && Math.abs(d) < 0.01) return;
+    // Finer tiles only move the surface by metres; a bigger jump after the first fit is a bad hit, not the ground.
+    if (this.autoDz !== null && Math.abs(d) > 80) return;
+    const first = this.autoDz === null;
     this.autoDz = (this.autoDz ?? 0) - d;
+    if (first) this.onNote?.(`⛰️ Relevo 3D encaixado no plano do mapa (terreno do Cesium a ${(-this.autoDz).toFixed(1).replace(".", ",")} m no ponto da obra · versão ${__BUILD__}).`);
     this.onHeight?.(-this.autoDz);
     for (const x of this.layers) this.style(x);
     this.v.request();
