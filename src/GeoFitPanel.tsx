@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Viewer } from "./viewer";
 import type { Model } from "./model";
-import { worldToLatLng, type Geo } from "./lib/geo";
+import { enToWorld, worldToLatLng, type Geo } from "./lib/geo";
+import MapPickWindow from "./MapPickWindow";
 import { terrainElevation } from "./lib/satellite";
 import { fitRigid, geoFromRigid, isSiteRef, worldToEN, type ScanHit, type XY } from "./lib/geo-fit";
 import type { SatTile } from "./lib/sat-layer";
@@ -72,9 +73,36 @@ export default function GeoFitPanel({ geo, onChange, onUndo, onLog, onClose, tra
     return full.length >= 2 ? fitRigid(full.map((p) => p.model), full.map((p) => worldToEN(geo, p.map))) : null;
   }, [pairs, geo]);
 
+  // Marking by points uses two windows: the 3D shows only the model (left, or top on a phone) and the satellite
+  // gets a north-up map window of its own (right, or bottom), so each point is seen clearly.
+  const split = tab === "pts" && picking !== null;
   useEffect(() => {
-    tools()?.setMarks(pairs.flatMap((p) => [...(p.model ? [{ ...p.model, color: "#f97316" }] : []), ...(p.map ? [{ ...p.map, color: "#22d3ee" }] : [])]));
-  }, [pairs]); // eslint-disable-line react-hooks/exhaustive-deps
+    tools()?.setMarks(pairs.flatMap((p) => [...(p.model ? [{ ...p.model, color: "#f97316" }] : []), ...(p.map && !split ? [{ ...p.map, color: "#22d3ee" }] : [])]));
+  }, [pairs, split]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const v = viewer(); if (!split || !v) return;
+    const stage = v.renderer.domElement.closest(".stage");
+    stage?.classList.add("split"); v.noGround = true; v.request();
+    return () => { stage?.classList.remove("split", "want-model"); v.noGround = false; v.request(); };
+  }, [split]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const stage = viewer()?.renderer.domElement.closest(".stage");
+    stage?.classList.toggle("want-model", split && picking === "model");
+  }, [split, picking]); // eslint-disable-line react-hooks/exhaustive-deps
+  const addPoint = (kind: "model" | "map", pt: XY) => {
+    if (kind === "map" && !pairsRef.current.some((q) => q.map)) askZRef.current(pt);
+    setPairs((ps) => {
+      const i = ps.findIndex((q) => !q[kind]);
+      return i >= 0 ? ps.map((q, j) => (j === i ? { ...q, [kind]: pt } : q)) : [...ps, { [kind]: pt }];
+    });
+    setPicking(kind === "model" ? "map" : "model");
+  };
+  const mapStart = useMemo(() => {
+    const b = tools()?.planBox();
+    if (!b) return { cx: 0, cy: 0, half: Math.min(geo.radius, 150) };
+    const c = worldToEN(geo, { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 });
+    return { cx: c.x, cy: c.y, half: Math.max(b.maxX - b.minX, b.maxY - b.minY) * 0.75 + 10 };
+  }, [split]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { setPick(null); tools()?.setMarks([]); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // While marking, a press on the 3D aims with a magnifier and the release marks: orange on the model, cyan on the
@@ -83,22 +111,13 @@ export default function GeoFitPanel({ geo, onChange, onUndo, onLog, onClose, tra
     if (!picking) { setPick(null); return; }
     setPick(async () => true);
     const v0 = viewer(); if (!v0) return;
+    // The 3D window only marks the model; the satellite is marked in the map window.
     return attachPointPicker(v0, async (e) => {
       const v = viewer(); if (!v) return;
-      let p: XY | null = null;
-      if (picking === "model") { const q = await v.sketchPoint(e); if (q?.modelId) p = { x: q.p[0], y: -q.p[2] }; }
-      else p = v.geoTools.mapPoint(e);
-      if (!p) return;
-      const pt = p;
-      if (picking === "map" && !pairsRef.current[0]?.map) askZRef.current(pt);
-      setPairs((ps) => {
-        const last = ps[ps.length - 1];
-        if (picking === "model") return last && !last.model ? [...ps.slice(0, -1), { ...last, model: pt }] : [...ps, { model: pt }];
-        return last && !last.map ? [...ps.slice(0, -1), { ...last, map: pt }] : [...ps, { map: pt }];
-      });
-      setPicking(picking === "model" ? "map" : "model");
-    }, picking === "model" ? "#f97316" : "#22d3ee");
-  }, [picking]); // eslint-disable-line react-hooks/exhaustive-deps
+      const q = await v.sketchPoint(e);
+      if (q?.modelId) addPoint("model", { x: q.p[0], y: -q.p[2] });
+    }, "#f97316");
+  }, [picking !== null]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (tab !== "auto" || groups.length) return;
@@ -149,14 +168,19 @@ export default function GeoFitPanel({ geo, onChange, onUndo, onLog, onClose, tra
 
   const zNum = Number(zState?.input.replace(",", ".") ?? "");
   const zOk = !!zState?.input.trim() && Number.isFinite(zNum);
-  const status = picking === "model" ? "Clique no modelo…" : picking === "map" ? "Clique no satélite…" : fit ? `erro ${fmt(fit.rms)} m` : "";
+  const status = picking === "model" ? "Marque no modelo…" : picking === "map" ? "Marque no mapa…" : fit ? `erro ${fmt(fit.rms)} m` : "";
 
-  if (min) return (
+  const mapWin = split && <MapPickWindow tiles={() => viewer()?.satTiles() ?? []} start={mapStart} expect={picking === "map"}
+        marks={pairs.flatMap((p, i) => (p.map ? [{ ...worldToEN(geo, p.map), n: i + 1, color: "#22d3ee" }] : []))}
+        onPick={(en) => { const w = enToWorld(geoRef.current, en.x, en.y); addPoint("map", { x: w.x, y: w.y }); }} />;
+  if (min) return (<>
+    {mapWin}
     <button className="card geo-fit-min" onClick={() => setMin(false)} aria-label="Abrir encaixe no mapa">
       📍 <b>Encaixar no mapa</b>{pairs.length > 0 && <span className="muted"> · {pairs.length} {pairs.length === 1 ? "par" : "pares"}</span>}{status && <span className="muted"> · {status}</span>} ▾
     </button>
-  );
-  return (
+  </>);
+  return (<>
+    {mapWin}
     <div className="card geo-fit" role="dialog" aria-label="Encaixar no mapa" onClick={(e) => e.stopPropagation()}>
       <div className="gf-head">
         <b>Encaixar no mapa</b>
@@ -172,7 +196,7 @@ export default function GeoFitPanel({ geo, onChange, onUndo, onLog, onClose, tra
       {transpOpen && <><Transp label="Modelo" value={transp} onChange={onTransp} /><Transp label="Satélite" value={mapTransp} onChange={onMapTransp} /></>}
       {tab === "pts" ? (
         <>
-          {picking && <p className="gf-hint small">{picking === "model" ? <>① Toque no <b style={{ color: "#f97316" }}>modelo</b></> : <>② Toque no mesmo ponto do <b style={{ color: "#0891b2" }}>satélite</b></>}: segure e arraste até o ponto exato (a lupa amplia); solte para marcar.</p>}
+          {picking && <p className="gf-hint small">{picking === "model" ? <>① Marque o ponto na janela do <b style={{ color: "#f97316" }}>modelo</b></> : <>② Marque o mesmo ponto na janela do <b style={{ color: "#0891b2" }}>mapa</b></>}. Segure e arraste para ver a lupa; solte para marcar. No mapa, arraste para mover e use a roda ou dois dedos para aproximar.</p>}
           {help && <p className="muted small">Clique um ponto no modelo (laranja) e depois o mesmo ponto no satélite (azul). Use 2 ou mais pares, bem afastados, em coisas que já existem no local. O 1º ponto no satélite também define a cota Z.</p>}
           {pairs.length > 0 && (
             <ul className="gf-pairs">
@@ -203,7 +227,7 @@ export default function GeoFitPanel({ geo, onChange, onUndo, onLog, onClose, tra
           {zState?.hidden && <button className="link small" onClick={() => setZState({ ...zState, hidden: false })}>Ajustar cota Z</button>}
           {fit && <p className="muted small">Erro médio {fmt(fit.rms)} m · norte {fmt(geoFromRigid(geo, fit.phi, fit.tx, fit.ty).north, 1)}°{Math.abs(fit.scale - 1) > 0.03 ? ` · escala indicada ${fmt(fit.scale, 3)}` : ""}</p>}
           <div className="row-btns">
-            <button className={picking ? "primary sm" : "ghost-btn"} onClick={() => setPicking(picking ? null : pairs[pairs.length - 1] && !pairs[pairs.length - 1]!.map ? "map" : "model")}>📍 {picking === "model" ? "No modelo…" : picking === "map" ? "No satélite…" : "Marcar"}</button>
+            <button className={picking ? "primary sm" : "ghost-btn"} onClick={() => setPicking(picking ? null : pairs[pairs.length - 1] && !pairs[pairs.length - 1]!.map ? "map" : "model")}>📍 {picking ? "Parar de marcar" : "Marcar"}</button>
             <button className="primary sm" disabled={!fit} onClick={apply}>✓ Aplicar</button>
             <button className="ghost-btn" onClick={() => { onUndo(); setPairs([]); setPicking(null); }}>Desfazer</button>
           </div>
@@ -233,5 +257,5 @@ export default function GeoFitPanel({ geo, onChange, onUndo, onLog, onClose, tra
         </>
       )}
     </div>
-  );
+  </>);
 }

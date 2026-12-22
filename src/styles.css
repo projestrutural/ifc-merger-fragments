@@ -326,3 +326,23 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
 }
 .gf-hint { margin: 0; padding: 6px 8px; border-radius: 6px; background: var(--soft); }
 .height-notice { top: auto; bottom: 72px; } @media (max-width: 767px) { .height-notice { bottom: 136px; } }
+/* Encaixar no mapa → Por pontos: model (3D) and map side by side; on a phone, model on top and map below. */
+.stage.split .canvas { right: 50%; }
+.map-pick { position: absolute; top: 0; right: 0; bottom: 0; width: 50%; z-index: 20; border-left: 2px solid var(--rule); background: #1e2531; touch-action: none; }
+.map-pick.expect { border-left-color: #22d3ee; box-shadow: inset 0 0 0 2px #22d3ee; }
+.map-pick-cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; }
+.map-pick-loupe { position: absolute; display: none; border-radius: 50%; border: 3px solid #22d3ee; box-shadow: 0 6px 20px rgba(0,0,0,.4); pointer-events: none; z-index: 2; }
+.map-pick-zoom { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.map-pick-zoom .icon { background: var(--card); color: var(--ink); border: 1px solid var(--rule); width: 30px; height: 30px; border-radius: 8px; font-size: 16px; }
+.pane-tag { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); padding: 3px 10px; border-radius: 999px; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; pointer-events: none; white-space: nowrap; }
+.stage.split::after { content: "🏢 Modelo"; position: absolute; left: 25%; top: 8px; transform: translateX(-50%); padding: 3px 10px; border-radius: 999px; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; pointer-events: none; z-index: 19; }
+.stage.split.want-model::after { content: "🏢 Modelo — marque aqui o ponto"; background: #c2410c; }
+.map-pick.expect .pane-tag { background: #0e7490; }
+@media (max-width: 767px), (orientation: portrait) and (max-width: 1024px) {
+  .stage.split .canvas { right: 0; bottom: 50%; }
+  .map-pick { left: 0; width: auto; top: 50%; border-left: 0; border-top: 2px solid var(--rule); }
+  .stage.split::after { left: 50%; top: 62px; }
+  .stage.split .geo-fit { top: auto; bottom: calc(50% + 6px); max-height: 19%; }
+  .stage.split.want-model::after { content: "🏢 Marque no modelo"; }
+  .stage.split .geo-fit .gf-hint { display: none; } /* the window labels say where to tap */
+}
