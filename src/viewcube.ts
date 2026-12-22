@@ -139,22 +139,22 @@ export function buildViewCube(go: (dir: [number, number, number]) => void, spin:
     b.onclick = (e) => e.stopPropagation();
     pad.appendChild(b);
   };
-  // Pan: one press = 5% of the view, holding = 25% of the view per second.
-  arrow("ArrowUp", "Mover a vista para cima", "seta ↑", "▲", 2, 1, 0.05, 0.25, (k) => pan(0, k));
-  arrow("ArrowLeft", "Mover a vista para a esquerda", "seta ←", "◀", 1, 2, 0.05, 0.25, (k) => pan(-k, 0));
-  arrow("ArrowRight", "Mover a vista para a direita", "seta →", "▶", 3, 2, 0.05, 0.25, (k) => pan(k, 0));
-  arrow("ArrowDown", "Mover a vista para baixo", "seta ↓", "▼", 2, 3, 0.05, 0.25, (k) => pan(0, -k));
-  // Forward / back, like the wheel: one press = 8%, holding = 35% per second.
+  // Pan: one press = 2.5% of the view, holding = 25% of the view per second.
+  arrow("ArrowUp", "Mover a vista para cima", "seta ↑", "▲", 2, 1, 0.025, 0.25, (k) => pan(0, k));
+  arrow("ArrowLeft", "Mover a vista para a esquerda", "seta ←", "◀", 1, 2, 0.025, 0.25, (k) => pan(-k, 0));
+  arrow("ArrowRight", "Mover a vista para a direita", "seta →", "▶", 3, 2, 0.025, 0.25, (k) => pan(k, 0));
+  arrow("ArrowDown", "Mover a vista para baixo", "seta ↓", "▼", 2, 3, 0.025, 0.25, (k) => pan(0, -k));
+  // Forward / back, like the wheel: one press = 4%, holding = 35% per second.
   // Icons: a path arrow seen from above in perspective, like a navigation arrow on the road —
   // forward narrows into the distance, back widens towards the viewer.
   // Arrow seen from above in perspective, like a path arrow on the road.
   const svg = (d: string) => `<svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true"><path d="${d}" fill="currentColor"/></svg>`;
   const FWD = svg("M10 2 L14.2 8.5 L11.6 8.5 L13.3 18 L6.7 18 L8.4 8.5 L5.8 8.5 Z");
   const BACK = svg("M9.2 2 L10.8 2 L11.9 9.5 L16 9.5 L10 18.5 L4 9.5 L8.1 9.5 Z");
-  arrow("Ctrl+ArrowUp", "Avançar (aproximar)", "Ctrl + seta ↑", FWD, 5, 1, 0.08, 0.35, (k) => dolly(k));
-  arrow("Ctrl+ArrowDown", "Recuar (afastar)", "Ctrl + seta ↓", BACK, 5, 3, 0.08, 0.35, (k) => dolly(-k));
+  arrow("Ctrl+ArrowUp", "Avançar (aproximar)", "Ctrl + seta ↑", FWD, 5, 1, 0.04, 0.35, (k) => dolly(k));
+  arrow("Ctrl+ArrowDown", "Recuar (afastar)", "Ctrl + seta ↓", BACK, 5, 3, 0.04, 0.35, (k) => dolly(-k));
   // Shift + arrows orbit (keyboard only): the camera moves in the arrow's direction (→ walks around to
-  // the right, ↑ looks more from above). One press = 2°, holding = 20° per second.
+  // the right, ↑ looks more from above). One press = 1°, holding = 20° per second.
   const keyHold = (key: string, step: number, rate: number, move: (k: number) => void) => {
     let raf = 0, t0 = 0, last = 0;
     const stop = () => { cancelAnimationFrame(raf); raf = 0; };
@@ -162,10 +162,10 @@ export function buildViewCube(go: (dir: [number, number, number]) => void, spin:
     holds[key] = { start: () => { stop(); move(step); t0 = last = performance.now(); raf = requestAnimationFrame(loop); }, stop };
   };
   const deg = Math.PI / 180;
-  keyHold("Shift+ArrowLeft", 2 * deg, 20 * deg, (k) => orbit(-k, 0));
-  keyHold("Shift+ArrowRight", 2 * deg, 20 * deg, (k) => orbit(k, 0));
-  keyHold("Shift+ArrowUp", 2 * deg, 20 * deg, (k) => orbit(0, -k));
-  keyHold("Shift+ArrowDown", 2 * deg, 20 * deg, (k) => orbit(0, k));
+  keyHold("Shift+ArrowLeft", 1 * deg, 20 * deg, (k) => orbit(-k, 0));
+  keyHold("Shift+ArrowRight", 1 * deg, 20 * deg, (k) => orbit(k, 0));
+  keyHold("Shift+ArrowUp", 1 * deg, 20 * deg, (k) => orbit(0, -k));
+  keyHold("Shift+ArrowDown", 1 * deg, 20 * deg, (k) => orbit(0, k));
   // Keyboard arrows do the same as the pad: press = one step, hold = continuous.
   // Ignored while typing in a field, so the arrows still move the text cursor there.
   const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
