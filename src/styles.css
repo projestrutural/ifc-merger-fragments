@@ -161,3 +161,17 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
 
 .vc-pad button:hover { background: rgba(51,65,85,.95) !important; }
 .vc-pad button:active, .vc-pad button.on { background: #2563eb !important; }
+
+/* Projects window */
+.modal-box.projects { width: min(36rem, 100%); max-height: 85vh; }
+.modal-box.projects .line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.modal-box.projects .row { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.modal-box.projects p { margin: 0; }
+.plist { min-height: 0; flex: 1; overflow-y: auto; }
+.plist ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.plist li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 8px; border: 1px solid var(--rule); border-radius: 8px; }
+.plist li.on { border-color: var(--accent); }
+.plist .ptitle { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plist .tag { margin-left: 8px; font-size: 11px; font-weight: 500; color: var(--accent); }
+.plist .icon { width: 30px; height: 30px; font-size: 15px; }
+.plist button:disabled { opacity: .4; cursor: default; }
