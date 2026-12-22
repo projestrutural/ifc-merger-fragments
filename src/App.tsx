@@ -5,7 +5,7 @@ import { loadProject, newProjectId, saveProject, storageInfo, type StoredProject
 import ProjectsDialog from "./ProjectsDialog";
 import { useExport } from "./useExport";
 import { useGeo } from "./useGeo";
-import { LogBox, SideGrip } from "./Panels";
+import { LogBox, SideGrip, ZenButton } from "./Panels";
 import GeoMenu from "./GeoMenu";
 import GeoFitPanel from "./GeoFitPanel";
 import { parseGeo } from "./lib/geo";
@@ -121,7 +121,7 @@ export default function App() {
   const [project, setProject] = useState<{ id: string; title: string; created?: number; saved?: string }>({ id: newProjectId(), title: "Novo projeto" });
   const [projOpen, setProjOpen] = useState(false);
   const [resume, setResume] = useState<StoredProject | null>(null);
-  const [sheet, setSheet] = useState(true);
+  const [sheet, setSheet] = useState(() => !matchMedia("(max-width: 767px)").matches);
   const queue = useRef<Promise<void>>(Promise.resolve());
 
   const say = useCallback((text: string, kind?: Log["kind"]) => setLog((l) => [...l.slice(-199), { t: now(), text, kind }]), []);
@@ -661,22 +661,23 @@ export default function App() {
           ))}
         </nav>
         <div className="actions">
-          <button className="ghost-btn" onClick={() => setProjOpen(true)} aria-label="Projetos">📂 Projetos</button>
+          <button className="ghost-btn" onClick={() => setProjOpen(true)} aria-label="Projetos">📂<span className="lbl"> Projetos</span></button>
           <div className="pop-wrap">
-            <button className="ghost-btn" onClick={() => setLookOpen((o) => !o)}>Aparência</button>
+            <button className="ghost-btn" onClick={() => setLookOpen((o) => !o)} aria-label="Aparência">🎨<span className="lbl"> Aparência</span></button>
             {lookOpen && <AppearanceMenu dark={dark} setDark={setDark} bg={bg} setBg={setBg} grid={grid} setGrid={setGrid} floor={floor} setFloor={setFloor} groundLevel={groundLevel} setGroundLevel={setGroundLevel} groundAuto={groundAuto} say={say} modelsCenter={() => viewer.current?.modelsCenter() ?? [0, 0]} />}
           </div>
           <div className="pop-wrap">
-            <button className={`ghost-btn ${geoS.geo?.show ? "on" : ""}`} aria-label="Localização da obra" title="Localização da obra" aria-pressed={geoS.menu} onClick={() => geoS.setMenu(!geoS.menu)}>🌎 Mapa</button>
+            <button className={`ghost-btn ${geoS.geo?.show ? "on" : ""}`} aria-label="Localização da obra" title="Localização da obra" aria-pressed={geoS.menu} onClick={() => geoS.setMenu(!geoS.menu)}>🌎<span className="lbl"> Mapa</span></button>
             {geoS.menu && <GeoMenu value={geoS.geo} onChange={geoS.setGeoTurn} onLog={say} selPoint={selInfo ? { x: selInfo.pointScene[0], y: selInfo.pointScene[1] } : null}
               models={models.filter((m) => m.status !== "Falhou").map((m) => { const o = placementOrigin(m.placement); return { id: m.id, name: m.name, bytes: async () => new Uint8Array(await m.ifc.arrayBuffer()), origin: { x: o.x, y: o.y } }; })}
               mapTransp={geoS.mapTransp} onMapTransp={geoS.setMapTransp} margin={geoS.margin} onMargin={geoS.setMargin} quality={geoS.quality} onQuality={geoS.setQuality}
               transp={geoS.transp} onTransp={geoS.setTransp} onRecenter={() => geoS.recenter()} onFit={geoS.startFit} writeProps={geoS.writeProps} onWriteProps={geoS.setWriteProps}
               onClose={() => geoS.setMenu(false)} onKey={geoS.keyChanged} cesium={geoS} />}
           </div>
-          <button className="primary" disabled={!models.length || busy || merging} onClick={() => void exp.merge()}>{merging ? "Gerando…" : models.length === 1 ? "Gerar IFC" : "Iniciar merge"}</button>
-          {merged && <button className="accent" onClick={exp.download}>Baixar IFC</button>}
-          {merged && <button className="ghost-btn" onClick={exp.send} aria-label="Enviar arquivo">📤 Enviar…</button>}
+          <button className="primary" disabled={!models.length || busy || merging} onClick={() => void exp.merge()} aria-label="Gerar IFC">⚙<span className="lbl"> {merging ? "Gerando…" : models.length === 1 ? "Gerar IFC" : "Iniciar merge"}</span></button>
+          {merged && <button className="accent" onClick={exp.download} aria-label="Baixar IFC">⬇<span className="lbl"> Baixar IFC</span></button>}
+          {merged && <button className="ghost-btn" onClick={exp.send} aria-label="Enviar arquivo">📤<span className="lbl"> Enviar…</span></button>}
+          <a className="ghost-btn help-btn" href="?ajuda" target="_blank" rel="noreferrer" aria-label="Ajuda">❔<span className="lbl"> Ajuda</span></a>
         </div>
       </header>
 
@@ -698,7 +699,7 @@ export default function App() {
 
         {models.length > 0 && (
           <aside className={`card side ${sheet ? "" : "closed"}`} onClick={(e) => e.stopPropagation()}>
-            <button className="handle" onClick={() => setSheet((o) => !o)} aria-label="Recolher painel" />
+            <button className={`handle ${models.some((m) => !m.frag && m.status !== "Falhou") ? "dot" : ""}`} onClick={() => setSheet((o) => !o)} aria-label="Recolher painel" />
             <SideGrip />
             <div className="seg tabs"><button className={tab === "models" ? "on" : ""} onClick={() => setTab("models")}>Modelos</button><button className={tab === "elements" ? "on" : ""} onClick={() => setTab("elements")}>Elementos</button><button className={tab === "materials" ? "on" : ""} onClick={() => setTab("materials")}>Materiais</button></div>
             {tab === "models" && cmp.compare && cmp.showPanel && (
@@ -859,6 +860,7 @@ export default function App() {
           <button className={moveOn ? "on" : ""} aria-pressed={moveOn} disabled={!models.length} onClick={() => setMoveOn((o) => !o)} title="Arraste um modelo no 3D para reposicioná-lo">Mover modelo</button>
           <button className={drawOn ? "on" : ""} aria-pressed={drawOn} onClick={() => setDrawOn((d) => !d)}>Desenhar</button>
           <label className="check"><input type="checkbox" checked={tint} onChange={toggleTint} /> Cor por modelo</label>
+          <ZenButton />
         </div>
 
         <LogBox log={log} open={logOpen} setOpen={setLogOpen} />
