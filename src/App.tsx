@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Viewer, type Background, type Floor, type FloorImage, type Picked } from "./viewer";
+import { Viewer, type Background, type Floor, type FloorImage, type GroundInfo, type Picked } from "./viewer";
 import type { Placement } from "./lib/ifc-merge";
 import { loadProject, newProjectId, saveProject, storageInfo, type StoredProject } from "./lib/store";
 import ProjectsDialog from "./ProjectsDialog";
@@ -62,13 +62,13 @@ export default function App() {
   tintRef.current = tint;
   const [lookOpen, setLookOpen] = useState(false);
   // Floor (view only, per browser), as in IFC Merger Online's Aparência menu.
-  const [floor, setFloor] = useState<{ kind: Floor; show: boolean; img: FloorImage | null }>(() => {
-    try { const f = JSON.parse(localStorage.getItem("ifm-floor") || "null"); if (f?.kind) return { kind: f.img || f.kind !== "image" ? f.kind : "plain", show: !!f.show, img: f.img ?? null }; } catch { /* default */ }
-    return { kind: "plain", show: false, img: null };
+  const [floor, setFloor] = useState<{ kind: Floor; show: boolean; img: FloorImage | null; opacity: number }>(() => {
+    try { const f = JSON.parse(localStorage.getItem("ifm-floor") || "null"); if (f?.kind) return { kind: f.img || f.kind !== "image" ? f.kind : "plain", show: !!f.show, img: f.img ?? null, opacity: typeof f.opacity === "number" ? f.opacity : 1 }; } catch { /* default */ }
+    return { kind: "plain", show: false, img: null, opacity: 1 };
   });
   // Ground level (floor and grid): automatic = lowest point of the architecture; a typed level is kept in the project.
   const [groundLevel, setGroundLevel] = useState<number | null>(null);
-  const [groundAuto, setGroundAuto] = useState<{ z: number; arch: boolean } | null>(null);
+  const [groundAuto, setGroundAuto] = useState<GroundInfo | null>(null);
   const floorFile = useRef<HTMLInputElement>(null);
   const [floorBusy, setFloorBusy] = useState(false);
   const [picked, setPicked] = useState<Picked | null>(null);
@@ -132,17 +132,28 @@ export default function App() {
     viewer.current?.setLook(bg, dark, grid);
   }, [dark, bg, grid]);
   useEffect(() => {
-    viewer.current?.setFloor(floor.kind, floor.show, floor.img);
+    viewer.current?.setFloor(floor.kind, floor.show, floor.img, floor.opacity);
     try { localStorage.setItem("ifm-floor", JSON.stringify(floor)); }
     catch { say("O navegador não tem espaço para guardar a imagem do chão; ela vale só até fechar a página.", "warn"); }
   }, [floor, say]);
   // Architecture: "ARQ"/"ARC" in the file name, or doors and windows among its elements.
   const archKey = models.filter((m) => /AR[QC]/i.test(m.name) || m.meta?.some((x) => x.type === "IFCDOOR" || x.type === "IFCWINDOW")).map((m) => m.id).join(",");
   const groundKey = models.map((m) => `${m.id}:${m.visible ? 1 : 0}:${m.frag ? 1 : 0}:${JSON.stringify(m.placement)}`).join("|");
+  // Foundations: footings and pile caps (IfcFooting); piles only where a model has no footings.
+  const foundKey = models.map((m) => `${m.id}:${m.meta?.length ?? 0}`).join("|");
+  const foundations = useMemo(() => {
+    const r: Record<string, number[]> = {};
+    for (const m of models) {
+      const f = m.meta?.filter((x) => x.type === "IFCFOOTING" && x.geom !== false).map((x) => x.id) ?? [];
+      const ids = f.length ? f : m.meta?.filter((x) => x.type === "IFCPILE" && x.geom !== false).map((x) => x.id) ?? [];
+      if (ids.length) r[m.id] = ids;
+    }
+    return r;
+  }, [foundKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const v = viewer.current; if (!v) return;
-    v.setGround(archKey ? archKey.split(",") : [], groundLevel);
-  }, [archKey, groundKey, groundLevel]);
+    v.setGround(archKey ? archKey.split(",") : [], groundLevel, foundations);
+  }, [archKey, groundKey, groundLevel, foundations]);
   const loadFloorImage = async (f: Blob | null | undefined) => {
     if (!f) return;
     setFloorBusy(true);
@@ -151,7 +162,7 @@ export default function App() {
       if (img.note) say(`Imagem do chão reduzida: ${img.note}`);
       // A first picture is centred under the models (in IFC Merger Online it starts at 0,0, often far from them).
       const [cx, cy] = viewer.current?.modelsCenter() ?? [0, 0];
-      setFloor((fl) => ({ kind: "image", show: true, img: { data: img.data, aspect: img.aspect, width: fl.img?.width ?? 100, rot: fl.img?.rot ?? 0, dx: fl.img?.dx ?? cx, dy: fl.img?.dy ?? cy } }));
+      setFloor((fl) => ({ ...fl, kind: "image", show: true, img: { data: img.data, aspect: img.aspect, width: fl.img?.width ?? 100, rot: fl.img?.rot ?? 0, dx: fl.img?.dx ?? cx, dy: fl.img?.dy ?? cy } }));
     } catch { say("Não foi possível ler essa imagem.", "warn"); }
     finally { setFloorBusy(false); }
   };
@@ -574,6 +585,11 @@ export default function App() {
                   </div>
                 )}
                 <label className="check"><input type="checkbox" checked={floor.show} onChange={(e) => setFloor((f) => ({ ...f, show: e.target.checked }))} /> Mostrar chão</label>
+                <div className="opacity floor-op" title="Duplo clique volta para 0%" onDoubleClick={() => setFloor((f) => ({ ...f, opacity: 1 }))}>
+                  <span className="muted small">Transparência do chão</span>
+                  <input type="range" min={0} max={100} step={1} aria-label="Transparência do chão" value={Math.round((1 - floor.opacity) * 100)} onChange={(e) => setFloor((f) => ({ ...f, opacity: 1 - Number(e.target.value) / 100 }))} />
+                  <span className="pct">{Math.round((1 - floor.opacity) * 100)}%</span>
+                </div>
                 <div className="ground">
                   <span className="muted small">Nível do chão e do grid (Z, m)</span>
                   <div className="row">
@@ -582,7 +598,7 @@ export default function App() {
                     <button className="ghost-btn" disabled={groundLevel === null} onClick={() => setGroundLevel(null)}>Automático</button>
                   </div>
                   <span className="muted small">{groundLevel === null
-                    ? (groundAuto?.arch ? "Automático: ponto mais baixo da arquitetura, para os elementos enterrados ficarem abaixo do chão." : "Automático: ponto mais baixo dos modelos (nenhum modelo de arquitetura aberto).")
+                    ? ({ arch: "Automático: ponto mais baixo da arquitetura, para os elementos enterrados ficarem abaixo do chão.", foundation: "Automático: topo das fundações (sem modelo de arquitetura aberto).", models: "Automático: ponto mais baixo dos modelos (sem arquitetura nem fundações)." } as const)[groundAuto?.from ?? "models"]
                     : `Ajustado à mão${groundAuto ? ` · automático seria ${groundAuto.z.toFixed(2)} m` : ""}. Fica salvo no projeto.`}</span>
                 </div>
                 <label className="check"><input type="checkbox" checked={grid} onChange={(e) => setGrid(e.target.checked)} /> Mostrar grid</label>
