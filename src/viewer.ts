@@ -1,5 +1,8 @@
 // 3D view on top of That Open Fragments: draws only when something changes, lowers resolution while orbiting,
 // and keeps the IFC element ids (Fragments localId = IFC express id) for selection, filters and the merge.
+import { groundZOf, type Geo, type MapQuality } from "./lib/geo";
+import { GeoTools } from "./lib/geo-tools";
+import { buildSatellite, disposeGroup, setGroupOpacity, type SatTile } from "./lib/sat-layer";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { FragmentsModels, RenderedFaces, type FragmentsModel } from "@thatopen/fragments";
@@ -50,6 +53,13 @@ export class Viewer {
   private groundArch = new Set<string>(); // architecture models: their lowest point is the ground
   private groundLevel: number | null = null; // manual ground level, project Z in metres
   private groundAuto: GroundInfo | null = null;
+  // Satellite floor (port of IFC Merger Online's site location): tiles in the GROUND pass, at the map's Z or the ground.
+  private sat: THREE.Group | null = null;
+  private satKey = "";
+  private satSeq = 0;
+  private satZ: number | null = null;
+  onSatCredit?: (c: string | null) => void;
+  onSatNote?: (m: string) => void;
   private foundBox = new Map<string, { key: string; box: THREE.Box3 }>(); // foundations of each model, in .frag space
   onGround?: (info: GroundInfo | null) => void;
   /** Move mode: left-dragging anywhere in the 3D moves the model chosen in the list (Shift at the start: vertically); the delta is in IFC metres. */
@@ -804,6 +814,28 @@ export class Viewer {
     this.request();
   }
 
+  /** Satellite tiles around the site (view only); null removes them. */
+  setSatellite(geo: Geo | null, quality: MapQuality, opacity: number) {
+    const key = geo?.show ? `${geo.lat},${geo.lng},${geo.x},${geo.y},${geo.north},${geo.radius},${geo.rx},${geo.ry},${quality}` : "";
+    this.satZ = geo ? groundZOf(geo) : null;
+    if (key !== this.satKey) {
+      this.satKey = key;
+      const seq = ++this.satSeq;
+      if (this.sat) { disposeGroup(this.sat); this.sat = null; }
+      this.onSatCredit?.(null);
+      if (geo?.show) {
+        this.sat = buildSatellite(geo, quality, opacity, GROUND, { onLoad: () => this.request(), onNote: (m) => this.onSatNote?.(m), onCredit: (c) => this.onSatCredit?.(c), dead: () => seq !== this.satSeq });
+        this.scene.add(this.sat);
+      }
+    } else if (this.sat) setGroupOpacity(this.sat, opacity);
+    this.placeGrid();
+  }
+  /** Site-location helpers (map picking, marks, plan box, element points); see lib/geo-tools. */
+  get geoTools(): GeoTools { return (this.geoT ??= new GeoTools({ scene: this.scene, camera: this.camera, dom: this.renderer.domElement, models: () => this.fragments.models.list, origin: () => this.origin ?? new THREE.Vector3(), satY: () => this.sat?.position.y ?? null, request: () => this.request(), layer: OVERLAY })); }
+  private geoT: GeoTools | null = null;
+  /** Loaded satellite images with their east/north extents (for the automatic fit). */
+  satTiles(): SatTile[] { return (this.sat?.userData["tiles"] as SatTile[] | undefined) ?? []; }
+
   model(id: string): FragmentsModel | undefined { return this.fragments.models.list.get(id); }
 
   async load(id: string, frag: Uint8Array, placement: Placement): Promise<FragmentsModel> {
@@ -1056,9 +1088,10 @@ export class Viewer {
     this.floor.position.set(this.grid.position.x, gy - 0.005, this.grid.position.z);
     this.floor.scale.set(fs, fs, 1);
     this.floor.material.map?.repeat.set(fs / FLOOR_TILE, fs / FLOOR_TILE);
-    this.floor.visible = this.floorShow && this.floorKind !== "image";
+    if (this.sat) this.sat.position.set(o.x, (this.satZ !== null ? o.y + this.satZ : gy) - 0.008, o.z);
+    this.floor.visible = this.floorShow && this.floorKind !== "image" && !this.sat;
     const pic = this.floorPic;
-    this.floorImg.visible = this.floorShow && this.floorKind === "image" && !!pic;
+    this.floorImg.visible = this.floorShow && this.floorKind === "image" && !!pic && !this.sat;
     if (pic) {
       this.floorImg.rotation.set(-Math.PI / 2, 0, (pic.rot * Math.PI) / 180);
       this.floorImg.scale.set(pic.width, pic.width / pic.aspect, 1);
