@@ -1,0 +1,49 @@
+// Resizable Log and side panel (IFC Merger Online: the Log grows by dragging its top edge; the side panel can be
+// hidden and its width dragged). Sizes stay in this browser.
+import { useEffect, useRef, useState } from "react";
+
+export interface LogLine { t: string; text: string; kind?: "ok" | "warn" | "err" }
+const get = (k: string, d: number) => { try { const v = Number(localStorage.getItem(k)); return Number.isFinite(v) && v > 0 ? v : d; } catch { return d; } };
+const put = (k: string, v: number) => { try { localStorage.setItem(k, String(Math.round(v))); } catch { /* private mode */ } };
+
+/** Drag on an edge: calls move with the pointer delta (px) from where the drag began. */
+function useDrag(move: (dx: number, dy: number) => void, end: () => void) {
+  return (e: React.PointerEvent) => {
+    e.preventDefault(); e.stopPropagation();
+    const x0 = e.clientX, y0 = e.clientY, el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    const mv = (ev: PointerEvent) => move(ev.clientX - x0, ev.clientY - y0);
+    const up = () => { el.removeEventListener("pointermove", mv); el.removeEventListener("pointerup", up); end(); };
+    el.addEventListener("pointermove", mv); el.addEventListener("pointerup", up);
+  };
+}
+
+export function LogBox({ log, open, setOpen }: { log: LogLine[]; open: boolean; setOpen: (f: (o: boolean) => boolean) => void }) {
+  const [h, setH] = useState(() => get("ifm-log-h", 220));
+  const start = useRef(h); start.current = h;
+  const base = useRef(h);
+  const down = useDrag((_dx, dy) => setH(Math.min(window.innerHeight * 0.7, Math.max(80, base.current - dy))), () => put("ifm-log-h", start.current));
+  return (
+    <div className={`card log ${open ? "open" : ""}`} onClick={(e) => e.stopPropagation()}>
+      {open && <div className="log-grip" role="separator" aria-label="Redimensionar o Log" title="Arraste para mudar a altura do Log" onPointerDown={(e) => { base.current = h; down(e); }} />}
+      <button className="loghead" onClick={() => setOpen((o) => !o)}>{open ? "▾" : "▸"} Log · {log.length} mensagens{!open && log.length ? ` — ${log[log.length - 1]!.text}` : ""}</button>
+      {open && <div className="logbody" style={{ maxHeight: h }}>{[...log].reverse().map((l, i) => <div key={i} className={l.kind}>{l.t} · {l.text}</div>)}</div>}
+    </div>
+  );
+}
+
+/** Width grip and hide button for the side panel (desktop); acts on the panel that contains it. */
+export function SideGrip() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem("ifm-side-hidden") === "1"; } catch { return false; } });
+  const w = useRef(get("ifm-side-w", 300)), base = useRef(w.current);
+  const apply = () => { const p = ref.current?.parentElement; if (p) p.style.setProperty("--side-w", `${w.current}px`); };
+  useEffect(() => { apply(); ref.current?.parentElement?.classList.toggle("side-hidden", hidden); try { localStorage.setItem("ifm-side-hidden", hidden ? "1" : "0"); } catch { /* private mode */ } }, [hidden]);
+  const down = useDrag((dx) => { w.current = Math.min(window.innerWidth * 0.6, Math.max(240, base.current + dx)); apply(); }, () => put("ifm-side-w", w.current));
+  return (
+    <div ref={ref} className="side-grip-wrap">
+      {!hidden && <div className="side-grip" role="separator" aria-label="Redimensionar o painel" title="Arraste para mudar a largura" onPointerDown={(e) => { base.current = w.current; down(e); }} />}
+      <button className="side-hide" aria-label={hidden ? "Mostrar painel" : "Ocultar painel"} title={hidden ? "Mostrar painel" : "Ocultar painel"} onClick={() => setHidden((v) => !v)}>{hidden ? "»" : "«"}</button>
+    </div>
+  );
+}

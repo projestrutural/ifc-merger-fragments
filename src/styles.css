@@ -264,3 +264,15 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
 .gf-groups { max-height: 8rem; overflow-y: auto; border: 1px solid var(--rule); border-radius: 6px; padding: 4px; }
 .gf-groups .check { display: flex; gap: 6px; align-items: center; } .gf-groups .gl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gf-hit { border: 1px solid var(--rule); border-radius: 6px; padding: 4px 6px; } .gf-hit span { flex: 1; }
+.log-grip { height: 8px; margin-bottom: -4px; cursor: ns-resize; border-radius: 8px 8px 0 0; }
+.log-grip:hover { background: var(--soft); }
+.side { width: var(--side-w, 300px); }
+.side-grip-wrap { position: absolute; top: 0; right: 0; bottom: 0; width: 0; z-index: 5; }
+.side-grip { position: absolute; top: 0; bottom: 0; right: 0; width: 7px; cursor: ew-resize; }
+.side-grip:hover { background: color-mix(in srgb, var(--accent) 25%, transparent); }
+.side-hide { position: absolute; top: 8px; right: 4px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: var(--soft); color: var(--muted); cursor: pointer; font-size: 13px; line-height: 1; }
+.side.side-hidden { width: 34px; height: 38px; max-height: 38px; overflow: hidden; }
+.side.side-hidden > :not(.side-grip-wrap) { display: none; }
+.side.side-hidden .side-hide { right: 6px; }
+@media (max-width: 760px) { .side-grip-wrap { display: none; } .side.side-hidden { width: auto; max-height: none; } .side.side-hidden > :not(.side-grip-wrap) { display: revert; } }
+.side > .seg.tabs { margin-right: 26px; }
