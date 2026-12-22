@@ -42,6 +42,8 @@ export class Viewer {
   readonly scene = new THREE.Scene();
   /** Per-frame work before drawing (3D terrain tiles); true asks for another frame. */
   readonly frameHooks: (() => boolean)[] = [];
+  /** Model only: floor, satellite and 3D site hidden (the map has its own window while marking points). */
+  noGround = false;
   minFar = 0;
   readonly camera: THREE.PerspectiveCamera;
   readonly controls: OrbitControls;
@@ -493,7 +495,7 @@ export class Viewer {
     if (late) this.floor.visible = this.floorImg.visible = false;
     this.renderer.autoClear = true;
     this.renderer.clippingPlanes = [];
-    this.camera.layers.set(GROUND);
+    this.camera.layers.set(this.noGround ? 31 : GROUND);
     this.renderer.render(this.scene, this.camera);
     this.renderer.autoClear = false;
     this.scene.background = null;
@@ -503,7 +505,7 @@ export class Viewer {
     this.renderer.clippingPlanes = [];
     if (late) {
       this.floor.visible = fv; this.floorImg.visible = iv;
-      if (fv || iv) { this.camera.layers.set(GROUND); this.renderer.render(this.scene, this.camera); }
+      if ((fv || iv) && !this.noGround) { this.camera.layers.set(GROUND); this.renderer.render(this.scene, this.camera); }
     }
     if (b && this.sectionFill) {
       for (const m of this.capMats) if ((m.map !== null) !== this.sectionHatch) { m.map = this.sectionHatch ? this.hatchTex : null; m.color.set(this.sectionHatch ? 0xffffff : 0x7d858f); m.needsUpdate = true; }
