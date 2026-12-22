@@ -672,7 +672,7 @@ export default function App() {
               models={models.filter((m) => m.status !== "Falhou").map((m) => { const o = placementOrigin(m.placement); return { id: m.id, name: m.name, bytes: async () => new Uint8Array(await m.ifc.arrayBuffer()), origin: { x: o.x, y: o.y } }; })}
               mapTransp={geoS.mapTransp} onMapTransp={geoS.setMapTransp} margin={geoS.margin} onMargin={geoS.setMargin} quality={geoS.quality} onQuality={geoS.setQuality}
               transp={geoS.transp} onTransp={geoS.setTransp} onRecenter={() => geoS.recenter()} onFit={geoS.startFit} writeProps={geoS.writeProps} onWriteProps={geoS.setWriteProps}
-              onClose={() => geoS.setMenu(false)} onKey={geoS.keyChanged} />}
+              onClose={() => geoS.setMenu(false)} onKey={geoS.keyChanged} cesium={geoS} />}
           </div>
           <button className="primary" disabled={!models.length || busy || merging} onClick={() => void exp.merge()}>{merging ? "Gerando…" : models.length === 1 ? "Gerar IFC" : "Iniciar merge"}</button>
           {merged && <button className="accent" onClick={exp.download}>Baixar IFC</button>}
@@ -682,7 +682,7 @@ export default function App() {
 
       <main className="stage" onClick={onPick}>
         <div ref={host} className="canvas" />
-        {geoS.geo?.show && geoS.credit && <div className="sat-credit">{geoS.credit}</div>}
+        {geoS.credit && <div className="sat-credit">{geoS.credit}</div>}
         {geoS.fit && geoS.geo?.show && <GeoFitPanel geo={geoS.geo} onChange={(g) => { geoS.setGeoTurn(g); geoS.recenter(); }} onUndo={geoS.undoFit} onLog={say} onClose={() => geoS.setFit(false)}
           transp={geoS.transp} onTransp={geoS.setTransp} mapTransp={geoS.mapTransp} onMapTransp={geoS.setMapTransp} siteElev={geoS.siteElev} viewer={() => viewer.current} models={models} setPick={(f) => { geoPick.current = f; }} />}
         {!models.length && (
