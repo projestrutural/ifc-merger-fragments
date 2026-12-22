@@ -109,6 +109,16 @@ export class Viewer {
       sph.theta += dAz; sph.phi = Math.min(Math.PI - 0.01, Math.max(0.01, sph.phi + dPolar));
       this.camera.position.copy(t).add(new THREE.Vector3().setFromSpherical(sph)); this.controls.update();
       this.fragments.update(); this.request();
+    }, (dx, dy) => {
+      // Screen-space pan by a fraction of the visible height at the orbit centre.
+      this.fly = null;
+      const d = this.camera.position.distanceTo(this.controls.target);
+      const hgt = 2 * d * Math.tan((this.camera.fov * Math.PI) / 360);
+      const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
+      const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
+      const move = right.multiplyScalar(dx * hgt).add(up.multiplyScalar(dy * hgt));
+      this.camera.position.add(move); this.controls.target.add(move); this.controls.update();
+      this.fragments.update(); this.request();
     });
     host.parentElement!.appendChild(this.cube.root);
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8890a0, 2.2));

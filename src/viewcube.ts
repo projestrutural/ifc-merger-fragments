@@ -1,11 +1,11 @@
 // ViewCube copied from IFC Merger Online (IfcViewer.tsx): faces, edges and corners pick a view,
 // dragging the cube orbits, the compass ring turns in plan, home goes isometric, arrows turn 90°.
 /** CSS 3D cube; faces in three axes (IFC north = three -Z). */
-export function buildViewCube(go: (dir: [number, number, number]) => void, spin: (rad: number, animate: boolean) => void, orbit: (dAz: number, dPolar: number) => void) {
+export function buildViewCube(go: (dir: [number, number, number]) => void, spin: (rad: number, animate: boolean) => void, orbit: (dAz: number, dPolar: number) => void, pan: (dx: number, dy: number) => void) {
   const S = 84, h = S / 2, R = S * 0.82, W = 2 * R + 40;
   const root = document.createElement("div");
   root.className = "viewcube";
-  root.style.cssText += `position:absolute;right:12px;top:12px;z-index:3;user-select:none;width:${W}px;height:${W + 10}px;perspective:520px;`;
+  root.style.cssText += `position:absolute;right:12px;top:12px;z-index:3;user-select:none;width:${W}px;height:${W + 72}px;perspective:520px;`;
   root.style.touchAction = "none";
   for (const ev of ["pointerdown", "pointermove", "pointerup", "dblclick", "contextmenu", "click"]) root.addEventListener(ev, (e) => e.stopPropagation());
   root.addEventListener("wheel", (e) => { e.stopPropagation(); e.preventDefault(); }, { passive: false });
@@ -110,6 +110,37 @@ export function buildViewCube(go: (dir: [number, number, number]) => void, spin:
   btn("Vista inicial (isométrica)", "⌂", "left:0;top:0;", () => go([1, 0.8, 1]));
   btn("Girar 90° à esquerda", "↺", "right:24px;top:0;", () => spin(Math.PI / 2, true));
   btn("Girar 90° à direita", "↻", "right:0;top:0;", () => spin(-Math.PI / 2, true));
+  // Pan pad under the cube (for trackpads): click moves the view a step, holding keeps it moving.
+  // Each arrow moves the view towards that side of the screen, like the arrow keys of a map.
+  const pad = document.createElement("div");
+  pad.className = "vc-pad";
+  pad.style.cssText = `position:absolute;left:${(W - 64) / 2}px;top:${W + 4}px;width:64px;height:64px;display:grid;grid-template-columns:repeat(3,20px);grid-template-rows:repeat(3,20px);gap:2px;`;
+  root.appendChild(pad);
+  const arrow = (label: string, txt: string, col: number, row: number, dx: number, dy: number) => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = txt; b.title = label; b.setAttribute("aria-label", label);
+    b.style.cssText = `grid-column:${col};grid-row:${row};width:20px;height:20px;border-radius:5px;border:1px solid rgba(148,163,184,.6);background:rgba(30,41,59,.82);color:#e5e7eb;font:700 10px system-ui;line-height:1;cursor:pointer;padding:0;touch-action:none;`;
+    let raf = 0, t0 = 0, last = 0;
+    const stop = () => { cancelAnimationFrame(raf); raf = 0; };
+    const loop = (t: number) => {
+      // after a short pause, keep panning at about 60% of the view per second
+      if (t - t0 > 280) pan(dx * 0.6 * (t - last) / 1000, dy * 0.6 * (t - last) / 1000);
+      last = t; raf = requestAnimationFrame(loop);
+    };
+    b.onpointerdown = (e) => {
+      e.stopPropagation(); if (e.button !== 0) return;
+      b.setPointerCapture(e.pointerId);
+      pan(dx * 0.1, dy * 0.1); // one step: 10% of the view
+      t0 = last = performance.now(); stop(); raf = requestAnimationFrame(loop);
+    };
+    b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => stop();
+    b.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pan(dx * 0.1, dy * 0.1); } };
+    b.onclick = (e) => e.stopPropagation();
+    pad.appendChild(b);
+  };
+  arrow("Mover a vista para cima", "▲", 2, 1, 0, 1);
+  arrow("Mover a vista para a esquerda", "◀", 1, 2, -1, 0);
+  arrow("Mover a vista para a direita", "▶", 3, 2, 1, 0);
+  arrow("Mover a vista para baixo", "▼", 2, 3, 0, -1);
   const setNorth = (deg: number) => { compass.style.transform = `rotate(${-deg}deg)`; };
   const turn = (e: ArrayLike<number>) => {
     box.style.transform = `translateZ(-${S}px) matrix3d(${e[0]},${-e[1]!},${e[2]},0,${-e[4]!},${e[5]},${-e[6]!},0,${e[8]},${-e[9]!},${e[10]},0,0,0,0,1)`;
