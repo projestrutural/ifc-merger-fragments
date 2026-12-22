@@ -34,6 +34,8 @@ export class Geo3D {
   /** Lights for the ground pass: the models' lights are on layer 0, which that pass does not render, so the
    *  buildings came out black. */
   private lights: THREE.Light[] = [];
+  /** Geometric error (m) of the terrain tile the height fit came from: finer tiles may correct it. */
+  private fitErr = Infinity;
   constructor(private v: Viewer) {
     // A failure inside the Cesium tiles must not take the whole app down: drop the 3D and say so.
     v.frameHooks.push(() => {
@@ -63,7 +65,7 @@ export class Geo3D {
   }
 
   private build(o: Geo3DOpts) {
-    this.warned = false; this.autoDz = null; this.onHeight?.(null); this.tick = 0;
+    this.warned = false; this.autoDz = null; this.fitErr = Infinity; this.onHeight?.(null); this.tick = 0;
     if (!this.lights.length) {
       const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8f99, 2.2), sun = new THREE.DirectionalLight(0xffffff, 1.8);
       sun.position.set(0.5, 1, 0.35);
@@ -159,7 +161,7 @@ export class Geo3D {
       return this.autoDz === null;
     }
     // Finer terrain tiles keep arriving for a while: re-measure now and then so the fit gets exact.
-    if (++this.tick % 30 === 0 && this.tick < 1800) this.findGround(anchor, y + o.dz);
+    if (++this.tick % 30 === 0 && this.tick < 3600) this.findGround(anchor, y + o.dz);
     return false;
   }
 
@@ -176,12 +178,17 @@ export class Geo3D {
     // Measured against the map plane, not the anchor: the anchor already carries autoDz, and measuring from it
     // added the full terrain height again on every re-measure, so the relief drifted away.
     const d = hit.point.y - planeY;
+    // The first tiles are the whole globe in a few coarse pieces whose surface passes kilometres under the real
+    // ground (a fit of -14 km came from one). Wait for a detailed tile; a finer tile may then move the fit any
+    // amount, while a jump from a tile no finer than the last one is a bad hit.
+    const err = (hit.object.userData as { tile?: { geometricError?: number } }).tile?.geometricError ?? Infinity;
+    if (this.autoDz === null && err > 40 && this.tick < 450) return;
     if (this.autoDz !== null && Math.abs(d) < 0.01) return;
-    // Finer tiles only move the surface by metres; a bigger jump after the first fit is a bad hit, not the ground.
-    if (this.autoDz !== null && Math.abs(d) > 80) return;
+    if (this.autoDz !== null && err >= this.fitErr && Math.abs(d) > 80) return;
+    this.fitErr = Math.min(this.fitErr, err);
     const first = this.autoDz === null;
     this.autoDz = (this.autoDz ?? 0) - d;
-    if (first) this.onNote?.(`⛰️ Relevo 3D encaixado no plano do mapa (terreno do Cesium a ${(-this.autoDz).toFixed(1).replace(".", ",")} m no ponto da obra · versão ${__BUILD__}).`);
+    if (first) this.onNote?.(`⛰️ Relevo 3D encaixado no plano do mapa (terreno do Cesium a ${(-this.autoDz).toFixed(1).replace(".", ",")} m no ponto da obra, peça com precisão de ${isFinite(err) ? Math.round(err) + " m" : "?"} · versão ${__BUILD__}).`);
     this.onHeight?.(-this.autoDz);
     for (const x of this.layers) this.style(x);
     this.v.request();
