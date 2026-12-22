@@ -114,7 +114,8 @@ export function buildViewCube(go: (dir: [number, number, number]) => void, spin:
   // Each arrow moves the view towards that side of the screen, like the arrow keys of a map.
   const pad = document.createElement("div");
   pad.className = "vc-pad";
-  pad.style.cssText = `position:absolute;left:${(W - 64) / 2}px;top:${W + 4}px;width:64px;height:64px;display:grid;grid-template-columns:repeat(3,20px);grid-template-rows:repeat(3,20px);gap:2px;`;
+  // Columns: the pan cross (1–3), a spacer (4), forward/back (5).
+  pad.style.cssText = `position:absolute;left:${(W - 64) / 2}px;top:${W + 4}px;width:100px;height:64px;display:grid;grid-template-columns:repeat(3,20px) 10px 20px;grid-template-rows:repeat(3,20px);gap:2px;`;
   root.appendChild(pad);
   // move(k): k is the fraction of one unit to move now (step = 1, continuous = rate × seconds).
   const holds: Record<string, { start: () => void; stop: () => void }> = {};
@@ -146,12 +147,12 @@ export function buildViewCube(go: (dir: [number, number, number]) => void, spin:
   // Forward / back, like the wheel: one press = 8%, holding = 35% per second.
   // Icons: a path arrow seen from above in perspective, like a navigation arrow on the road —
   // forward narrows into the distance, back widens towards the viewer.
-  // A road seen from above in perspective (faint) with the arrow painted on it.
-  const svg = (d: string) => `<svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 1 L12.5 1 L19.5 19.5 L0.5 19.5 Z" fill="currentColor" opacity=".28"/><path d="${d}" fill="currentColor"/></svg>`;
+  // Arrow seen from above in perspective, like a path arrow on the road.
+  const svg = (d: string) => `<svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true"><path d="${d}" fill="currentColor"/></svg>`;
   const FWD = svg("M10 2 L14.2 8.5 L11.6 8.5 L13.3 18 L6.7 18 L8.4 8.5 L5.8 8.5 Z");
   const BACK = svg("M9.2 2 L10.8 2 L11.9 9.5 L16 9.5 L10 18.5 L4 9.5 L8.1 9.5 Z");
-  arrow("Ctrl+ArrowUp", "Avançar (aproximar)", "Ctrl + seta ↑", FWD, 3, 1, 0.08, 0.35, (k) => dolly(k));
-  arrow("Ctrl+ArrowDown", "Recuar (afastar)", "Ctrl + seta ↓", BACK, 3, 3, 0.08, 0.35, (k) => dolly(-k));
+  arrow("Ctrl+ArrowUp", "Avançar (aproximar)", "Ctrl + seta ↑", FWD, 5, 1, 0.08, 0.35, (k) => dolly(k));
+  arrow("Ctrl+ArrowDown", "Recuar (afastar)", "Ctrl + seta ↓", BACK, 5, 3, 0.08, 0.35, (k) => dolly(-k));
   // Keyboard arrows do the same as the pad: press = one step, hold = continuous.
   // Ignored while typing in a field, so the arrows still move the text cursor there.
   const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
