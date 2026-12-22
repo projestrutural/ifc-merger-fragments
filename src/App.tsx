@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Viewer, type Background, type Picked } from "./viewer";
+import { Viewer, type Background, type Floor, type FloorImage, type Picked } from "./viewer";
 import type { Placement } from "./lib/ifc-merge";
 import { loadProject, newProjectId, saveProject, storageInfo, type StoredProject } from "./lib/store";
 import ProjectsDialog from "./ProjectsDialog";
@@ -61,6 +61,13 @@ export default function App() {
   const tintRef = useRef(true);
   tintRef.current = tint;
   const [lookOpen, setLookOpen] = useState(false);
+  // Floor (view only, per browser), as in IFC Merger Online's Aparência menu.
+  const [floor, setFloor] = useState<{ kind: Floor; show: boolean; img: FloorImage | null }>(() => {
+    try { const f = JSON.parse(localStorage.getItem("ifm-floor") || "null"); if (f?.kind) return { kind: f.img || f.kind !== "image" ? f.kind : "plain", show: !!f.show, img: f.img ?? null }; } catch { /* default */ }
+    return { kind: "plain", show: false, img: null };
+  });
+  const floorFile = useRef<HTMLInputElement>(null);
+  const [floorBusy, setFloorBusy] = useState(false);
   const [picked, setPicked] = useState<Picked | null>(null);
   const pickedRef = useRef<Picked | null>(null);
   const [props, setProps] = useState<[string, string][]>([]);
@@ -120,6 +127,24 @@ export default function App() {
     localStorage.setItem("ifm-grid", grid ? "1" : "0");
     viewer.current?.setLook(bg, dark, grid);
   }, [dark, bg, grid]);
+  useEffect(() => {
+    viewer.current?.setFloor(floor.kind, floor.show, floor.img);
+    try { localStorage.setItem("ifm-floor", JSON.stringify(floor)); }
+    catch { say("O navegador não tem espaço para guardar a imagem do chão; ela vale só até fechar a página.", "warn"); }
+  }, [floor, say]);
+  const loadFloorImage = async (f: Blob | null | undefined) => {
+    if (!f) return;
+    setFloorBusy(true);
+    try {
+      const img = await prepareImage(f);
+      if (img.note) say(`Imagem do chão reduzida: ${img.note}`);
+      // A first picture is centred under the models (in IFC Merger Online it starts at 0,0, often far from them).
+      const [cx, cy] = viewer.current?.modelsCenter() ?? [0, 0];
+      setFloor((fl) => ({ kind: "image", show: true, img: { data: img.data, aspect: img.aspect, width: fl.img?.width ?? 100, rot: fl.img?.rot ?? 0, dx: fl.img?.dx ?? cx, dy: fl.img?.dy ?? cy } }));
+    } catch { say("Não foi possível ler essa imagem.", "warn"); }
+    finally { setFloorBusy(false); }
+  };
+  const setFloorImg = (p: Partial<FloorImage>) => setFloor((fl) => (fl.img ? { ...fl, img: { ...fl.img, ...p } } : fl));
 
   // Autosave a few seconds after the last change; the .frag is saved so reopening skips the conversion.
   const saveNow = useRef<() => Promise<void>>(async () => {});
@@ -504,7 +529,7 @@ export default function App() {
           <div className="pop-wrap">
             <button className="ghost-btn" onClick={() => setLookOpen((o) => !o)}>Aparência</button>
             {lookOpen && (
-              <div className="card pop">
+              <div className="card pop" onPaste={(e) => { const it = [...e.clipboardData.items].find((i) => i.type.startsWith("image/")); if (it) { e.preventDefault(); void loadFloorImage(it.getAsFile()); } }}>
                 <b>Aparência</b>
                 <div className="muted small">Tema</div>
                 <div className="seg"><button className={!dark ? "on" : ""} onClick={() => setDark(false)}>Claro</button><button className={dark ? "on" : ""} onClick={() => setDark(true)}>Escuro</button></div>
@@ -512,7 +537,33 @@ export default function App() {
                 <div className="swatches">
                   {(["theme", "sky", "grey", "white", "black"] as Background[]).map((b) => <button key={b} className={`sw sw-${b} ${bg === b ? "on" : ""}`} onClick={() => setBg(b)} title={{ theme: "Tema", sky: "Céu", grey: "Cinza", white: "Branco", black: "Preto" }[b]} />)}
                 </div>
+                <div className="muted small">Chão</div>
+                <div className="floors" role="group" aria-label="Chão">
+                  {([["plain", "Liso", "Cinza liso"], ["concrete", "Concreto", "Concreto"], ["grass", "Grama", "Grama"], ["checker", "Xadrez", "Xadrez claro"], ["image", "Imagem", "Imagem…"]] as [Floor, string, string][]).map(([k, short, name]) => (
+                    <button key={k} className={floor.kind === k ? "on" : ""} aria-pressed={floor.kind === k} aria-label={name} title={name}
+                      onClick={() => { if (k === "image" && !floor.img) floorFile.current?.click(); else setFloor((f) => ({ ...f, kind: k, show: true })); }}>
+                      <span className={`fl fl-${k}`}>{k === "image" && (floor.img ? <img src={floor.img.data} alt="" /> : "＋")}</span>
+                      <small>{short}</small>
+                    </button>
+                  ))}
+                </div>
+                <input ref={floorFile} type="file" accept="image/png,image/jpeg,image/bmp,.bmp" hidden onChange={(e) => { void loadFloorImage(e.target.files?.[0]); e.target.value = ""; }} />
+                {floor.kind === "image" && floor.img && (
+                  <div className="floor-img">
+                    <div className="row"><img src={floor.img.data} alt="Imagem do chão" /><button className="ghost-btn" disabled={floorBusy} onClick={() => floorFile.current?.click()}>{floorBusy ? "Lendo…" : "Trocar imagem"}</button></div>
+                    <div className="muted small">Também dá para colar uma imagem (Ctrl+V) com este menu aberto.</div>
+                    <div className="grid2">
+                      {([["width", "Largura (m)", 1], ["rot", "Rotação (°)", 1], ["dx", "Centro X (m)", 0.5], ["dy", "Centro Y (m)", 0.5]] as [keyof FloorImage, string, number][]).map(([k, label, step]) => (
+                        <label key={k}><span className="muted small">{label}</span>
+                          <input type="number" step={step} value={floor.img![k] as number} onChange={(e) => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) setFloorImg({ [k]: k === "width" ? Math.max(1, v) : v }); }} /></label>
+                      ))}
+                    </div>
+                    <div className="muted small">Altura: {(floor.img.width / floor.img.aspect).toFixed(1)} m (proporção da imagem). Fica só neste navegador.</div>
+                  </div>
+                )}
+                <label className="check"><input type="checkbox" checked={floor.show} onChange={(e) => setFloor((f) => ({ ...f, show: e.target.checked }))} /> Mostrar chão</label>
                 <label className="check"><input type="checkbox" checked={grid} onChange={(e) => setGrid(e.target.checked)} /> Mostrar grid</label>
+                <div className="muted small">Vale só para você e fica guardado neste navegador.</div>
               </div>
             )}
           </div>

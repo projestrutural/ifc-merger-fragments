@@ -17,6 +17,7 @@ Primeira versão utilizável do novo IFC Merger, feita sobre o formato aberto [F
 - Seleção de elemento com atributos e conjuntos de propriedades.
 - Merge com a mesma lógica do IFC Merger Online (unidades, GUIDs duplicados, posições e filtros) e download do IFC final.
 - Projeto salvo automaticamente no navegador, com os `.frag`: "Continuar" reabre sem reconverter.
+- Chão como no IFC Merger Online (menu Aparência, só na visualização): cinza liso, concreto, grama, xadrez ou imagem própria (arquivo ou Ctrl+V) com largura, rotação e centro em coordenadas do projeto; Mostrar chão; fica guardado neste navegador.
 - Janela Projetos igual à do IFC Merger Online: lista os projetos deste navegador (criado, editado, modelos, tamanho), Abrir, Renomear, Duplicar, Apagar, Novo projeto e espaço usado; o trabalho atual é salvo antes de trocar.
 - Tema claro e escuro, fundo do 3D e grid. Layout de computador e celular.
 
