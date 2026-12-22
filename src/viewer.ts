@@ -404,6 +404,8 @@ export class Viewer {
     return { modelId, localId, point: b.getCenter(new THREE.Vector3()).applyMatrix4(m.object.matrixWorld) };
   }
 
+  /** Current camera in scene metres relative to the origin (three axes), saved with the project. */
+  camView(): { position: P3; target: P3 } { const o = this.origin ?? new THREE.Vector3(), c = this.camera.position.clone().sub(o), t = this.controls.target.clone().sub(o); return { position: [c.x, c.y, c.z], target: [t.x, t.y, t.z] }; }
   /** Flies to a camera given in scene metres relative to the origin (BCF and review views). */
   lookFrom(pos: P3, target: P3) {
     const o = this.origin ?? new THREE.Vector3();
@@ -828,6 +830,8 @@ export class Viewer {
         this.scene.add(this.sat);
       }
     } else if (this.sat) setGroupOpacity(this.sat, opacity);
+    // As in IFC Merger Online: on touch screens the camera stops at once (no inertia) while the map is on.
+    this.controls.enableDamping = !(this.sat && matchMedia("(pointer: coarse)").matches);
     this.placeGrid();
   }
   /** Site-location helpers (map picking, marks, plan box, element points); see lib/geo-tools. */
