@@ -309,7 +309,7 @@ export class Viewer {
       const m = this.moveTarget ? this.model(this.moveTarget) : undefined;
       if (!m) return;
       m.object.updateMatrixWorld(true);
-      const c = m.box.clone().applyMatrix4(m.object.matrixWorld).getCenter(new THREE.Vector3());
+      const c = m.box.clone().getCenter(new THREE.Vector3());
       const vertical = e.shiftKey;
       const n = vertical ? this.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize() : new THREE.Vector3(0, 1, 0);
       if (n.lengthSq() < 1e-6) n.set(0, 0, 1);
@@ -455,7 +455,7 @@ export class Viewer {
   /** Box around what is visible, 2% clearance (at least 5 cm), scene metres. */
   sectionFit(): SectionBox | null {
     const box = new THREE.Box3();
-    for (const [, m] of this.fragments.models.list) if (m.object.visible) { m.object.updateMatrixWorld(true); box.union(m.box.clone().applyMatrix4(m.object.matrixWorld)); }
+    for (const [, m] of this.fragments.models.list) if (m.object.visible) { m.object.updateMatrixWorld(true); box.union(m.box.clone()); }
     if (box.isEmpty()) return null;
     const a = this.toScene(box.min), c = this.toScene(box.max);
     const min = [0, 1, 2].map((i) => Math.min(a[i]!, c[i]!)), max = [0, 1, 2].map((i) => Math.max(a[i]!, c[i]!));
@@ -714,7 +714,7 @@ export class Viewer {
     const pl = this.placements.get(id);
     if (!pl) return;
     m.object.updateMatrixWorld(true);
-    const b = m.box.clone().applyMatrix4(m.object.matrixWorld);
+    const b = m.box.clone();
     if (g) { this.scene.remove(g); g.traverse((o) => { const x = o as THREE.Mesh; x.geometry?.dispose(); (x.material as THREE.Material | undefined)?.dispose?.(); }); }
     g = rotationAxis(b.min.y, b.max.y, color, this.renderer.domElement.clientWidth, this.renderer.domElement.clientHeight);
     const o = this.origin ?? new THREE.Vector3();
@@ -768,7 +768,7 @@ export class Viewer {
   /** Centre of the visible models in project (IFC) X, Y metres, rounded to 0.5 m. */
   modelsCenter(): [number, number] {
     const box = new THREE.Box3();
-    for (const [, m] of this.fragments.models.list) if (m.object.visible) { m.object.updateMatrixWorld(true); box.union(m.box.clone().applyMatrix4(m.object.matrixWorld)); }
+    for (const [, m] of this.fragments.models.list) if (m.object.visible) { m.object.updateMatrixWorld(true); box.union(m.box.clone()); }
     if (box.isEmpty()) return [0, 0];
     const c = box.getCenter(new THREE.Vector3()).sub(this.origin ?? new THREE.Vector3());
     return [Math.round(c.x * 2) / 2, Math.round(-c.z * 2) / 2];
@@ -1028,7 +1028,7 @@ export class Viewer {
     this.fly = null;
     const box = new THREE.Box3();
     // model.box is in the .frag's own space: the model's matrix takes it to the scene.
-    for (const [, m] of this.fragments.models.list) if (m.object.visible) { m.object.updateMatrixWorld(true); box.union(m.box.clone().applyMatrix4(m.object.matrixWorld)); }
+    for (const [, m] of this.fragments.models.list) if (m.object.visible) { m.object.updateMatrixWorld(true); box.union(m.box.clone()); }
     if (box.isEmpty()) { this.floor.visible = this.floorImg.visible = false; this.request(); return; }
     const c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2;
     const d = r / Math.sin((this.camera.fov * Math.PI) / 360);
@@ -1063,12 +1063,13 @@ export class Viewer {
   /** Grid under the visible models: their footprint plus a margin, lines on whole metres of the project coordinates. */
   placeGrid() {
     const box = new THREE.Box3();
-    for (const [, m] of this.fragments.models.list) if (m.object.visible) { m.object.updateMatrixWorld(true); box.union(m.box.clone().applyMatrix4(m.object.matrixWorld)); }
+    for (const [, m] of this.fragments.models.list) if (m.object.visible) { m.object.updateMatrixWorld(true); box.union(m.box.clone()); }
     if (box.isEmpty()) { this.floor.visible = this.floorImg.visible = false; if (this.groundAuto) { this.groundAuto = null; this.onGround?.(null); } this.request(); return; }
     const o = this.origin ?? new THREE.Vector3(), sz = box.getSize(new THREE.Vector3());
     // Ground: buried structure and foundations go below it, so the architecture's lowest point sets it.
+    // Note: a Fragments model's box is already in world coordinates (its placement included).
     const arch = new THREE.Box3();
-    for (const [id, m] of this.fragments.models.list) if (m.object.visible && this.groundArch.has(id)) arch.union(m.box.clone().applyMatrix4(m.object.matrixWorld));
+    for (const [id, m] of this.fragments.models.list) if (m.object.visible && this.groundArch.has(id)) arch.union(m.box.clone());
     // Without architecture, the top of the foundations of the visible models.
     let foundTop = -Infinity;
     if (arch.isEmpty()) for (const [id, f] of this.foundBox) { const m = this.model(id); if (m?.object.visible) foundTop = Math.max(foundTop, f.box.clone().applyMatrix4(m.object.matrixWorld).max.y); }
