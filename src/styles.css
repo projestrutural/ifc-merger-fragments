@@ -392,3 +392,6 @@ label.chip { cursor: pointer; }
 .measure-label { position: absolute; transform: translate(-50%, -130%); padding: 2px 8px; border-radius: 6px; border: 2px solid; background: rgba(15,20,28,.85); color: #fff; font: 600 12px system-ui, sans-serif; white-space: nowrap; }
 @media (max-width: 767px) { .measure-panel { left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: 45%; border-radius: 16px 16px 0 0; } }
 .toolbar button, .toolbar .check { white-space: nowrap; }
+.measure-label.below { transform: translate(-50%, 35%); font-weight: 500; }
+.measure-label.left { transform: translate(-110%, -50%); font-weight: 500; }
+.measure-label.right { transform: translate(12%, -50%); font-weight: 500; }
