@@ -4,6 +4,9 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { FragmentsModels, RenderedFaces, type FragmentsModel } from "@thatopen/fragments";
 import type { Placement } from "./lib/ifc-merge";
+import type { Footprint } from "./lib/alignment";
+import type { PlanSeg } from "./lib/plan-match";
+import { planDataOf } from "./lib/plan-data";
 import { buildViewCube } from "./viewcube";
 import type { ElementMeta } from "./lib/ifc-categories";
 import type { CapsReply } from "./workers/section-caps.worker";
@@ -12,6 +15,7 @@ import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { outlineCorners, sketchPath, type Basis, type P3, type Sketch } from "./lib/sketch";
 import { clickable, insidePoly, pickInside } from "./lib/sketch-pick";
+import { buildSketchObjects } from "./lib/sketch-render";
 
 /** Section box in scene metres, IFC axes (Z up), as in IFC Merger Online. View only. */
 export interface SectionBox { min: [number, number, number]; max: [number, number, number] }
@@ -19,33 +23,8 @@ export type Face = { axis: 0 | 1 | 2; side: "min" | "max" };
 export const FACES: Face[] = [0, 1, 2].flatMap((axis) => (["min", "max"] as const).map((side) => ({ axis: axis as 0 | 1 | 2, side })));
 const OVERLAY = 1; // camera layer drawn without the cut: grid, section box, caps
 const GROUND = 2; // floor and floor picture: drawn first, uncut, so see-through models still show over them
-/** Automatic ground level (project Z, m) and what set it. */
-export interface GroundInfo { z: number; from: "arch" | "foundation" | "models" }
-export type Floor = "plain" | "concrete" | "grass" | "checker" | "image";
-/** Picture laid on the floor: width in metres, rotation (deg CCW) and centre in project (IFC) metres. */
-export interface FloorImage { data: string; aspect: number; width: number; rot: number; dx: number; dy: number }
-const FLOOR_TILE = 4; // metres covered by one floor texture tile
-/** Floor pattern drawn in the browser (same as IFC Merger Online), tiled every FLOOR_TILE metres. */
-function floorTexture(kind: Floor): THREE.CanvasTexture {
-  const c = document.createElement("canvas");
-  c.width = c.height = 128;
-  const x = c.getContext("2d");
-  if (x) {
-    const speckle = (base: string, dots: string[], n: number) => {
-      x.fillStyle = base; x.fillRect(0, 0, 128, 128);
-      for (let i = 0; i < n; i++) { x.fillStyle = dots[i % dots.length] ?? base; x.fillRect(Math.random() * 128, Math.random() * 128, 1 + Math.random() * 2, 1 + Math.random() * 2); }
-    };
-    if (kind === "concrete") { speckle("#a7a39c", ["#8f8b84", "#bab6ae", "#9b978f"], 900); x.strokeStyle = "#8a867f"; x.lineWidth = 1; x.strokeRect(0.5, 0.5, 127, 127); }
-    else if (kind === "grass") speckle("#5f8f3e", ["#4d7a31", "#72a64b", "#557f37"], 1400);
-    else if (kind === "checker") { x.fillStyle = "#e6e8eb"; x.fillRect(0, 0, 128, 128); x.fillStyle = "#c9cdd2"; x.fillRect(0, 0, 64, 64); x.fillRect(64, 64, 64, 64); }
-    else { x.fillStyle = "#9aa0a6"; x.fillRect(0, 0, 128, 128); }
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
+import { floorTexture, FLOOR_TILE, type Floor, type FloorImage, type GroundInfo } from "./lib/ground";
+export type { Floor, FloorImage, GroundInfo } from "./lib/ground";
 
 export interface Picked { modelId: string; localId: number; point: THREE.Vector3; stacked?: number[] }
 export type Background = "theme" | "sky" | "grey" | "white" | "black";
@@ -411,57 +390,7 @@ export class Viewer {
       g.remove(o);
       o.traverse((x) => { const mm = x as THREE.Mesh; mm.geometry?.dispose(); const mat = mm.material as THREE.Material & { map?: THREE.Texture | null }; if (!x.userData["keepMap"]) mat?.map?.dispose(); mat?.dispose?.(); });
     }
-    const used = new Set<string>(), rw = this.renderer.domElement.clientWidth, rh = this.renderer.domElement.clientHeight;
-    for (const sk of list) {
-      if (sk.kind === "image" && sk.image) {
-        const key = sk.id + ":" + sk.image.length;
-        used.add(key);
-        let t = this.imageTex.get(key);
-        if (!t) { t = new THREE.TextureLoader().load(sk.image, () => this.request()); t.colorSpace = THREE.SRGBColorSpace; this.imageTex.set(key, t); }
-        const q = sketchPath(sk), geo = new THREE.BufferGeometry();
-        geo.setAttribute("position", new THREE.Float32BufferAttribute([...q[0]!, ...q[1]!, ...q[2]!, ...q[3]!], 3));
-        geo.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
-        geo.setIndex([0, 1, 2, 0, 2, 3]);
-        const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide, transparent: true, depthTest: false }));
-        mesh.userData["keepMap"] = true; mesh.renderOrder = 9;
-        g.add(mesh);
-      }
-      if (sk.kind === "text") {
-        const c = document.createElement("canvas"), k = c.getContext("2d")!;
-        k.font = "bold 40px sans-serif";
-        const w = Math.ceil(k.measureText(sk.text ?? "").width) + 24;
-        c.width = w; c.height = 60;
-        k.font = "bold 40px sans-serif"; k.fillStyle = sk.id === selected ? "rgba(255,255,255,0.25)" : "rgba(15,23,42,0.85)"; k.fillRect(0, 0, w, 60);
-        k.fillStyle = sk.color; k.textBaseline = "middle"; k.fillText(sk.text ?? "", 12, 31);
-        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, sizeAttenuation: false }));
-        sp.center.set(0, 0); sp.scale.set(0.05 * (w / 60), 0.05, 1); sp.renderOrder = 10;
-        sp.position.fromArray(sk.points[0]!);
-        g.add(sp);
-      } else {
-        const pts = sketchPath(sk), sel = sk.id === selected;
-        const line = new Line2(new LineGeometry().setPositions(pts.flat()), new LineMaterial({ color: sel ? "#ffffff" : sk.color, linewidth: (sk.kind === "cloud" ? 3.5 : sk.kind === "rect" || sk.kind === "arrow" ? 2.5 : 2) + (sel ? 2.5 : 0), depthTest: false, transparent: true }));
-        if (sk.kind === "image") (line.material as LineMaterial).linewidth = sel ? 4 : 1;
-        (line.material as LineMaterial).resolution.set(rw, rh);
-        line.computeLineDistances(); line.renderOrder = 10;
-        g.add(line);
-        if ((sk.kind === "cloud" || sk.kind === "rect") && sk.comment?.trim()) {
-          const ctr = new THREE.Vector3(); for (const p of pts) ctr.add(new THREE.Vector3(...p)); ctr.divideScalar(pts.length || 1);
-          let rr = 0; for (const p of pts) rr += ctr.distanceTo(new THREE.Vector3(...p)); rr /= pts.length || 1;
-          const c = document.createElement("canvas"), k = c.getContext("2d")!, W = 512, F = 44;
-          k.font = `bold ${F}px sans-serif`;
-          const words = sk.comment.trim().split(/\s+/), lines: string[] = [];
-          for (const w of words) { const l = lines.length ? lines[lines.length - 1] + " " + w : w; if (lines.length && k.measureText(l).width <= W - 24) lines[lines.length - 1] = l; else lines.push(w); }
-          if (lines.length > 3) { lines.length = 3; lines[2] += "…"; }
-          c.width = W; c.height = lines.length * (F + 8) + 16;
-          k.font = `bold ${F}px sans-serif`; k.fillStyle = "rgba(15,23,42,0.7)"; k.fillRect(0, 0, W, c.height);
-          k.fillStyle = sk.color; k.textAlign = "center"; k.textBaseline = "middle";
-          lines.forEach((l, i) => k.fillText(l, W / 2, 8 + (F + 8) * (i + 0.5), W - 24));
-          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
-          const w = Math.max(rr * 1.1, 0.05); sp.scale.set(w, (w * c.height) / W, 1); sp.renderOrder = 11; sp.position.copy(ctr);
-          g.add(sp);
-        }
-      }
-    }
+    const used = buildSketchObjects(g, list, selected, this.imageTex, this.renderer.domElement.clientWidth, this.renderer.domElement.clientHeight, () => this.request());
     for (const [k, t] of this.imageTex) if (!used.has(k)) { t.dispose(); this.imageTex.delete(k); }
     g.traverse((x) => x.layers.set(OVERLAY));
     this.request();
@@ -731,6 +660,46 @@ export class Viewer {
     this.request();
   }
 
+  /**
+   * Plan data for the placement estimates, in metres of the model's own file (IFC axes), as IFC Merger Online:
+   * column footprints (box centre and size) and beam/wall axes by 2D PCA of their vertices.
+   */
+  async planData(id: string, colIds: number[], segIds: { id: number; kind: "beam" | "wall" }[]): Promise<{ cols: Footprint[]; segs: PlanSeg[] }> {
+    const m = this.model(id), off = this.offset.get(id);
+    return m && off ? planDataOf(m, off, colIds, segIds) : { cols: [], segs: [] };
+  }
+
+  /** Dashed vertical line at a model's rotation centre (shown while it has a centre or an angle), as in IFC Merger Online. */
+  private axes = new Map<string, THREE.Group>();
+  setRotationAxis(id: string, show: boolean, color: string) {
+    const m = this.model(id), off = this.offset.get(id);
+    let g = this.axes.get(id);
+    if (!show || !m || !off) { if (g) g.visible = false; this.request(); return; }
+    const pl = this.placements.get(id);
+    if (!pl) return;
+    m.object.updateMatrixWorld(true);
+    const b = m.box.clone().applyMatrix4(m.object.matrixWorld);
+    const h = Math.max(b.max.y - b.min.y, 0.01), cl = h * 0.05, bottom = b.min.y - cl, top = b.max.y + cl, r = h * 0.012;
+    if (g) { this.scene.remove(g); g.traverse((o) => { const x = o as THREE.Mesh; x.geometry?.dispose(); (x.material as THREE.Material | undefined)?.dispose?.(); }); }
+    g = new THREE.Group();
+    const line = new Line2(new LineGeometry().setPositions([0, bottom, 0, 0, top, 0]), new LineMaterial({ color: new THREE.Color(color).getHex(), linewidth: 3, dashed: true, dashSize: h / 35, gapSize: h / 70, depthTest: false, depthWrite: false }));
+    (line.material as LineMaterial).resolution.set(this.renderer.domElement.clientWidth, this.renderer.domElement.clientHeight);
+    line.computeLineDistances(); line.renderOrder = 10; g.add(line);
+    const ring = new THREE.LineBasicMaterial({ color, depthTest: false, depthWrite: false });
+    for (const y of [bottom, top]) g.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 48 }, (_, i) => { const a = (i / 48) * Math.PI * 2; return new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r); })), ring));
+    const o = this.origin ?? new THREE.Vector3();
+    g.position.set(o.x + (pl.cx ?? 0) + pl.dx, 0, o.z - ((pl.cy ?? 0) + pl.dy));
+    g.traverse((x) => x.layers.set(OVERLAY));
+    this.scene.add(g); this.axes.set(id, g);
+    this.request();
+  }
+
+  /** Metres covered by one screen pixel at the orbit centre (snap distances that feel the same at any zoom). */
+  metresPerPixel() {
+    const d = this.camera.position.distanceTo(this.controls.target);
+    return (2 * d * Math.tan((this.camera.fov * Math.PI) / 360)) / Math.max(this.renderer.domElement.clientHeight, 1);
+  }
+
   /** Centre of the visible models in project (IFC) X, Y metres, rounded to 0.5 m. */
   modelsCenter(): [number, number] {
     const box = new THREE.Box3();
@@ -806,6 +775,8 @@ export class Viewer {
   async remove(id: string) {
     const m = this.model(id);
     if (m) this.scene.remove(m.object);
+    const ax = this.axes.get(id); if (ax) { this.scene.remove(ax); this.axes.delete(id); }
+    this.placements.delete(id);
     this.base.delete(id);
     this.offset.delete(id);
     this.boxCache.delete(id);
@@ -816,9 +787,12 @@ export class Viewer {
   }
 
   /** IFC placement (metres, Z up, angle CCW around Z about cx, cy) applied on top of the model's own coordination. */
-  place(id: string, p: Placement) {
+  private placements = new Map<string, Placement>();
+  /** live: while dragging, skip the grid/floor refit and the full LOD refresh (done once at the end). */
+  place(id: string, p: Placement, live = false) {
     const m = this.model(id), off = this.offset.get(id);
     if (!m || !off || !this.origin) return;
+    this.placements.set(id, { ...p, cx: p.cx ?? 0, cy: p.cy ?? 0, dz: p.dz ?? 0 });
     // IFC (x, y, z) is three (x, z, -y): a CCW turn around IFC Z is a positive turn around three Y.
     const cx = p.cx ?? 0, cy = p.cy ?? 0;
     const mat = new THREE.Matrix4().makeTranslation(p.dx + cx, p.dz ?? 0, -(p.dy + cy))
@@ -830,8 +804,8 @@ export class Viewer {
     m.object.matrixAutoUpdate = false;
     m.object.matrix.copy(mat);
     m.object.matrixWorldNeedsUpdate = true;
-    this.placeGrid();
-    this.fragments.update(true);
+    if (!live) this.placeGrid();
+    void this.fragments.update(!live);
     this.request();
   }
 
