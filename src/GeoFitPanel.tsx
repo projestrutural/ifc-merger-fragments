@@ -248,7 +248,7 @@ export default function GeoFitPanel({ geo, onChange, onUndo, onLog, onClose, tra
       </label>}
     </div>
   );
-  const secWin = split && <SectionView viewer={viewer} levelY={lv} label={lvLabel} redraw={geo} terrain={geo.terrain ?? null} onPair={(z, cota) => {
+  const secWin = split && <SectionView liftCut={floor >= 0} viewer={viewer} levelY={lv} label={lvLabel} redraw={geo} terrain={geo.terrain ?? null} onPair={(z, cota) => {
     const g = geoRef.current, { mapZ: _m, ...rest } = g;
     onChange({ ...rest, zeroAt: cota - z, terrain: g.terrain ?? cota });
     setZState((zs) => ({ ...(zs ?? { input: "" }), busy: false, terrain: g.terrain ?? cota, input: String(cota - z), applied: cota - z }));
