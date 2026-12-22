@@ -31,7 +31,9 @@ export class Viewer {
   readonly controls: OrbitControls;
   readonly fragments: FragmentsModels;
   private readonly base = new Map<string, THREE.Matrix4>();
-  private readonly grid: THREE.GridHelper;
+  private grid: THREE.GridHelper;
+  private gridKey = "";
+  private sceneRadius = 50;
   private dirty = true;
   private moving = false;
   private disposed = false;
@@ -113,11 +115,8 @@ export class Viewer {
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
     sun.position.set(50, 80, 30);
     this.scene.add(sun);
-    this.grid = new THREE.GridHelper(400, 80, 0x8a94a3, 0xc9ced8);
-    (this.grid.material as THREE.Material).transparent = true;
-    (this.grid.material as THREE.Material).opacity = 0.45;
+    this.grid = Viewer.makeGrid(40, 1);
     this.scene.add(this.grid);
-    this.grid.layers.set(OVERLAY);
     this.camera.layers.enable(OVERLAY);
     this.buildSection();
     this.sketchGroup.layers.set(OVERLAY);
@@ -149,6 +148,10 @@ export class Viewer {
         this.dirty = true;
       }
       const damping = this.controls.update();
+      // Near plane follows the distance to the orbit centre, so walking close does not slice the model.
+      const dist = this.camera.position.distanceTo(this.controls.target);
+      const near = Math.min(Math.max(dist * 0.002, 0.01), 1), far = Math.max(this.sceneRadius * 40, dist * 4);
+      if (Math.abs(near - this.camera.near) > this.camera.near * 0.05 || Math.abs(far - this.camera.far) > this.camera.far * 0.05) { this.camera.near = near; this.camera.far = far; this.camera.updateProjectionMatrix(); this.dirty = true; }
       this.camera.updateMatrixWorld();
       const e = this.camera.matrixWorldInverse.elements, k = e.slice(0, 11).map((x) => x.toFixed(3)).join();
       if (k !== this.cubeKey) { this.cubeKey = k; this.cube.turn(e); }
@@ -399,11 +402,12 @@ export class Viewer {
   private draw() {
     const b = this.section;
     if (b) {
-      const r = Math.max(this.camera.position.distanceTo(this.controls.target) * 0.008, 0.05);
+      // Same size on screen wherever the camera is: radius grows with each handle's own distance (about 9 px).
+      const k = (2 * Math.tan((this.camera.fov * Math.PI) / 360) * 9) / Math.max(this.renderer.domElement.clientHeight, 1);
       this.handles.forEach((h) => {
         const f = h.userData["face"] as Face, p = [0, 1, 2].map((i) => (b.max[i]! + b.min[i]!) / 2);
         p[f.axis] = b[f.side][f.axis];
-        h.position.copy(this.toWorld(p)); h.scale.setScalar(r);
+        h.position.copy(this.toWorld(p)); h.scale.setScalar(Math.max(this.camera.position.distanceTo(h.position) * k, 0.005));
       });
     }
     this.sbGroup.visible = !!b && this.sectionShow;
@@ -509,6 +513,23 @@ export class Viewer {
     el.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });
     el.addEventListener("pointerdown", (e) => { this.downAt = { x: e.clientX, y: e.clientY }; });
     // Near the orbit centre the wheel keeps going forward, moving the centre along, so you can walk into rooms.
+    // Orbit and zoom pivot at the depth of what is under the cursor (inside the section box), kept on the view axis
+    // so the picture does not jump: turning and zooming then follow the part of the model being looked at.
+    let lastPivot = 0;
+    const pivot = async (e: { clientX: number; clientY: number }) => {
+      const now = performance.now();
+      if (now - lastPivot < 250 || this.fly) return;
+      lastPivot = now;
+      const hit = await this.pick(e);
+      if (!hit) return;
+      const dir = this.camera.getWorldDirection(new THREE.Vector3());
+      const depth = hit.point.clone().sub(this.camera.position).dot(dir);
+      if (depth <= 0.05) return;
+      this.controls.target.copy(this.camera.position).addScaledVector(dir, depth);
+      this.request();
+    };
+    el.addEventListener("pointerdown", (e) => { if (e.button === 0 && e.pointerType !== "touch" && !this.dragFace) void pivot(e); });
+    el.addEventListener("wheel", (e) => { void pivot(e); }, { passive: true });
     el.addEventListener("wheel", (e) => {
       if (e.deltaY >= 0) return;
       this.fly = null;
@@ -602,6 +623,7 @@ export class Viewer {
     this.offset.set(id, new THREE.Vector3(c[0] ?? 0, c[1] ?? 0, c[2] ?? 0));
     if (!this.origin) this.origin = this.offset.get(id)!.clone();
     this.place(id, placement);
+    this.placeGrid();
     await this.fragments.update(true);
     this.request();
     return model;
@@ -615,6 +637,7 @@ export class Viewer {
     this.boxCache.delete(id);
     this.hiddenIds.delete(id);
     await this.fragments.disposeModel(id);
+    this.placeGrid();
     this.request();
   }
 
@@ -633,11 +656,12 @@ export class Viewer {
     m.object.matrixAutoUpdate = false;
     m.object.matrix.copy(mat);
     m.object.matrixWorldNeedsUpdate = true;
+    this.placeGrid();
     this.fragments.update(true);
     this.request();
   }
 
-  setVisible(id: string, v: boolean) { const m = this.model(id); if (m) { m.object.visible = v; this.request(); } }
+  setVisible(id: string, v: boolean) { const m = this.model(id); if (m) { m.object.visible = v; this.placeGrid(); this.request(); } }
 
   async tint(id: string, color: string | null) {
     const m = this.model(id);
@@ -807,12 +831,10 @@ export class Viewer {
     const c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2;
     const d = r / Math.sin((this.camera.fov * Math.PI) / 360);
     this.camera.position.copy(c).add(new THREE.Vector3(0.7, 0.55, 0.7).normalize().multiplyScalar(d));
-    this.camera.near = Math.max(0.05, d / 2000);
-    this.camera.far = d * 20;
     this.camera.updateProjectionMatrix();
     this.controls.target.copy(c);
     this.controls.update();
-    this.grid.position.set(c.x, box.min.y, c.z);
+    this.placeGrid();
     this.fragments.update(true);
     this.request();
   }
@@ -827,6 +849,38 @@ export class Viewer {
 
   /** How many draw calls the last frame took (for the status line). */
   get drawCalls() { return this.renderer.info.render.calls; }
+
+  private static makeGrid(size: number, cell: number) {
+    const g = new THREE.GridHelper(size, Math.round(size / cell), 0x8a94a3, 0xc9ced8);
+    (g.material as THREE.Material).transparent = true;
+    (g.material as THREE.Material).opacity = 0.45;
+    g.layers.set(OVERLAY);
+    return g;
+  }
+
+  /** Grid under the visible models: their footprint plus a margin, lines on whole metres of the project coordinates. */
+  placeGrid() {
+    const box = new THREE.Box3();
+    for (const [, m] of this.fragments.models.list) if (m.object.visible) { m.object.updateMatrixWorld(true); box.union(m.box.clone().applyMatrix4(m.object.matrixWorld)); }
+    if (box.isEmpty()) return;
+    const o = this.origin ?? new THREE.Vector3(), sz = box.getSize(new THREE.Vector3());
+    const span = Math.max(sz.x, sz.z), cell = span <= 150 ? 1 : span <= 400 ? 2 : span <= 1000 ? 5 : 10;
+    const size = Math.ceil((span * 1.2 + 10) / (cell * 10)) * cell * 10; // 10% margin each side, at least 5 m
+    const c = box.getCenter(new THREE.Vector3());
+    // Snap the centre so the lines fall on whole cells of the project coordinates (scene 0 = file origin).
+    const snap = (v: number, off: number) => Math.round((v - off) / cell) * cell + off;
+    const key = `${size}|${cell}`;
+    if (key !== this.gridKey) {
+      const vis = this.grid.visible;
+      this.scene.remove(this.grid); this.grid.geometry.dispose(); (this.grid.material as THREE.Material).dispose();
+      this.grid = Viewer.makeGrid(size, cell); this.grid.visible = vis; this.scene.add(this.grid);
+      this.gridKey = key;
+    }
+    const half = (size / cell) % 2 ? cell / 2 : 0; // odd number of cells: lines sit half a cell from the centre
+    this.grid.position.set(snap(c.x, o.x) + half, box.min.y, snap(c.z, o.z) + half);
+    this.sceneRadius = Math.max(sz.length() / 2, 5);
+    this.request();
+  }
 
   /** Home view of the ViewCube: isometric around the current orbit centre. */
   home() { this.view("iso"); }
