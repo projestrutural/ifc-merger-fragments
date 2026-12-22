@@ -1,0 +1,139 @@
+// Relief and neighbouring buildings in 3D from Cesium ion (new feature, not in IFC Merger Online), drawn in the
+// viewer's ground pass with 3d-tiles-renderer: Cesium World Terrain draped with aerial imagery, Cesium OSM
+// Buildings, or Google Photorealistic 3D Tiles. The tiles sit in an east-north-up frame at the site point, turned
+// into the scene axes (x east, y up, −z north) and lowered so the terrain at the site meets the map plane.
+import * as THREE from "three";
+import { TilesRenderer } from "3d-tiles-renderer";
+import { CesiumIonAuthPlugin, CesiumIonOverlay, ImageOverlayPlugin } from "3d-tiles-renderer/plugins";
+import type { Viewer } from "../viewer";
+
+export interface Geo3DOpts { token: string; lat: number; lng: number; x: number; y: number; terrain: boolean; buildings: boolean; photo: boolean; opacity: number; dz: number }
+export const ION = { terrain: 1, imagery: 2, buildings: 96188, photo: 2275207 } as const;
+const GROUND = 2, D = Math.PI / 180;
+// (east, north, up) → three (x, y, z) = (east, up, −north)
+const ENU_TO_THREE = new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1);
+
+interface Layer { kind: "terrain" | "buildings" | "photo"; tiles: TilesRenderer }
+
+export class Geo3D {
+  private layers: Layer[] = [];
+  private key = "";
+  private o: Geo3DOpts | null = null;
+  private frame = new THREE.Matrix4();
+  /** Height correction (m) found by casting down on the terrain at the site; null until found. */
+  private autoDz: number | null = null;
+  private tick = 0;
+  private warned = false;
+  onNote?: (m: string) => void;
+  onCredit?: (c: string | null) => void;
+  onHeight?: (z: number | null) => void;
+
+  constructor(private v: Viewer) { v.frameHooks.push(() => this.update()); }
+
+  get active() { return this.layers.length > 0; }
+
+  set(o: Geo3DOpts | null) {
+    const on = !!o && !!o.token && (o.terrain || o.buildings || o.photo);
+    const key = on ? [o!.token, o!.lat.toFixed(7), o!.lng.toFixed(7), o!.terrain || o!.buildings, o!.buildings, o!.photo].join("|") : "";
+    this.o = on ? o : null;
+    if (key !== this.key) {
+      this.key = key;
+      this.dispose();
+      if (on) this.build(o!);
+    }
+    this.v.minFar = on ? 30000 : 0;
+    for (const l of this.layers) this.style(l);
+    this.v.request();
+  }
+
+  private build(o: Geo3DOpts) {
+    this.warned = false; this.autoDz = null; this.onHeight?.(null);
+    new TilesRenderer().ellipsoid.getEastNorthUpFrame(o.lat * D, o.lng * D, 0, this.frame);
+    this.frame.invert();
+    const add = (kind: Layer["kind"], assetId: number, drape: boolean) => {
+      const tiles = new TilesRenderer();
+      tiles.registerPlugin(new CesiumIonAuthPlugin({ apiToken: o.token, assetId: String(assetId), autoRefreshToken: true }));
+      if (drape) tiles.registerPlugin(new ImageOverlayPlugin({ renderer: this.v.renderer, overlays: [new CesiumIonOverlay({ assetId: ION.imagery, apiToken: o.token, autoRefreshToken: true })] }));
+      tiles.errorTarget = kind === "photo" ? 8 : 12;
+      tiles.setCamera(this.v.camera);
+      tiles.group.matrixAutoUpdate = false;
+      const l: Layer = { kind, tiles };
+      const req = () => this.v.request();
+      tiles.addEventListener("needs-render", req);
+      tiles.addEventListener("needs-update", req);
+      tiles.addEventListener("tiles-load-end", () => { req(); this.credits(); });
+      tiles.addEventListener("load-model", (e) => { (e as unknown as { scene: THREE.Object3D }).scene.traverse((x) => x.layers.set(GROUND)); this.style(l); req(); });
+      tiles.addEventListener("load-error", (e) => {
+        if (this.warned) return; this.warned = true;
+        const err = (e as unknown as { error?: Error }).error;
+        this.onNote?.(`⚠️ O Cesium não enviou o 3D (${err?.message?.slice(0, 120) ?? "erro"}). Confira o token do Cesium ion e a internet.`);
+      });
+      this.v.scene.add(tiles.group);
+      this.layers.push(l);
+    };
+    if (o.photo) add("photo", ION.photo, false);
+    else {
+      add("terrain", ION.terrain, true); // also loaded for buildings alone: it gives the ground height
+      if (o.buildings) add("buildings", ION.buildings, false);
+    }
+  }
+
+  private style(l: Layer) {
+    const o = this.o; if (!o) return;
+    const show = l.kind !== "terrain" || o.terrain, a = o.opacity;
+    l.tiles.group.visible = show;
+    l.tiles.group.traverse((x) => {
+      const m = (x as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      if (!m) return;
+      for (const mm of Array.isArray(m) ? m : [m]) { if (mm.opacity !== a || mm.transparent !== a < 1) { mm.transparent = a < 1; mm.opacity = a; mm.depthWrite = a >= 1; mm.needsUpdate = true; } }
+    });
+  }
+
+  private credits() {
+    const list: { type: string; value: unknown }[] = [];
+    for (const l of this.layers) l.tiles.getAttributions(list);
+    const txt = [...new Set(list.filter((x) => x.type === "string").map((x) => String(x.value)))].join(" · ");
+    const html = list.filter((x) => x.type === "html").map((x) => String(x.value).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
+    this.onCredit?.(["Cesium ion", txt, ...new Set(html)].filter(Boolean).join(" · ").slice(0, 300));
+  }
+
+  /** Per frame: place the tiles at the site, find the ground height once, and let the tiles load for this view. */
+  private update(): boolean {
+    const o = this.o; if (!o || !this.layers.length) return false;
+    const h = this.v.geoTools.h, sat = h.sat();
+    if (sat) sat.visible = !(o.terrain || o.photo);
+    const org = h.origin(), y = h.satY() ?? org.y;
+    const anchor = new THREE.Vector3(org.x + o.x, y + (this.autoDz ?? 0) + o.dz, org.z - o.y);
+    const m = new THREE.Matrix4().makeTranslation(anchor.x, anchor.y, anchor.z).multiply(ENU_TO_THREE).multiply(this.frame);
+    for (const l of this.layers) {
+      l.tiles.group.matrix.copy(m); l.tiles.group.matrixWorldNeedsUpdate = true; l.tiles.group.updateMatrixWorld(true);
+      l.tiles.setResolutionFromRenderer(this.v.camera, this.v.renderer);
+      l.tiles.update();
+    }
+    if (this.autoDz === null && ++this.tick % 20 === 0) this.findGround(anchor);
+    return false;
+  }
+
+  /** Casts down at the site on the terrain (or photo tiles) and lowers the tiles so that surface meets the map plane. */
+  private findGround(anchor: THREE.Vector3) {
+    const l = this.layers.find((x) => x.kind !== "buildings"); if (!l) return;
+    const ray = new THREE.Raycaster(new THREE.Vector3(anchor.x, anchor.y + 20000, anchor.z), new THREE.Vector3(0, -1, 0), 0, 40000);
+    ray.layers.set(GROUND);
+    (ray as unknown as { firstHitOnly: boolean }).firstHitOnly = true;
+    const vis = l.tiles.group.visible; l.tiles.group.visible = true;
+    const hit = ray.intersectObject(l.tiles.group, true)[0];
+    l.tiles.group.visible = vis;
+    if (!hit) return;
+    this.autoDz = -(hit.point.y - anchor.y);
+    this.onHeight?.(-this.autoDz);
+    this.v.request();
+  }
+
+  dispose() {
+    for (const l of this.layers) { this.v.scene.remove(l.tiles.group); l.tiles.dispose(); }
+    this.layers = [];
+    const sat = this.v.geoTools.h.sat(); if (sat) sat.visible = true;
+    this.onCredit?.(null);
+    this.v.minFar = 0;
+  }
+}

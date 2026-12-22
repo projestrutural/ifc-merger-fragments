@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@thatopen/fragments": "3.6.2",
+    "3d-tiles-renderer": "^0.5.5",
     "exceljs": "^4.4.0",
     "fflate": "^0.8.4",
     "react": "19.2.0",

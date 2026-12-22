@@ -4,11 +4,11 @@ import * as THREE from "three";
 import type { FragmentsModel } from "@thatopen/fragments";
 import type { XY } from "./geo-fit";
 
-export interface GeoHost { scene: THREE.Scene; camera: THREE.PerspectiveCamera; dom: HTMLCanvasElement; models: () => Map<string, FragmentsModel>; origin: () => THREE.Vector3; satY: () => number | null; request: () => void; layer: number }
+export interface GeoHost { scene: THREE.Scene; camera: THREE.PerspectiveCamera; dom: HTMLCanvasElement; models: () => Map<string, FragmentsModel>; origin: () => THREE.Vector3; satY: () => number | null; sat: () => THREE.Group | null; request: () => void; layer: number }
 
 export class GeoTools {
   private marks = new THREE.Group();
-  constructor(private h: GeoHost) { this.marks.layers.set(h.layer); h.scene.add(this.marks); }
+  constructor(readonly h: GeoHost) { this.marks.layers.set(h.layer); h.scene.add(this.marks); }
 
   private ray(ev: { clientX: number; clientY: number }) {
     const r = this.h.dom.getBoundingClientRect(), rc = new THREE.Raycaster();

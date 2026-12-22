@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { groundZOf, mapsLink, parseLatLngText, readSiteLatLng, validLatLng, type Geo, type MapQuality } from "./lib/geo";
 import { googleKey, setGoogleKey } from "./lib/satellite";
+import type { View3D } from "./useGeo";
 
 export const MAP_MARGINS = [[10, "Justa"], [30, "Pequena"], [80, "Média"], [200, "Ampla"]] as const;
 export interface GeoModel { id: string; name: string; bytes: () => Promise<Uint8Array>; origin: { x: number; y: number } }
@@ -23,6 +24,7 @@ export interface GeoMenuProps {
   mapTransp: number; onMapTransp: (v: number) => void; margin: number; onMargin: (m: number) => void; quality: MapQuality; onQuality: (q: MapQuality) => void;
   transp: number; onTransp: (v: number) => void; onRecenter: () => void; onFit: () => void; writeProps: boolean; onWriteProps: (v: boolean) => void;
   onClose: () => void; onKey: () => void;
+  cesium: { token: string; setToken: (t: string) => void; v3d: View3D; setV3d: (p: Partial<View3D>) => void; height3d: number | null };
 }
 
 export default function GeoMenu(p: GeoMenuProps) {
@@ -31,6 +33,8 @@ export default function GeoMenu(p: GeoMenuProps) {
   const [text, setText] = useState("");
   const [turn, setTurn] = useState("");
   const [key, setKey] = useState(googleKey());
+  const c3 = p.cesium, v3 = c3.v3d;
+  const [tok, setTok] = useState(c3.token);
   const currentZ = value ? groundZOf(value) : null;
   const [mapZText, setMapZText] = useState(String(currentZ ?? 0));
   useEffect(() => { setMapZText(String(currentZ ?? 0)); }, [currentZ]);
@@ -105,6 +109,29 @@ export default function GeoMenu(p: GeoMenuProps) {
             <input type="number" step={0.1} aria-label="Girar modelo (graus)" placeholder="Ângulo, ex.: 12,5" value={turn} onChange={(e) => setTurn(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { rotate(parseFloat(turn) || 0); setTurn(""); } }} />
             <button className="ghost-btn" disabled={!parseFloat(turn)} onClick={() => { rotate(parseFloat(turn) || 0); setTurn(""); }}>Girar</button>
           </div>
+          <hr />
+          <p className="sec">Relevo e vizinhança em 3D (Cesium)</p>
+          {!c3.token && <div className="muted small">Cole abaixo um token do Cesium ion (conta gratuita em cesium.com/ion) para ligar o 3D.</div>}
+          <label className="check"><input type="checkbox" disabled={!c3.token || v3.photo} checked={v3.terrain && !v3.photo} onChange={(e) => c3.setV3d({ terrain: e.target.checked })} /> Relevo do terreno com imagem aérea</label>
+          <label className="check"><input type="checkbox" disabled={!c3.token || v3.photo} checked={v3.buildings && !v3.photo} onChange={(e) => c3.setV3d({ buildings: e.target.checked })} /> Edifícios da vizinhança (OpenStreetMap)</label>
+          <label className="check"><input type="checkbox" disabled={!c3.token} checked={v3.photo} onChange={(e) => c3.setV3d({ photo: e.target.checked })} /> Cidade fotorrealista (Google 3D, no lugar dos dois acima)</label>
+          {(v3.terrain || v3.buildings || v3.photo) && c3.token && <>
+            <Transp label="Transparência do 3D" value={v3.transp} onChange={(t) => c3.setV3d({ transp: t })} />
+            <label className="f">Ajuste da altura do 3D (m)
+              <span className="row-btns">
+                <button className="ghost-btn" onClick={() => c3.setV3d({ dz: +(v3.dz - 0.5).toFixed(2) })}>−0,5</button>
+                <input type="number" step={0.1} aria-label="Ajuste da altura do 3D (m)" value={v3.dz} onChange={(e) => { const z = parseFloat(e.target.value); if (Number.isFinite(z)) c3.setV3d({ dz: z }); }} />
+                <button className="ghost-btn" onClick={() => c3.setV3d({ dz: +(v3.dz + 0.5).toFixed(2) })}>+0,5</button>
+              </span>
+            </label>
+            <div className="muted small">{c3.height3d !== null ? `O terreno do 3D no ponto do mapa (${c3.height3d.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} m no elipsoide) foi posto na cota do satélite.` : "Procurando a altura do terreno no ponto do mapa…"} Os prédios do 3D podem incluir construções que a obra substitui.</div>
+          </>}
+          <label className="f">Token do Cesium ion (fica só neste navegador)
+            <span className="row-btns">
+              <input type="password" autoComplete="off" placeholder="eyJ…" value={tok} onChange={(e) => setTok(e.target.value)} />
+              <button className="ghost-btn" onClick={() => { c3.setToken(tok); onLog(tok.trim() ? "🏙️ Token do Cesium ion salvo neste navegador." : "🏙️ Token do Cesium ion removido."); }}>Salvar</button>
+            </span>
+          </label>
           <hr />
           <label className="check"><input type="checkbox" checked={p.writeProps} onChange={(e) => p.onWriteProps(e.target.checked)} /> Gravar latitude/longitude no IFC gerado</label>
           <div className="row-btns">

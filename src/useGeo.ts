@@ -6,6 +6,10 @@ import type { Model } from "./model";
 import type { Placement, GeoRef } from "./lib/ifc-merge";
 import { readSiteElevation, recenterGeo, worldToLatLng, type Geo, type MapQuality } from "./lib/geo";
 import { rotatePlacement } from "./lib/geo-bake";
+import { Geo3D } from "./lib/geo3d";
+
+export interface View3D { terrain: boolean; buildings: boolean; photo: boolean; transp: number; dz: number }
+const V3D: View3D = { terrain: false, buildings: false, photo: false, transp: 0, dz: 0 };
 
 const ls = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const save = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
@@ -27,6 +31,19 @@ export function useGeo(a: { viewer: MutableRefObject<Viewer | null>; models: Mod
   const setMapTransp = (v: number) => { setMapTranspS(v); save("ifm-map-transp", String(v)); };
   const setQuality = (v: MapQuality) => { setQualityS(v); save("ifm-map-quality", v); };
   const setMargin = (v: number) => { setMarginS(v); save("ifm-map-margin", String(v)); };
+  // Relief and neighbouring buildings in 3D (Cesium ion); the token stays in this browser only.
+  const [token, setTokenS] = useState(() => ls("ifm-cesium-token") ?? "");
+  const setToken = (t: string) => { setTokenS(t.trim()); if (t.trim()) save("ifm-cesium-token", t.trim()); else try { localStorage.removeItem("ifm-cesium-token"); } catch { /* private mode */ } };
+  const [v3d, setV3dS] = useState<View3D>(() => { try { return { ...V3D, ...(JSON.parse(ls("ifm-3d") ?? "{}") as Partial<View3D>) }; } catch { return V3D; } });
+  const setV3d = (p: Partial<View3D>) => setV3dS((c) => { const n = { ...c, ...p }; save("ifm-3d", JSON.stringify(n)); return n; });
+  const [credit3d, setCredit3d] = useState<string | null>(null);
+  const [height3d, setHeight3d] = useState<number | null>(null);
+  const g3 = useRef<Geo3D | null>(null);
+  useEffect(() => {
+    const v = viewer.current; if (!v) return;
+    if (!g3.current) { g3.current = new Geo3D(v); g3.current.onCredit = setCredit3d; g3.current.onNote = say; g3.current.onHeight = setHeight3d; }
+    g3.current.set(geo && token ? { token, lat: geo.lat, lng: geo.lng, x: geo.x, y: geo.y, terrain: v3d.terrain, buildings: v3d.buildings, photo: v3d.photo, opacity: 1 - v3d.transp / 100, dz: v3d.dz } : null);
+  }, [geo, token, v3d]); // eslint-disable-line react-hooks/exhaustive-deps
   const undo = useRef<{ geo: Geo | null; pl: Record<string, Placement> } | null>(null);
 
   /** The map stays north-up: a north angle turns every model about the site point instead. */
@@ -91,5 +108,5 @@ export function useGeo(a: { viewer: MutableRefObject<Viewer | null>; models: Mod
     setGeo(u.geo);
   };
   const latLng = useMemo(() => (geo ? (x: number, y: number) => worldToLatLng(geo, x, y) : null), [geo]);
-  return { geo, setGeo, setGeoTurn, menu, setMenu, fit, setFit, startFit, undoFit, writeProps, setWriteProps, transp, setTransp, mapTransp, setMapTransp, quality, setQuality, margin, setMargin, recenter, credit, dim, siteElev, mergeGeo, latLng, keyChanged: () => setKeyRev((k) => k + 1) };
+  return { geo, setGeo, setGeoTurn, menu, setMenu, fit, setFit, startFit, undoFit, writeProps, setWriteProps, transp, setTransp, mapTransp, setMapTransp, quality, setQuality, margin, setMargin, recenter, credit: [credit3d, geo?.show ? credit : null].filter(Boolean).join(" · ") || null, dim, token, setToken, v3d, setV3d, height3d, siteElev, mergeGeo, latLng, keyChanged: () => setKeyRev((k) => k + 1) };
 }
