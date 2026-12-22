@@ -3,6 +3,15 @@ import { Viewer, type Background, type Floor, type FloorImage, type GroundInfo, 
 import type { Placement } from "./lib/ifc-merge";
 import { loadProject, newProjectId, saveProject, storageInfo, type StoredProject } from "./lib/store";
 import ProjectsDialog from "./ProjectsDialog";
+import { fmtN, type Model } from "./model";
+import { usePlacementTools } from "./usePlacement";
+import AppearanceMenu, { type FloorState } from "./AppearanceMenu";
+import { applyPlacement, type Footprint } from "./lib/alignment";
+import type { PlanSeg } from "./lib/plan-match";
+import { parseStoreys, type Storey } from "./lib/z-match";
+import { hypotheses, type FullPlacement, type Hypothesis } from "./lib/placement-hypotheses";
+import type { FitJob, FitReply } from "./workers/fit.worker";
+import type { MetaJob, MetaReply } from "./workers/meta.worker";
 import type { ConvertJob, ConvertReply } from "./workers/convert.worker";
 import type { MergeJob, MergeReply } from "./workers/merge.worker";
 import ElementsPanel from "./ElementsPanel";
@@ -12,7 +21,7 @@ import SketchBar, { CommentViewCard, ImageViewDialog } from "./SketchBar";
 import { attachSketch, detachSketch, sketchFrom, sketchInWorld, sketchPath, type P3, type Sketch, type SketchKind } from "./lib/sketch";
 import { prepareImage } from "./lib/sketch-image";
 import type { PlacementReply } from "./workers/placement.worker";
-import { BUILTIN_PROFILES, defaultFilters, EMPTY_FILTERS, excludedIds, mergeExcludedIds, type ElementFilters, type ElementMeta, type FilterProfile } from "./lib/ifc-categories";
+import { BUILTIN_PROFILES, defaultFilters, EMPTY_FILTERS, excludedIds, LIGHT_MB, mergeExcludedIds, type ElementFilters, type ElementMeta, type FilterProfile } from "./lib/ifc-categories";
 
 // Types that start hidden (out of the view and of the merge), as in IFC Merger Online.
 // Spaces (rooms) start hidden like in IFC Merger Online: some models carry rooms far from the building. They still go to the merged IFC.
@@ -20,10 +29,9 @@ import { BUILTIN_PROFILES, defaultFilters, EMPTY_FILTERS, excludedIds, mergeExcl
 const PALETTE = ["#38bdf8", "#f59e0b", "#e879f9", "#4ade80", "#a78bfa", "#fb7185"];
 const ZERO: Placement = { dx: 0, dy: 0, dz: 0, angle: 0, cx: 0, cy: 0 };
 
-interface Model {
-  id: string; name: string; size: number; ifc: Blob; frag?: Blob; placement: Placement; color: string; visible: boolean; opacity: number;
-  filters: ElementFilters | null; meta?: ElementMeta[]; ghost: number[]; excluded: number[]; out: number; elements: number; status: string; pct?: number;
-}
+const WAIT3D = "Aguardando Gerar 3D";
+/** SHA-256 of a file's contents (duplicate check, as in IFC Merger Online). */
+async function shaOf(b: Blob) { const d = await crypto.subtle.digest("SHA-256", await b.arrayBuffer()); return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, "0")).join(""); }
 interface Log { t: string; text: string; kind?: "ok" | "warn" | "err" }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -32,7 +40,6 @@ const toScene = (q: V3, p: Placement): V3 => {
   const a = (p.angle * Math.PI) / 180, cx = p.cx ?? 0, cy = p.cy ?? 0, x = q[0] - cx, y = q[1] - cy;
   return [x * Math.cos(a) - y * Math.sin(a) + cx + p.dx, x * Math.sin(a) + y * Math.cos(a) + cy + p.dy, q[2] + (p.dz ?? 0)];
 };
-const fmtN = (n: number) => (Math.round(n * 1000) / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 const mb = (n: number) => `${(n / 1e6).toFixed(1).replace(".", ",")} MB`;
 const s = (ms: number) => `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
 const now = () => new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
@@ -63,19 +70,15 @@ export default function App() {
   const [lookOpen, setLookOpen] = useState(false);
   // Move mode: drag a model in the 3D to change its DX/DY (Shift: DZ), as typing in Ajustes do modelo.
   const [moveOn, setMoveOn] = useState(false);
-  const dragStart = useRef<Placement | null>(null);
-  const moveUndo = useRef<{ id: string; placement: Placement }[]>([]); // Ctrl+Z: last moves first
   const dragHandler = useRef<(id: string, d: { dx: number; dy: number; dz: number }, phase: "start" | "move" | "end") => void>(() => {});
   // Floor (view only, per browser), as in IFC Merger Online's Aparência menu.
-  const [floor, setFloor] = useState<{ kind: Floor; show: boolean; img: FloorImage | null; opacity: number }>(() => {
+  const [floor, setFloor] = useState<FloorState>(() => {
     try { const f = JSON.parse(localStorage.getItem("ifm-floor") || "null"); if (f?.kind) return { kind: f.img || f.kind !== "image" ? f.kind : "plain", show: !!f.show, img: f.img ?? null, opacity: typeof f.opacity === "number" ? f.opacity : 1 }; } catch { /* default */ }
     return { kind: "plain", show: false, img: null, opacity: 1 };
   });
   // Ground level (floor and grid): automatic = lowest point of the architecture; a typed level is kept in the project.
   const [groundLevel, setGroundLevel] = useState<number | null>(null);
   const [groundAuto, setGroundAuto] = useState<GroundInfo | null>(null);
-  const floorFile = useRef<HTMLInputElement>(null);
-  const [floorBusy, setFloorBusy] = useState(false);
   const [picked, setPicked] = useState<Picked | null>(null);
   const pickedRef = useRef<Picked | null>(null);
   const [props, setProps] = useState<[string, string][]>([]);
@@ -160,19 +163,6 @@ export default function App() {
     const v = viewer.current; if (!v) return;
     v.setGround(archKey ? archKey.split(",") : [], groundLevel, foundations);
   }, [archKey, groundKey, groundLevel, foundations]);
-  const loadFloorImage = async (f: Blob | null | undefined) => {
-    if (!f) return;
-    setFloorBusy(true);
-    try {
-      const img = await prepareImage(f);
-      if (img.note) say(`Imagem do chão reduzida: ${img.note}`);
-      // A first picture is centred under the models (in IFC Merger Online it starts at 0,0, often far from them).
-      const [cx, cy] = viewer.current?.modelsCenter() ?? [0, 0];
-      setFloor((fl) => ({ ...fl, kind: "image", show: true, img: { data: img.data, aspect: img.aspect, width: fl.img?.width ?? 100, rot: fl.img?.rot ?? 0, dx: fl.img?.dx ?? cx, dy: fl.img?.dy ?? cy } }));
-    } catch { say("Não foi possível ler essa imagem.", "warn"); }
-    finally { setFloorBusy(false); }
-  };
-  const setFloorImg = (p: Partial<FloorImage>) => setFloor((fl) => (fl.img ? { ...fl, img: { ...fl.img, ...p } } : fl));
 
   // Autosave a few seconds after the last change; the .frag is saved so reopening skips the conversion.
   const saveNow = useRef<() => Promise<void>>(async () => {});
@@ -180,7 +170,7 @@ export default function App() {
     if (!models.length || models.some((m) => !m.frag)) { saveNow.current = async () => {}; return; }
     const run = async () => {
       try {
-        await saveProject({ id: project.id, title: project.title, created: project.created ?? Date.now(), updated: Date.now(), models: models.map((m) => ({ id: m.id, name: m.name, ifc: m.ifc, frag: m.frag!, placement: m.placement, hiddenCats: m.filters?.types ?? [], filters: m.filters ?? undefined, ghost: m.ghost, color: m.color, visible: m.visible, opacity: m.opacity })), section: section ?? undefined, sketches, groundLevel });
+        await saveProject({ id: project.id, title: project.title, created: project.created ?? Date.now(), updated: Date.now(), models: models.map((m) => ({ id: m.id, name: m.name, ifc: m.ifc, frag: m.frag!, placement: m.placement, hiddenCats: m.filters?.types ?? [], filters: m.filters ?? undefined, ghost: m.ghost, color: m.color, visible: m.visible, opacity: m.opacity, ...(m.light ? { light: true, skipTypes: m.skipTypes, meta: m.meta } : {}) })), section: section ?? undefined, sketches, groundLevel });
         localStorage.setItem("ifm-last", JSON.stringify({ id: project.id, title: project.title, n: models.length }));
         setProject((p) => ({ ...p, saved: now() }));
       } catch (e) {
@@ -208,7 +198,8 @@ export default function App() {
     const v = viewer.current!;
     const t0 = performance.now();
     const model = await v.load(m.id, frag, m.placement);
-    const meta = await v.elementMeta(m.id);
+    // Light models keep the list read from the IFC: classes left without 3D still belong to it (and to the merge).
+    const meta = m.light && m.meta?.length ? m.meta : await v.elementMeta(m.id);
     let f = m.filters;
     if (!f) {
       const d = defaultFilters(meta);
@@ -225,7 +216,7 @@ export default function App() {
     say(`${m.name}: aberto em ${s(performance.now() - t0)} · ${meta.length.toLocaleString("pt-BR")} elementos com geometria.`, "ok");
   }, [applyFilters, patch, say, tint]);
 
-  const convert = useCallback((m: Model) => {
+  const convert = useCallback((m: Model, skipTypes: string[] = []) => {
     queue.current = queue.current.then(() => new Promise<void>((done) => {
       const w = new Worker(new URL("./workers/convert.worker.ts", import.meta.url), { type: "module" });
       patch(m.id, { status: "Convertendo", pct: 0 });
@@ -238,13 +229,47 @@ export default function App() {
           say(`${m.name}: convertido em ${s(r.ms)} · ${mb(m.size)} de IFC → ${mb(r.frag.length)} de .frag.`, "ok");
           const frag = new Blob([r.frag]);
           patch(m.id, { frag, status: "Abrindo" });
-          try { await show({ ...m, frag }, r.frag, modelsRef.current.filter((x) => x.frag || x.id === m.id).length <= 1); } catch (e) { say(`${m.name}: não abriu — ${e instanceof Error ? e.message : e}`, "err"); }
+          try {
+            const first = modelsRef.current.filter((x) => x.frag || x.id === m.id).length <= 1;
+            await show({ ...m, frag }, r.frag, first);
+            const cur = modelsRef.current.find((x) => x.id === m.id);
+            if (!first && cur && modelsRef.current[0]?.id !== m.id) await autoFitRef.current({ ...cur, frag });
+          } catch (e) { say(`${m.name}: não abriu — ${e instanceof Error ? e.message : e}`, "err"); }
           done();
         };
-        w.postMessage({ id: m.id, bytes: new Uint8Array(buf), wasmPath: new URL("wasm/", base()).href } satisfies ConvertJob, [buf]);
+        w.postMessage({ id: m.id, bytes: new Uint8Array(buf), wasmPath: new URL("wasm/", base()).href, skipTypes } satisfies ConvertJob, [buf]);
       });
     }));
   }, [patch, say, show]);
+
+  // Light loading: the element list comes first (web-ifc, no geometry); the 3D waits for "Gerar 3D".
+  const readMeta = useCallback((m: Model) => {
+    queue.current = queue.current.then(() => new Promise<void>((done) => {
+      const w = new Worker(new URL("./workers/meta.worker.ts", import.meta.url), { type: "module" });
+      patch(m.id, { status: "Lendo tipos e pavimentos", pct: undefined });
+      m.ifc.arrayBuffer().then((buf) => {
+        w.onmessage = (ev: MessageEvent<MetaReply>) => {
+          const r = ev.data; w.terminate();
+          if (r.kind === "error") { patch(m.id, { status: "Falhou" }); say(`${m.name}: não foi possível ler o arquivo — ${r.message}`, "err"); done(); return; }
+          const d = defaultFilters(r.meta);
+          const f = m.filters ?? d.filters;
+          patch(m.id, { meta: r.meta, elements: r.meta.length, status: WAIT3D, filters: f, excluded: [...mergeExcludedIds(r.meta, f)], out: excludedIds(r.meta, f).size });
+          say(`🪶 ${m.name} (${mb(m.size)}) aguarda: escolha o que manter na guia Elementos e toque em "Gerar 3D".`, "warn");
+          done();
+        };
+        w.postMessage({ id: m.id, bytes: new Uint8Array(buf), wasmPath: new URL("wasm/", base()).href } satisfies MetaJob, [buf]);
+      });
+    }));
+  }, [patch, say]);
+  /** Builds the 3D leaving out the classes switched off now (light loading and reloads). */
+  const generate3d = useCallback(async (m: Model) => {
+    const types = new Set(m.meta?.map((x) => x.type) ?? []);
+    const skip = (m.filters?.types ?? []).filter((t) => types.has(t));
+    if (m.frag) await viewer.current?.remove(m.id);
+    patch(m.id, { frag: undefined, skipTypes: skip, status: "Na fila" });
+    say(`🧱 Gerando 3D de ${m.name}${skip.length ? ` sem ${skip.length} categoria(s) desligada(s)` : ""}…`);
+    convert({ ...m, frag: undefined, skipTypes: skip }, skip);
+  }, [convert, patch, say]);
 
   const addFiles = useCallback(async (files: FileList | File[]) => {
     const list = [...files].filter((f) => /\.ifc$/i.test(f.name));
@@ -252,19 +277,27 @@ export default function App() {
     setResume(null);
     const existing = modelsRef.current;
     const added: Model[] = [];
+    // Same file already open (or twice in this selection), whatever its name: compared by contents, hashing only equal sizes.
+    const seen: { name: string; size: number; blob: Blob; sha?: string }[] = existing.map((m) => ({ name: m.name, size: m.size, blob: m.ifc }));
+    const shaFor = async (e: { blob: Blob; sha?: string }) => (e.sha ??= await shaOf(e.blob));
     for (const f of list) {
-      if (existing.some((m) => m.name === f.name && m.size === f.size)) { say(`${f.name} já está aberto e foi ignorado.`, "warn"); continue; }
+      const me = { name: f.name, size: f.size, blob: f as Blob, sha: undefined as string | undefined };
+      let of: string | null = null;
+      for (const o of seen) if (o.size === f.size && (await shaFor(o)) === (await shaFor(me))) { of = o.name; break; }
+      if (of !== null) { say(`⏭️ ${f.name} já está aberto (igual a ${of}); não foi carregado de novo.`, "warn"); continue; }
+      seen.push(me);
       const i = existing.length + added.length;
-      added.push({ id: uid(), name: f.name, size: f.size, ifc: f, placement: { ...ZERO }, color: PALETTE[i % PALETTE.length], visible: true, opacity: 1, ghost: [], filters: null, excluded: [], out: 0, elements: 0, status: "Na fila" });
+      const light = f.size > LIGHT_MB * 1024 * 1024;
+      added.push({ id: uid(), name: f.name, size: f.size, ifc: f, placement: { ...ZERO }, color: PALETTE[i % PALETTE.length], visible: true, opacity: 1, ghost: [], filters: null, excluded: [], out: 0, elements: 0, status: "Na fila", light });
     }
     if (!added.length) return;
     if (!existing.length) setProject((p) => ({ ...p, title: added[0].name.replace(/\.ifc$/i, "") }));
     setModels((ms) => [...ms, ...added]);
     if (!sel) setSel(added[0].id);
     setMerged(null);
-    say(`${added.length} arquivo(s) adicionado(s). Espaços, mobiliário, louças e genéricos começam desligados; ligue na guia Elementos.`);
-    added.forEach(convert);
-  }, [convert, say, sel]);
+    say(`${added.length} arquivo(s) adicionado(s). Espaços, mobiliário, louças e genéricos começam desligados e o terreno não é desenhado; ligue na guia Elementos se precisar.`);
+    added.forEach((m) => (m.light ? readMeta(m) : convert(m)));
+  }, [convert, readMeta, say, sel]);
 
   const reopen = useCallback(async (meta: StoredProject) => {
     setResume(null);
@@ -306,19 +339,9 @@ export default function App() {
   };
 
   const setPlacement = (m: Model, p: Placement) => { patch(m.id, { placement: p }); viewer.current?.place(m.id, p); setMerged(null); };
-  dragHandler.current = (id, d, phase) => {
-    const m = modelsRef.current.find((x) => x.id === id); if (!m) return;
-    if (phase === "start") { dragStart.current = { ...m.placement }; return; }
-    const p0 = dragStart.current; if (!p0) return;
-    const r = (v: number) => Math.round(v * 100) / 100;
-    const p = { ...p0, dx: r(p0.dx + d.dx), dy: r(p0.dy + d.dy), dz: r((p0.dz ?? 0) + d.dz) };
-    setPlacement(m, p);
-    if (phase === "end") {
-      dragStart.current = null;
-      if (d.dx || d.dy || d.dz) moveUndo.current = [...moveUndo.current.slice(-49), { id, placement: p0 }];
-      if (d.dx || d.dy || d.dz) say(`${m.name} movido: DX ${fmtN(p.dx)} · DY ${fmtN(p.dy)} · DZ ${fmtN(p.dz ?? 0)} m.`);
-    }
-  };
+  const { estimate, fitByRefs, autoFit, refs, setRefs, zStep, estimating, hasPlacement, snapNote, onDrag, moveUndo, resetPlacementTools } = usePlacementTools({ viewer, models, modelsRef, say, setPlacement, patch });
+  const autoFitRef = useRef(autoFit); autoFitRef.current = autoFit;
+  dragHandler.current = onDrag;
   // Ctrl+Z (Cmd+Z on a Mac) puts back the model moved last; not while typing in a field.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -364,7 +387,7 @@ export default function App() {
     await saveNow.current();
     await clearPick();
     for (const m of modelsRef.current) await viewer.current?.remove(m.id);
-    moveUndo.current = [];
+    resetPlacementTools();
     setModels([]); setSel(null); setSection(null); setSketches([]); setGroundLevel(null); setSkSel(null); setMerged(null); setDrawOn(false);
     setProject({ id: newProjectId(), title: "Novo projeto" });
   }, [clearPick]);
@@ -562,7 +585,7 @@ export default function App() {
 
   const cur = models.find((m) => m.id === sel) ?? null;
   const step = merged ? 3 : models.length ? 2 : 1;
-  const busy = models.some((m) => !m.frag && m.status !== "Falhou");
+  const busy = models.some((m) => !m.frag && m.status !== "Falhou" && m.status !== WAIT3D);
 
   if (noGL) return (
     <div className="nogl"><div className="drop">
@@ -596,60 +619,7 @@ export default function App() {
           <button className="ghost-btn" onClick={() => setProjOpen(true)} aria-label="Projetos">📂 Projetos</button>
           <div className="pop-wrap">
             <button className="ghost-btn" onClick={() => setLookOpen((o) => !o)}>Aparência</button>
-            {lookOpen && (
-              <div className="card pop" onPaste={(e) => { const it = [...e.clipboardData.items].find((i) => i.type.startsWith("image/")); if (it) { e.preventDefault(); void loadFloorImage(it.getAsFile()); } }}>
-                <b>Aparência</b>
-                <div className="muted small">Tema</div>
-                <div className="seg"><button className={!dark ? "on" : ""} onClick={() => setDark(false)}>Claro</button><button className={dark ? "on" : ""} onClick={() => setDark(true)}>Escuro</button></div>
-                <div className="muted small">Fundo do 3D</div>
-                <div className="swatches">
-                  {(["theme", "sky", "grey", "white", "black"] as Background[]).map((b) => <button key={b} className={`sw sw-${b} ${bg === b ? "on" : ""}`} onClick={() => setBg(b)} title={{ theme: "Tema", sky: "Céu", grey: "Cinza", white: "Branco", black: "Preto" }[b]} />)}
-                </div>
-                <div className="muted small">Chão</div>
-                <div className="floors" role="group" aria-label="Chão">
-                  {([["plain", "Liso", "Cinza liso"], ["concrete", "Concreto", "Concreto"], ["grass", "Grama", "Grama"], ["checker", "Xadrez", "Xadrez claro"], ["image", "Imagem", "Imagem…"]] as [Floor, string, string][]).map(([k, short, name]) => (
-                    <button key={k} className={floor.kind === k ? "on" : ""} aria-pressed={floor.kind === k} aria-label={name} title={name}
-                      onClick={() => { if (k === "image" && !floor.img) floorFile.current?.click(); else setFloor((f) => ({ ...f, kind: k, show: true })); }}>
-                      <span className={`fl fl-${k}`}>{k === "image" && (floor.img ? <img src={floor.img.data} alt="" /> : "＋")}</span>
-                      <small>{short}</small>
-                    </button>
-                  ))}
-                </div>
-                <input ref={floorFile} type="file" accept="image/png,image/jpeg,image/bmp,.bmp" hidden onChange={(e) => { void loadFloorImage(e.target.files?.[0]); e.target.value = ""; }} />
-                {floor.kind === "image" && floor.img && (
-                  <div className="floor-img">
-                    <div className="row"><img src={floor.img.data} alt="Imagem do chão" /><button className="ghost-btn" disabled={floorBusy} onClick={() => floorFile.current?.click()}>{floorBusy ? "Lendo…" : "Trocar imagem"}</button></div>
-                    <div className="muted small">Também dá para colar uma imagem (Ctrl+V) com este menu aberto.</div>
-                    <div className="grid2">
-                      {([["width", "Largura (m)", 1], ["rot", "Rotação (°)", 1], ["dx", "Centro X (m)", 0.5], ["dy", "Centro Y (m)", 0.5]] as [keyof FloorImage, string, number][]).map(([k, label, step]) => (
-                        <label key={k}><span className="muted small">{label}</span>
-                          <input type="number" step={step} value={floor.img![k] as number} onChange={(e) => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) setFloorImg({ [k]: k === "width" ? Math.max(1, v) : v }); }} /></label>
-                      ))}
-                    </div>
-                    <div className="muted small">Altura: {(floor.img.width / floor.img.aspect).toFixed(1)} m (proporção da imagem). Fica só neste navegador.</div>
-                  </div>
-                )}
-                <label className="check"><input type="checkbox" checked={floor.show} onChange={(e) => setFloor((f) => ({ ...f, show: e.target.checked }))} /> Mostrar chão</label>
-                <div className="opacity floor-op" title="Duplo clique volta para 0%" onDoubleClick={() => setFloor((f) => ({ ...f, opacity: 1 }))}>
-                  <span className="muted small">Transparência do chão</span>
-                  <input type="range" min={0} max={100} step={1} aria-label="Transparência do chão" value={Math.round((1 - floor.opacity) * 100)} onChange={(e) => setFloor((f) => ({ ...f, opacity: 1 - Number(e.target.value) / 100 }))} />
-                  <span className="pct">{Math.round((1 - floor.opacity) * 100)}%</span>
-                </div>
-                <div className="ground">
-                  <span className="muted small">Nível do chão e do grid (Z, m)</span>
-                  <div className="row">
-                    <input type="number" step={0.05} aria-label="Nível do chão (m)" value={groundLevel ?? groundAuto?.z ?? 0}
-                      onChange={(e) => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) setGroundLevel(v); }} />
-                    <button className="ghost-btn" disabled={groundLevel === null} onClick={() => setGroundLevel(null)}>Automático</button>
-                  </div>
-                  <span className="muted small">{groundLevel === null
-                    ? ({ arch: "Automático: ponto mais baixo da arquitetura, para os elementos enterrados ficarem abaixo do chão.", foundation: "Automático: topo das fundações (sem modelo de arquitetura aberto).", models: "Automático: ponto mais baixo dos modelos (sem arquitetura nem fundações)." } as const)[groundAuto?.from ?? "models"]
-                    : `Ajustado à mão${groundAuto ? ` · automático seria ${groundAuto.z.toFixed(2)} m` : ""}. Fica salvo no projeto.`}</span>
-                </div>
-                <label className="check"><input type="checkbox" checked={grid} onChange={(e) => setGrid(e.target.checked)} /> Mostrar grid</label>
-                <div className="muted small">Vale só para você e fica guardado neste navegador.</div>
-              </div>
-            )}
+            {lookOpen && <AppearanceMenu dark={dark} setDark={setDark} bg={bg} setBg={setBg} grid={grid} setGrid={setGrid} floor={floor} setFloor={setFloor} groundLevel={groundLevel} setGroundLevel={setGroundLevel} groundAuto={groundAuto} say={say} modelsCenter={() => viewer.current?.modelsCenter() ?? [0, 0]} />}
           </div>
           <button className="primary" disabled={!models.length || busy || merging} onClick={merge}>{merging ? "Gerando…" : models.length === 1 ? "Gerar IFC" : "Iniciar merge"}</button>
           {merged && <button className="accent" onClick={download}>Baixar IFC</button>}
@@ -685,7 +655,19 @@ export default function App() {
                       <button className="icon sm" title="Ver só este" aria-label="Ver só este" onClick={(e) => { e.stopPropagation(); soloModel(m); }}>◎</button>
                       <button className="icon sm" title="Remover" onClick={(e) => { e.stopPropagation(); remove(m); }}>✕</button>
                     </div>
-                    <div className="muted small">{mb(m.size)} · {m.status ? `${m.status}${m.pct != null ? ` ${m.pct}%` : "…"}` : `${m.elements.toLocaleString("pt-BR")} elementos${m.out ? ` · ${m.out.toLocaleString("pt-BR")} fora` : ""}`}</div>
+                    <div className="muted small">{mb(m.size)} · {m.status && m.status !== WAIT3D ? `${m.status}${m.pct != null ? ` ${m.pct}%` : "…"}` : `${m.elements.toLocaleString("pt-BR")} elementos${m.out ? ` · ${m.out.toLocaleString("pt-BR")} fora` : ""}`}</div>
+                    {m.status === WAIT3D && (
+                      <div className="light-box" onClick={(e) => e.stopPropagation()}>
+                        <div className="muted small">Carregamento leve: desligue na guia Elementos o que não precisa (mobiliário, espaços, aberturas…) e gere o 3D só do resto.</div>
+                        <div className="row"><button className="primary sm" onClick={() => void generate3d(m)}>Gerar 3D{m.out ? ` (sem ${m.out.toLocaleString("pt-BR")} desligados)` : ""}</button><button className="ghost-btn" onClick={() => { setSel(m.id); setTab("elements"); setSheet(true); }}>Escolher elementos</button></div>
+                      </div>
+                    )}
+                    {m.frag && !m.status && (m.skipTypes ?? []).some((t) => !(m.filters?.types ?? []).includes(t)) && (
+                      <div className="light-box" onClick={(e) => e.stopPropagation()}>
+                        <div className="small accent-text">Elementos religados ainda sem 3D.</div>
+                        <div className="row"><button className="ghost-btn" onClick={() => void generate3d(m)}>Recarregar 3D</button></div>
+                      </div>
+                    )}
                     {m.pct != null && <div className="bar"><i style={{ width: `${m.pct}%` }} /></div>}
                     <div className="summary">
                       <div>DX {fmtN(m.placement.dx)} · DY {fmtN(m.placement.dy)} · DZ {fmtN(m.placement.dz ?? 0)} m</div>
@@ -706,10 +688,26 @@ export default function App() {
                             <label key={k}><span>{label}</span><input type="number" step={k === "angle" ? 0.1 : 0.01} value={m.placement[k] ?? 0} onChange={(e) => setPlacement(m, { ...m.placement, [k]: Number(e.target.value) || 0 })} /></label>
                           ))}
                         </div>
+                        {refs[m.id] && <div className="mono small muted">Referência: ({fmtN(refs[m.id]!.x)}, {fmtN(refs[m.id]!.y)}) · {fmtN(refs[m.id]!.sx)}×{fmtN(refs[m.id]!.sy)} m</div>}
+                        {models[0]?.id !== m.id && zStep[m.id] !== undefined && (
+                          <div className="row-btns">
+                            {([1, -1] as const).map((sg) => (
+                              <button key={sg} className="ghost-btn" onClick={() => { const v = Math.round(((m.placement.dz ?? 0) + sg * zStep[m.id]!) * 1000) / 1000; setPlacement(m, { ...m.placement, dz: v }); say(`↕️ ${m.name}: DZ ${sg > 0 ? "subiu" : "desceu"} 1 pavimento → ${fmtN(v)} m`); }}>
+                                {sg > 0 ? "Subir" : "Descer"} 1 pavimento ({sg > 0 ? "+" : "−"}{fmtN(zStep[m.id]!)} m)
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {models[0]?.id !== m.id && (
+                          <div className="row-btns">
+                            <button className="primary sm" disabled={estimating === m.id} onClick={() => void estimate(m)}>{estimating === m.id ? "Estimando…" : "🪄 Estimar encaixe"}</button>
+                            <button className="ghost-btn" disabled={!refs[m.id] || !models[0] || !refs[models[0].id]} title="Selecione um elemento neste modelo e o correspondente no modelo base e marque-os como referência" onClick={() => void fitByRefs(m)}>🧲 Encaixar por elementos</button>
+                          </div>
+                        )}
                         {models.length > 1 && (
-                          <select value="" onChange={(e) => { const src = models.find((x) => x.id === e.target.value); if (src) setPlacement(m, { ...src.placement }); }}>
+                          <select value="" onChange={(e) => { const src = models.find((x) => x.id === e.target.value); if (src) { setPlacement(m, { ...src.placement }); say(`📋 Encaixe copiado de ${src.name} para ${m.name}: DX ${fmtN(src.placement.dx)}, DY ${fmtN(src.placement.dy)}, DZ ${fmtN(src.placement.dz ?? 0)}, ${fmtN(src.placement.angle)}°, centro (${fmtN(src.placement.cx ?? 0)}, ${fmtN(src.placement.cy ?? 0)})`); } }}>
                             <option value="">Copiar encaixe de…</option>
-                            {models.filter((x) => x.id !== m.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                            {models.filter((x) => x.id !== m.id).map((x) => <option key={x.id} value={x.id} disabled={!hasPlacement(x)}>{x.name}{hasPlacement(x) ? "" : " (sem encaixe)"}</option>)}
                           </select>
                         )}
                       </div>
@@ -750,11 +748,11 @@ export default function App() {
             onStorey={() => void cutStorey()} />
         )}
         {picked && selInfo && (
-          <SelectionPanel sel={selInfo} props={props} onCloud={() => void cloudFromSel()} stacked={picked.stacked?.length ?? 0} onHideStack={() => void hideStack()} onCenter={centerAt} onHide={(all) => void hideSel(all)} onGhost={(all) => void ghostSel(all)} onClose={() => void clearPick()} />
+          <SelectionPanel sel={selInfo} props={props} onReference={() => { const b = selInfo.boxLocal; setRefs((r) => ({ ...r, [picked.modelId]: { x: b.center[0]!, y: b.center[1]!, sx: b.max[0]! - b.min[0]!, sy: b.max[1]! - b.min[1]! } })); say(`📌 Referência de encaixe marcada: ${selInfo.type} ${selInfo.name}`); }} onCloud={() => void cloudFromSel()} stacked={picked.stacked?.length ?? 0} onHideStack={() => void hideStack()} onCenter={centerAt} onHide={(all) => void hideSel(all)} onGhost={(all) => void ghostSel(all)} onClose={() => void clearPick()} />
         )}
 
         {moveOn && <div className="card move-hint" onClick={(e) => e.stopPropagation()}>{models.find((m) => m.id === sel)
-          ? <>Arraste no 3D para mover <b>{models.find((m) => m.id === sel)!.name}</b> na horizontal · <b>Shift</b> ao começar: na vertical · <b>Ctrl+Z</b> desfaz · <b>Esc</b> sai</>
+          ? <>{snapNote ? <b className="snap">🧲 {snapNote} · </b> : null}Arraste no 3D para mover <b>{models.find((m) => m.id === sel)!.name}</b> na horizontal · <b>Shift</b> ao começar: na vertical · <b>Ctrl+Z</b> desfaz · <b>Esc</b> sai</>
           : <>Escolha na lista de modelos qual mover · <b>Esc</b> sai</>}</div>}
         <div className="card toolbar" onClick={(e) => e.stopPropagation()}>
           <button onClick={() => { setTab("models"); setSheet(true); }}>Modelos</button>
