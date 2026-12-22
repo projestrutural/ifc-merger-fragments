@@ -271,6 +271,6 @@ export function useCompare(a: Args) {
   return {
     compare, setCompare, revAsk, setRevAsk, cmpAsk, setCmpAsk, showPanel, setShowPanel, reviews, setReviews, autoNext, setAutoNext, colorByVerdict, setColorByVerdict,
     diff, cmpRows, cmpFocus, diffMarks, reviewOf, giveVerdict, setFocusView, goToDiff, stepDiff, onPickElement, startCompare, endCompare, checkRevision,
-    goReview, reviewModel, exportReviewBcf, exportExcel, approveRest, table,
+    goReview, reviewModel, exportReviewBcf, exportExcel, approveRest, table, reviewTopics,
   };
 }
