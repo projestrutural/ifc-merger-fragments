@@ -137,13 +137,15 @@ export function useGeo(a: { viewer: MutableRefObject<Viewer | null>; models: Mod
     if (writeProps) for (const id of modelIds) pts[id] = (await viewer.current?.geoTools.elementPoints(id) ?? []).map(([e, x, y, z]) => { const l = worldToLatLng(geo, x, y); return [e, l.lat, l.lng, z]; });
     return { geo: { lat: ref.lat, lng: ref.lng, x: geo.x, y: geo.y, ...(geo.zeroAt !== undefined ? { zeroAt: geo.zeroAt } : {}) }, pts };
   };
-  const startFit = () => { undo.current = { geo, pl: Object.fromEntries(a.modelsRef.current.map((m) => [m.id, m.placement])) }; setFit(true); };
+  // Each start (even with the panel already open) goes straight to marking points.
+  const [fitRun, setFitRun] = useState(0);
+  const startFit = () => { undo.current = { geo, pl: Object.fromEntries(a.modelsRef.current.map((m) => [m.id, m.placement])) }; setFit(true); setFitRun((n) => n + 1); };
   const undoFit = () => {
     const u = undo.current; if (!u) return;
     for (const m of a.modelsRef.current) { const p = u.pl[m.id]; if (p) a.setPlacement(m, p); }
     setGeo(u.geo);
   };
   const latLng = useMemo(() => (geo ? (x: number, y: number) => worldToLatLng(geo, x, y) : null), [geo]);
-  return { geo, setGeo, setGeoTurn, menu, setMenu, fit, setFit, startFit, undoFit, writeProps, setWriteProps, transp, setTransp, mapTransp, setMapTransp, quality, setQuality, margin, setMargin, recenter, height, keepHeight: () => { if (height !== null) { setHDismissed(height.toFixed(2)); say(`⛰️ Altura mantida: o terreno do mapa fica ${Math.abs(height).toLocaleString("pt-BR")} m ${height > 0 ? "acima" : "abaixo"} do chão do modelo.`); } }, moveToTerrain, hMoved, undoMove, closeMoved: () => setHMoved(null),
+  return { geo, setGeo, setGeoTurn, menu, setMenu, fit, setFit, startFit, fitRun, undoFit, writeProps, setWriteProps, transp, setTransp, mapTransp, setMapTransp, quality, setQuality, margin, setMargin, recenter, height, keepHeight: () => { if (height !== null) { setHDismissed(height.toFixed(2)); say(`⛰️ Altura mantida: o terreno do mapa fica ${Math.abs(height).toLocaleString("pt-BR")} m ${height > 0 ? "acima" : "abaixo"} do chão do modelo.`); } }, moveToTerrain, hMoved, undoMove, closeMoved: () => setHMoved(null),
     credit: [credit3d, geo?.show ? credit : null].filter(Boolean).join(" · ") || null, dim, token, setToken, v3d, setV3d, height3d, siteElev, mergeGeo, latLng, keyChanged: () => setKeyRev((k) => k + 1) };
 }

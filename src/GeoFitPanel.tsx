@@ -35,14 +35,15 @@ function satGray(tiles: SatTile[]) {
   return { gray, grid: { w, h, res, e0: e0 + res / 2, n0: n1 - res / 2 } };
 }
 
-export default function GeoFitPanel({ geo, onChange, onUndo, onLog, onClose, transp, onTransp, mapTransp, onMapTransp, siteElev, viewer, models, setPick }: {
-  geo: Geo; onChange: (g: Geo) => void; onUndo: () => void; onLog: (m: string) => void; onClose: () => void;
+export default function GeoFitPanel({ run, geo, onChange, onUndo, onLog, onClose, transp, onTransp, mapTransp, onMapTransp, siteElev, viewer, models, setPick }: {
+  run: number; geo: Geo; onChange: (g: Geo) => void; onUndo: () => void; onLog: (m: string) => void; onClose: () => void;
   transp: number; onTransp: (v: number) => void; mapTransp: number; onMapTransp: (v: number) => void; siteElev: number | null;
   viewer: () => Viewer | null; models: Model[]; setPick: (f: ((e: Click) => Promise<boolean>) | null) => void;
 }) {
   const [tab, setTab] = useState<"pts" | "auto">("pts");
   const [pairs, setPairs] = useState<Pair[]>([]);
   const [picking, setPicking] = useState<"model" | "map" | null>("model"); // starts ready to mark, as asked
+  useEffect(() => { setTab("pts"); setMin(false); setPicking((p) => p ?? "model"); }, [run]);
   const [groups, setGroups] = useState<{ key: string; type: string; label: string; count: number; on: boolean }[]>([]);
   const [busy, setBusy] = useState(false);
   const [hits, setHits] = useState<ScanHit[] | null>(null);
