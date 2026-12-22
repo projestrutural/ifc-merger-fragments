@@ -358,3 +358,7 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
 .chip { padding: 3px 9px; border-radius: 999px; border: 1px solid var(--rule); background: var(--card); color: var(--ink); font-size: 12px; }
 .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .sk-edit { max-height: calc(100% - 96px); overflow-y: auto; }
+.sk-filter { position: absolute; bottom: calc(100% + 6px); right: 0; z-index: 6; width: 22rem; max-width: calc(100vw - 40px); max-height: 60vh; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.chip input[type=checkbox] { margin: 0 3px 0 0; vertical-align: -1px; accent-color: #fff; }
+label.chip { cursor: pointer; }
+@media (max-width: 767px) { .sk-filter { right: auto; left: 0; } }
