@@ -3,9 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Viewer } from "./viewer";
 import type { Model } from "./model";
-import { enToWorld, worldToLatLng, type Geo } from "./lib/geo";
+import { enToWorld, groundZOf, worldToLatLng, type Geo } from "./lib/geo";
 import MapPickWindow from "./MapPickWindow";
 import SectionView from "./SectionView";
+import { parseStoreys } from "./lib/z-match";
+import type { SectionBox } from "./viewer";
 import { terrainElevation } from "./lib/satellite";
 import { fitRigid, geoFromRigid, isSiteRef, worldToEN, type ScanHit, type XY } from "./lib/geo-fit";
 import type { SatTile } from "./lib/sat-layer";
@@ -99,6 +101,36 @@ export default function GeoFitPanel({ geo, onChange, onUndo, onLog, onClose, tra
     const stage = viewer()?.renderer.domElement.closest(".stage");
     stage?.classList.toggle("want-model", split && picking === "model");
   }, [split, picking]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Storey shown in the plan: a cut from that storey's level to the next one (the user's own cut comes back after).
+  const [storeys, setStoreys] = useState<{ name: string; z: number }[]>([]);
+  const [floor, setFloor] = useState(-1);
+  const prevCut = useRef<{ box: SectionBox | null; show: boolean; fill: boolean; hatch: boolean } | null>(null);
+  useEffect(() => {
+    if (!split) return;
+    let dead = false;
+    void (async () => {
+      const all: { name: string; z: number }[] = [];
+      for (const m of models) if (m.visible) for (const st of parseStoreys(new Uint8Array(await m.ifc.arrayBuffer()))) all.push({ name: st.name, z: st.elev + (m.placement.dz ?? 0) });
+      all.sort((a, b) => a.z - b.z);
+      const out: { name: string; z: number }[] = [];
+      for (const st of all) { const last = out[out.length - 1]; if (last && Math.abs(last.z - st.z) < 0.3) { if (!last.name.split(" / ").includes(st.name)) last.name += ` / ${st.name}`; } else out.push({ ...st }); }
+      if (!dead) setStoreys(out);
+    })();
+    return () => { dead = true; };
+  }, [split]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const v = viewer(); if (!v) return;
+    const vv = v as unknown as { section: SectionBox | null; sectionShow: boolean; sectionFill: boolean; sectionHatch: boolean };
+    if (split && floor >= 0 && storeys[floor]) {
+      if (!prevCut.current) prevCut.current = { box: vv.section, show: vv.sectionShow, fill: vv.sectionFill, hatch: vv.sectionHatch };
+      const b = v.geoTools.planBox(), z0 = storeys[floor]!.z - 0.1, z1 = (storeys[floor + 1]?.z ?? z0 + 60) - 0.1;
+      if (b) v.setSection({ min: [b.minX - 5, b.minY - 5, z0], max: [b.maxX + 5, b.maxY + 5, z1] }, false, true, false);
+    } else if (prevCut.current) {
+      const p = prevCut.current; prevCut.current = null; v.setSection(p.box, p.show, p.fill, p.hatch);
+    }
+    v.request();
+  }, [split, floor, storeys]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!split) setFloor(-1); }, [split]);
   const addPoint = (kind: "model" | "map", pt: XY) => {
     if (kind === "map" && !pairsRef.current.some((q) => q.map)) askZRef.current(pt);
     setPairs((ps) => {
@@ -180,20 +212,41 @@ export default function GeoFitPanel({ geo, onChange, onUndo, onLog, onClose, tra
   const zOk = !!zState?.input.trim() && Number.isFinite(zNum);
   const status = picking === "model" ? "Marque no modelo…" : picking === "map" ? "Marque no mapa…" : fit ? `erro ${fmt(fit.rms)} m` : "";
 
-  const lv = split ? viewer()?.geoTools.h.satY() ?? null : null, org = viewer()?.geoTools.h.origin();
+  const org = viewer()?.geoTools.h.origin(), gz = groundZOf(geo);
+  // The map plane Z as set (the satellite itself sits a hair lower so it never flickers with the floor).
+  const lv = !split ? null : gz !== null && org ? org.y + gz : viewer()?.geoTools.h.satY() ?? null;
   const lvLabel = lv !== null && org ? `Terreno locado em Z = ${fmt(lv - org.y)} m${geo.terrain !== undefined ? ` (cota ${fmt(geo.terrain)} m)` : ""}` : "";
-  const secWin = split && <SectionView viewer={viewer} levelY={lv} label={lvLabel} redraw={geo} />;
+  const floorSel = split && storeys.length > 0 && (
+    <label className="plan-storey" onClick={(e) => e.stopPropagation()}>Pavimento
+      <select value={floor} onChange={(e) => setFloor(Number(e.target.value))} aria-label="Pavimento exibido na planta">
+        <option value={-1}>Todos</option>
+        {storeys.map((st, i) => <option key={i} value={i}>{st.name} ({fmt(st.z)} m)</option>)}
+      </select>
+    </label>
+  );
+  const secWin = split && <SectionView viewer={viewer} levelY={lv} label={lvLabel} redraw={geo} terrain={geo.terrain ?? null} onPair={(z, cota) => {
+    const g = geoRef.current, { mapZ: _m, ...rest } = g;
+    onChange({ ...rest, zeroAt: cota - z, terrain: g.terrain ?? cota });
+    setZState((zs) => ({ ...(zs ?? { input: "" }), busy: false, terrain: g.terrain ?? cota, input: String(cota - z), applied: cota - z }));
+    onLog(`🌎 Encaixe vertical: Z = ${fmt(z)} m do modelo na cota ${fmt(cota)} m do mapa (Z = 0 do modelo na cota ${fmt(cota - z)} m). O modelo não mudou de altura.`);
+  }} onLevel={(y) => {
+    const o = viewer()?.geoTools.h.origin(); if (!o) return;
+    const z = Math.round((y - o.y) * 100) / 100, g = geoRef.current;
+    if (g.terrain !== undefined) { const { mapZ: _m, ...rest } = g; onChange({ ...rest, zeroAt: g.terrain - z }); setZState((zs) => (zs ? { ...zs, input: String(g.terrain! - z), applied: g.terrain! - z } : zs)); }
+    else onChange({ ...g, mapZ: z });
+    onLog(`🌎 Nível do terreno ajustado no corte: Z = ${fmt(z)} m${g.terrain !== undefined ? ` (Z = 0 do modelo na cota ${fmt(g.terrain - z)} m)` : ""}. O modelo não mudou de altura.`);
+  }} />;
   const mapWin = split && <MapPickWindow tiles={() => viewer()?.satTiles() ?? []} site={{ lat: geo.lat, lng: geo.lng }} start={mapStart} expect={picking === "map"}
         marks={pairs.flatMap((p, i) => (p.map ? [{ ...worldToEN(geo, p.map), n: i + 1, color: "#22d3ee" }] : []))}
         onPick={(en) => { const w = enToWorld(geoRef.current, en.x, en.y); addPoint("map", { x: w.x, y: w.y }); }} />;
   if (min) return (<>
-    {mapWin}{secWin}
+    {mapWin}{secWin}{floorSel}
     <button className="card geo-fit-min" onClick={() => setMin(false)} aria-label="Abrir encaixe no mapa">
       📍 <b>Encaixar no mapa</b>{pairs.length > 0 && <span className="muted"> · {pairs.length} {pairs.length === 1 ? "par" : "pares"}</span>}{status && <span className="muted"> · {status}</span>} ▾
     </button>
   </>);
   return (<>
-    {mapWin}{secWin}
+    {mapWin}{secWin}{floorSel}
     <div className="card geo-fit" role="dialog" aria-label="Encaixar no mapa" onClick={(e) => e.stopPropagation()}>
       <div className="gf-head">
         <b>Encaixar no mapa</b>
@@ -223,6 +276,19 @@ export default function GeoFitPanel({ geo, onChange, onUndo, onLog, onClose, tra
                 );
               })}
             </ul>
+          )}
+          {pairs.length > 0 && (
+            <details className="gf-coords" open>
+              <summary className="small">Coordenadas dos pontos</summary>
+              <table className="small">
+                <thead><tr><th>#</th><th>Modelo (m)</th><th>Mapa lat / long</th></tr></thead>
+                <tbody>{pairs.map((p, i) => { const ll = p.map ? worldToLatLng(geo, p.map.x, p.map.y) : null; return (
+                  <tr key={i}><td>{i + 1}</td>
+                    <td style={{ color: "#f97316" }}>{p.model ? <>X {fmt(p.model.x, 3)}<br />Y {fmt(p.model.y, 3)}</> : "—"}</td>
+                    <td style={{ color: "#0891b2" }}>{ll ? <>{ll.lat.toFixed(7)}<br />{ll.lng.toFixed(7)}</> : "—"}</td></tr>
+                ); })}</tbody>
+              </table>
+            </details>
           )}
           {zState && !zState.hidden && (
             <div className="gf-z">
