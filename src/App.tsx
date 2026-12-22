@@ -4,6 +4,11 @@ import type { Placement } from "./lib/ifc-merge";
 import { loadProject, newProjectId, saveProject, storageInfo, type StoredProject } from "./lib/store";
 import ProjectsDialog from "./ProjectsDialog";
 import { useExport } from "./useExport";
+import { useGeo } from "./useGeo";
+import GeoMenu from "./GeoMenu";
+import GeoFitPanel from "./GeoFitPanel";
+import { parseGeo } from "./lib/geo";
+import { placementOrigin } from "./lib/ifc-merge";
 import PackageDialog from "./Package";
 import { useCompare } from "./useCompare";
 import { parseReviews } from "./lib/review";
@@ -132,7 +137,11 @@ export default function App() {
     select: (modelId, localId) => { void viewer.current?.pickById(modelId, localId).then((p) => showPickedRef.current(p)); } });
   const showPickedRef = useRef<(p: Picked | null) => Promise<void>>(async () => {});
   const worldSketchesRef = useRef<Sketch[]>([]);
-  const exp = useExport({ viewer, models, modelsRef, say, title: project.title, getSketches: () => worldSketchesRef.current, reviews: cmp.reviews, reviewTopics: cmp.reviewTopics, wasm: new URL("wasm/", base()).href });
+  const geoS = useGeo({ viewer, models, modelsRef, setPlacement, say });
+  const geoPick = useRef<((e: { clientX: number; clientY: number }) => Promise<boolean>) | null>(null);
+  const exp = useExport({ viewer, models, modelsRef, say, title: project.title, getSketches: () => worldSketchesRef.current, reviews: cmp.reviews, reviewTopics: cmp.reviewTopics, wasm: new URL("wasm/", base()).href, mergeGeo: geoS.mergeGeo });
+  // Models dim while the map menu or fit panel is open, so the satellite shows through (as in IFC Merger Online).
+  useEffect(() => { for (const m of modelsRef.current) if (m.frag) void viewer.current?.setOpacity(m.id, Math.min(m.opacity, geoS.dim)); }, [geoS.dim]); // eslint-disable-line react-hooks/exhaustive-deps
   const { merged, merging } = exp;
   const setMerged = exp.setMerged;
 
@@ -189,7 +198,7 @@ export default function App() {
     if (!models.length || models.some((m) => !m.frag)) { saveNow.current = async () => {}; return; }
     const run = async () => {
       try {
-        await saveProject({ id: project.id, title: project.title, created: project.created ?? Date.now(), updated: Date.now(), models: models.map((m) => ({ id: m.id, name: m.name, ifc: m.ifc, frag: m.frag!, placement: m.placement, hiddenCats: m.filters?.types ?? [], filters: m.filters ?? undefined, ghost: m.ghost, color: m.color, visible: m.visible, opacity: m.opacity, ...(m.light ? { light: true, skipTypes: m.skipTypes, meta: m.meta } : {}) })), section: section ?? undefined, sketches, groundLevel, reviews: cmp.reviews });
+        await saveProject({ id: project.id, title: project.title, created: project.created ?? Date.now(), updated: Date.now(), models: models.map((m) => ({ id: m.id, name: m.name, ifc: m.ifc, frag: m.frag!, placement: m.placement, hiddenCats: m.filters?.types ?? [], filters: m.filters ?? undefined, ghost: m.ghost, color: m.color, visible: m.visible, opacity: m.opacity, ...(m.light ? { light: true, skipTypes: m.skipTypes, meta: m.meta } : {}) })), section: section ?? undefined, sketches, groundLevel, reviews: cmp.reviews, geo: geoS.geo ?? undefined });
         localStorage.setItem("ifm-last", JSON.stringify({ id: project.id, title: project.title, n: models.length }));
         setProject((p) => ({ ...p, saved: now() }));
       } catch (e) {
@@ -202,7 +211,7 @@ export default function App() {
     saveNow.current = async () => { if (pending) { pending = false; clearTimeout(h); await run(); } };
     const h = setTimeout(() => { pending = false; void run(); }, 2500);
     return () => clearTimeout(h);
-  }, [models, project.id, project.title, project.created, say, section, sketches, groundLevel, cmp.reviews]);
+  }, [models, project.id, project.title, project.created, say, section, sketches, groundLevel, cmp.reviews, geoS.geo]);
 
   // Same rules as IFC Merger Online: what is switched off leaves the view and the merged IFC (spaces only the view).
   const applyFilters = useCallback(async (m: Model, f: ElementFilters, meta = m.meta) => {
@@ -332,6 +341,7 @@ export default function App() {
     setSection(p.section ?? null);
     setSketches(p.sketches ?? []);
     setGroundLevel(p.groundLevel ?? null);
+    geoS.setGeo(parseGeo(p.geo));
     cmp.setReviews(parseReviews(p.reviews));
     say(`Projeto reaberto em ${s(performance.now() - t0)}, sem reconverter os IFC.`, "ok");
   }, [show, say]);
@@ -408,7 +418,7 @@ export default function App() {
     await clearPick();
     for (const m of modelsRef.current) await viewer.current?.remove(m.id);
     resetPlacementTools(); cmp.setReviews([]); cmp.setCompare(null); cmp.setRevAsk(null);
-    setModels([]); setSel(null); setSection(null); setSketches([]); setGroundLevel(null); setSkSel(null); setMerged(null); setDrawOn(false);
+    setModels([]); setSel(null); setSection(null); setSketches([]); setGroundLevel(null); setSkSel(null); setMerged(null); setDrawOn(false); geoS.setGeo(null); geoS.setFit(false);
     setProject({ id: newProjectId(), title: "Novo projeto" });
   }, [clearPick]);
   const openProject = async (id: string) => {
@@ -432,6 +442,7 @@ export default function App() {
   const onPick = async (e: React.MouseEvent) => {
     const v = viewer.current;
     if (!v || moveOn || (e.target as HTMLElement).tagName !== "CANVAS" || !v.isClick(e)) return; // moving models: clicks do not select
+    if (geoPick.current && await geoPick.current(e)) return; // marking points of the map fit
     // Drawing: clicks place sketch points. Editing (no tool): clicks pick a sketch. Otherwise images and commented sketches open.
     if (drawOn && tool) { const q = await v.sketchPoint(e); if (q) onSketchClick(q.p, q.basis, q.modelId); return; }
     const sid = v.pickSketch(e, drawOn);
@@ -646,6 +657,14 @@ export default function App() {
             <button className="ghost-btn" onClick={() => setLookOpen((o) => !o)}>Aparência</button>
             {lookOpen && <AppearanceMenu dark={dark} setDark={setDark} bg={bg} setBg={setBg} grid={grid} setGrid={setGrid} floor={floor} setFloor={setFloor} groundLevel={groundLevel} setGroundLevel={setGroundLevel} groundAuto={groundAuto} say={say} modelsCenter={() => viewer.current?.modelsCenter() ?? [0, 0]} />}
           </div>
+          <div className="pop-wrap">
+            <button className={`ghost-btn ${geoS.geo?.show ? "on" : ""}`} aria-label="Localização da obra" title="Localização da obra" aria-pressed={geoS.menu} onClick={() => geoS.setMenu(!geoS.menu)}>🌎 Mapa</button>
+            {geoS.menu && <GeoMenu value={geoS.geo} onChange={geoS.setGeoTurn} onLog={say} selPoint={selInfo ? { x: selInfo.pointScene[0], y: selInfo.pointScene[1] } : null}
+              models={models.filter((m) => m.status !== "Falhou").map((m) => { const o = placementOrigin(m.placement); return { id: m.id, name: m.name, bytes: async () => new Uint8Array(await m.ifc.arrayBuffer()), origin: { x: o.x, y: o.y } }; })}
+              mapTransp={geoS.mapTransp} onMapTransp={geoS.setMapTransp} margin={geoS.margin} onMargin={geoS.setMargin} quality={geoS.quality} onQuality={geoS.setQuality}
+              transp={geoS.transp} onTransp={geoS.setTransp} onRecenter={() => geoS.recenter()} onFit={geoS.startFit} writeProps={geoS.writeProps} onWriteProps={geoS.setWriteProps}
+              onClose={() => geoS.setMenu(false)} onKey={geoS.keyChanged} />}
+          </div>
           <button className="primary" disabled={!models.length || busy || merging} onClick={() => void exp.merge()}>{merging ? "Gerando…" : models.length === 1 ? "Gerar IFC" : "Iniciar merge"}</button>
           {merged && <button className="accent" onClick={exp.download}>Baixar IFC</button>}
           {merged && <button className="ghost-btn" onClick={exp.send} aria-label="Enviar arquivo">📤 Enviar…</button>}
@@ -654,6 +673,9 @@ export default function App() {
 
       <main className="stage" onClick={onPick}>
         <div ref={host} className="canvas" />
+        {geoS.geo?.show && geoS.credit && <div className="sat-credit">{geoS.credit}</div>}
+        {geoS.fit && geoS.geo?.show && <GeoFitPanel geo={geoS.geo} onChange={(g) => { geoS.setGeoTurn(g); geoS.recenter(); }} onUndo={geoS.undoFit} onLog={say} onClose={() => geoS.setFit(false)}
+          transp={geoS.transp} onTransp={geoS.setTransp} mapTransp={geoS.mapTransp} onMapTransp={geoS.setMapTransp} siteElev={geoS.siteElev} viewer={() => viewer.current} models={models} setPick={(f) => { geoPick.current = f; }} />}
         {!models.length && (
           <div className="empty">
             <label className="drop">
@@ -813,7 +835,7 @@ export default function App() {
         {exp.pkgOpen && <PackageDialog count={exp.extras} onClose={() => exp.setPkgOpen(false)} build={exp.buildPackage} onDownload={exp.onPkgDownload} onSend={exp.onPkgSend} />}
         {cmp.cmpAsk && <CompareDialog onClose={() => cmp.setCmpAsk(false)} onCompare={(a, b) => void cmp.startCompare(a, b, "manual")} models={models.map((i) => ({ id: i.id, name: i.name, ready: !!i.frag, types: [...new Set((i.meta ?? []).map((x) => x.type))] }))} />}
         {picked && selInfo && !cmp.cmpFocus && (
-          <SelectionPanel sel={selInfo} props={props} onReference={() => { const b = selInfo.boxLocal; setRefs((r) => ({ ...r, [picked.modelId]: { x: b.center[0]!, y: b.center[1]!, sx: b.max[0]! - b.min[0]!, sy: b.max[1]! - b.min[1]! } })); say(`📌 Referência de encaixe marcada: ${selInfo.type} ${selInfo.name}`); }} onCloud={() => void cloudFromSel()} stacked={picked.stacked?.length ?? 0} onHideStack={() => void hideStack()} onCenter={centerAt} onHide={(all) => void hideSel(all)} onGhost={(all) => void ghostSel(all)} onClose={() => void clearPick()} />
+          <SelectionPanel sel={selInfo} props={props} latLng={geoS.latLng} onReference={() => { const b = selInfo.boxLocal; setRefs((r) => ({ ...r, [picked.modelId]: { x: b.center[0]!, y: b.center[1]!, sx: b.max[0]! - b.min[0]!, sy: b.max[1]! - b.min[1]! } })); say(`📌 Referência de encaixe marcada: ${selInfo.type} ${selInfo.name}`); }} onCloud={() => void cloudFromSel()} stacked={picked.stacked?.length ?? 0} onHideStack={() => void hideStack()} onCenter={centerAt} onHide={(all) => void hideSel(all)} onGhost={(all) => void ghostSel(all)} onClose={() => void clearPick()} />
         )}
 
         {moveOn && <div className="card move-hint" onClick={(e) => e.stopPropagation()}>{models.find((m) => m.id === sel)
