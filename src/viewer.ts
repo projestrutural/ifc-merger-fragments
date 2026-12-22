@@ -40,6 +40,9 @@ const BG: Record<Exclude<Background, "theme">, string> = { sky: "#cfe0f2", grey:
 export class Viewer {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
+  /** Per-frame work before drawing (3D terrain tiles); true asks for another frame. */
+  readonly frameHooks: (() => boolean)[] = [];
+  minFar = 0;
   readonly camera: THREE.PerspectiveCamera;
   readonly controls: OrbitControls;
   readonly fragments: FragmentsModels;
@@ -212,13 +215,14 @@ export class Viewer {
       const damping = this.controls.update();
       // Near plane follows the distance to the orbit centre, so walking close does not slice the model.
       const dist = this.camera.position.distanceTo(this.controls.target);
-      const near = Math.min(Math.max(dist * 0.002, 0.01), 1), far = Math.max(this.sceneRadius * 40, dist * 4);
+      const near = Math.min(Math.max(dist * 0.002, 0.01), 1), far = Math.max(this.sceneRadius * 40, dist * 4, this.minFar);
       if (Math.abs(near - this.camera.near) > this.camera.near * 0.05 || Math.abs(far - this.camera.far) > this.camera.far * 0.05) { this.camera.near = near; this.camera.far = far; this.camera.updateProjectionMatrix(); this.dirty = true; }
       this.camera.updateMatrixWorld();
       const e = this.camera.matrixWorldInverse.elements, k = e.slice(0, 11).map((x) => x.toFixed(3)).join();
       if (k !== this.cubeKey) { this.cubeKey = k; this.cube.turn(e); }
       if (!this.dirty && !damping && !this.moving) return;
       this.dirty = false;
+      for (const f of this.frameHooks) if (f()) this.dirty = true;
       this.draw();
       this.onRender?.();
     };
@@ -835,7 +839,7 @@ export class Viewer {
     this.placeGrid();
   }
   /** Site-location helpers (map picking, marks, plan box, element points); see lib/geo-tools. */
-  get geoTools(): GeoTools { return (this.geoT ??= new GeoTools({ scene: this.scene, camera: this.camera, dom: this.renderer.domElement, models: () => this.fragments.models.list, origin: () => this.origin ?? new THREE.Vector3(), satY: () => this.sat?.position.y ?? null, request: () => this.request(), layer: OVERLAY })); }
+  get geoTools(): GeoTools { return (this.geoT ??= new GeoTools({ scene: this.scene, camera: this.camera, dom: this.renderer.domElement, models: () => this.fragments.models.list, origin: () => this.origin ?? new THREE.Vector3(), satY: () => this.sat?.position.y ?? null, sat: () => this.sat, request: () => this.request(), layer: OVERLAY })); }
   private geoT: GeoTools | null = null;
   /** Loaded satellite images with their east/north extents (for the automatic fit). */
   satTiles(): SatTile[] { return (this.sat?.userData["tiles"] as SatTile[] | undefined) ?? []; }
