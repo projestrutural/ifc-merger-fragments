@@ -378,3 +378,8 @@ label.chip { cursor: pointer; }
 .gf-coords table { width: 100%; border-collapse: collapse; font-family: ui-monospace, monospace; font-size: 10.5px; }
 .gf-coords th { text-align: left; font-weight: 600; color: var(--muted); font-family: system-ui, sans-serif; }
 .gf-coords td, .gf-coords th { padding: 2px 3px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+.plan-storey .seg.sm { padding: 2px; background: rgba(255,255,255,.12); } .plan-storey .seg.sm button { padding: 2px 10px; font-size: 12px; color: #dbe2ea; } .plan-storey .seg.sm button.on { color: var(--ink); }
+.plan-storey label { display: flex; align-items: center; gap: 6px; }
+.stage.split.view3d::after { content: "🏢 Modelo 3D"; } .stage.split.view3d.want-model::after { content: "🏢 Modelo 3D — marque aqui o ponto"; }
+.sv-zoom { position: absolute; right: 8px; top: 40px; display: flex; flex-direction: column; gap: 4px; }
+.sv-zoom .icon { background: var(--card); color: var(--ink); border: 1px solid var(--rule); width: 28px; height: 28px; border-radius: 8px; font-size: 15px; }
