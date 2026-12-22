@@ -32,7 +32,7 @@ import ElementsPanel from "./ElementsPanel";
 import SelectionPanel, { type SelInfo, type V3 } from "./SelectionPanel";
 import SectionPanel, { type SectionState } from "./SectionPanel";
 import SketchBar, { CommentViewCard, ImageViewDialog } from "./SketchBar";
-import { attachSketch, detachSketch, matchFilter, sketchFrom, sketchInWorld, sketchPath, type P3, type Sketch, type SketchFilter, type SketchKind } from "./lib/sketch";
+import { attachSketch, detachSketch, inSectionBox, matchFilter, sketchFrom, sketchInWorld, sketchPath, type P3, type Sketch, type SketchFilter, type SketchKind } from "./lib/sketch";
 import { prepareImage } from "./lib/sketch-image";
 import type { PlacementReply } from "./workers/placement.worker";
 import { BUILTIN_PROFILES, defaultFilters, EMPTY_FILTERS, excludedIds, LIGHT_MB, mergeExcludedIds, STRUCTURAL_TYPES, type ElementFilters, type ElementMeta, type FilterProfile } from "./lib/ifc-categories";
@@ -141,6 +141,7 @@ export default function App() {
   const showPickedRef = useRef<(p: Picked | null) => Promise<void>>(async () => {});
   const worldSketchesRef = useRef<Sketch[]>([]);
   const geoS = useGeo({ viewer, models, modelsRef, setPlacement, say });
+  useEffect(() => { if (geoS.fit) setSection(null); }, [geoS.fit]); // the map fit starts without the section box
   // Camera kept per project (checked every 2 s, written only when it moved).
   useEffect(() => {
     let last = "";
@@ -547,7 +548,7 @@ export default function App() {
   const ownSketch = (sk: Sketch, modelId: string | null) => { const m = modelId ? models.find((x) => x.id === modelId) : undefined; return m ? attachSketch(sk, m.id, m.placement) : sk; };
   const [skFilter, setSkFilter] = useState<SketchFilter>({});
   const allWorld = useMemo(() => sketches.filter((x) => !x.model || ownerOf(x.model)?.visible !== false).map((x) => sketchInWorld(x, ownerOf(x.model)?.placement)), [sketches, models]);
-  const worldSketches = useMemo(() => allWorld.filter((x) => matchFilter(x, skFilter)), [allWorld, skFilter]);
+  const worldSketches = useMemo(() => allWorld.filter((x) => matchFilter(x, skFilter) && inSectionBox(x, section?.box)), [allWorld, skFilter, section]);
   worldSketchesRef.current = allWorld; // the package always carries every comment, whatever the filter
   useEffect(() => { viewer.current?.setSketches(cmp.diffMarks.length ? [...worldSketches, ...cmp.diffMarks] : worldSketches, drawOn ? skSel : null); }, [worldSketches, drawOn, skSel, cmp.diffMarks]);
   const onImage = useCallback(async (f: Blob) => {
@@ -869,7 +870,7 @@ export default function App() {
           <ZenButton />
         </div>
 
-        {measureOn && <MeasurePanel viewer={() => viewer.current} setPick={(f) => { geoPick.current = f; }} onClose={() => setMeasureOn(false)} onSave={(l) => { setSketches((x) => [...x, ...l]); say(`📏 ${l.length} medida(s) salva(s) como comentário.`); }} />}
+        {measureOn && <MeasurePanel viewer={() => viewer.current} setPick={(f) => { geoPick.current = f; }} onClose={() => setMeasureOn(false)} onSave={(l) => { setSketches((x) => [...x, ...l.map((k) => ownSketch({ ...k, model: undefined }, k.model ?? null))]); say(`📏 ${l.length} medida(s) salva(s) como comentário.`); }} />}
         <LogBox log={log} open={logOpen} setOpen={setLogOpen} />
         <ViewNotices models={models} onGenerate={(m) => void generate3d(m)} onChoose={(m) => { setSel(m.id); setTab("elements"); setSheet(true); }} />
         <HeightNotice g={geoS} />
