@@ -4,6 +4,9 @@
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; height: 100%; background: var(--bg); color: var(--ink); }
 button, input, select { font: inherit; color: inherit; }
+/* Any text field without its own style follows the theme (in dark mode a bare input was white with light text). */
+:where(input:not([type]), input[type=text], input[type=search], input[type=password], input[type=url], input[type=email], textarea) { background: var(--card); color: var(--ink); border: 1px solid var(--rule); border-radius: 6px; padding: 5px 8px; }
+[data-theme="dark"] { color-scheme: dark; }
 button { cursor: pointer; border: 0; background: none; }
 input[type=number], select, .title { background: var(--soft); border: 1px solid var(--rule); border-radius: 8px; padding: 6px 8px; width: 100%; }
 .title { background: transparent; border-color: transparent; font-weight: 600; font-size: 15px; padding: 2px 4px; width: 260px; }
