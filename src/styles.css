@@ -198,3 +198,4 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
 .ground input { flex: 1; height: 30px; padding: 0 8px; border: 1px solid var(--rule); border-radius: 6px; font-size: 12px; background: var(--card); color: var(--ink); min-width: 0; }
 .ground .ghost-btn { height: 30px; font-size: 12px; border: 1px solid var(--rule); }
 .floor-op { margin-top: 0; }
+.move-hint { position: absolute; left: 50%; bottom: 76px; transform: translateX(-50%); z-index: 4; padding: 8px 14px; font-size: 12px; color: var(--ink); max-width: calc(100% - 32px); text-align: center; }
