@@ -1,9 +1,10 @@
 // Builds dist/manual-ifc-merger-fragments.pdf from the Ajuda page (?ajuda) of the built site, with a cover, every
-// screenshot in public/manual and page numbers. Run after `npm run build`: node scripts/manual-pdf.mjs
-// (needs `npx playwright install chromium`; on failure it only warns, so the site is still published).
+// screenshot in public/manual and page numbers. Runs at the end of `npm run build`; in GitHub Actions it installs
+// Chromium for Playwright first. On any failure it only warns, so the site is still published.
 import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
+import { execSync } from "node:child_process";
 
 const DIST = new URL("../dist/", import.meta.url).pathname;
 const OUT = join(DIST, "manual-ifc-merger-fragments.pdf");
@@ -23,7 +24,15 @@ const server = createServer(async (req, res) => {
 try {
   const { chromium } = await import("playwright");
   await new Promise((ok) => server.listen(4319, ok));
-  const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
+  const launch = () => chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
+  let browser;
+  try { browser = await launch(); }
+  catch (e) {
+    // In GitHub Actions (CI) the browser is downloaded on the first run; elsewhere this only warns.
+    if (!process.env.CI) throw e;
+    execSync("npx playwright install --with-deps chromium", { stdio: "inherit" });
+    browser = await launch();
+  }
   const page = await browser.newPage({ viewport: { width: 1100, height: 1400 }, locale: "pt-BR" });
   await page.goto("http://localhost:4319/?ajuda", { waitUntil: "networkidle" });
   await page.waitForSelector(".m-ch");

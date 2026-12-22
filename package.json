@@ -6,7 +6,7 @@
   "scripts": {
     "assets": "node scripts/copy-assets.mjs",
     "dev": "npm run assets && vite",
-    "build": "npm run assets && tsc --noEmit && vite build",
+    "build": "npm run assets && tsc --noEmit && vite build && node scripts/manual-pdf.mjs",
     "preview": "vite preview --port 4173",
     "manual-pdf": "node scripts/manual-pdf.mjs"
   },
