@@ -8,6 +8,7 @@ import { terrainElevation } from "./lib/satellite";
 import { fitRigid, geoFromRigid, isSiteRef, worldToEN, type ScanHit, type XY } from "./lib/geo-fit";
 import type { SatTile } from "./lib/sat-layer";
 import { Transp } from "./GeoMenu";
+import { attachPointPicker } from "./lib/loupe";
 
 interface Pair { model?: XY; map?: XY }
 type Click = { clientX: number; clientY: number };
@@ -37,7 +38,7 @@ export default function GeoFitPanel({ geo, onChange, onUndo, onLog, onClose, tra
 }) {
   const [tab, setTab] = useState<"pts" | "auto">("pts");
   const [pairs, setPairs] = useState<Pair[]>([]);
-  const [picking, setPicking] = useState<"model" | "map" | null>(null);
+  const [picking, setPicking] = useState<"model" | "map" | null>("model"); // starts ready to mark, as asked
   const [groups, setGroups] = useState<{ key: string; type: string; label: string; count: number; on: boolean }[]>([]);
   const [busy, setBusy] = useState(false);
   const [hits, setHits] = useState<ScanHit[] | null>(null);
@@ -76,15 +77,18 @@ export default function GeoFitPanel({ geo, onChange, onUndo, onLog, onClose, tra
   }, [pairs]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { setPick(null); tools()?.setMarks([]); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Clicks in the 3D go to the panel while marking: orange on the model, cyan on the satellite.
+  // While marking, a press on the 3D aims with a magnifier and the release marks: orange on the model, cyan on the
+  // satellite. App's own clicks are swallowed meanwhile.
   useEffect(() => {
     if (!picking) { setPick(null); return; }
-    setPick(async (e) => {
-      const v = viewer(); if (!v) return false;
+    setPick(async () => true);
+    const v0 = viewer(); if (!v0) return;
+    return attachPointPicker(v0, async (e) => {
+      const v = viewer(); if (!v) return;
       let p: XY | null = null;
       if (picking === "model") { const q = await v.sketchPoint(e); if (q?.modelId) p = { x: q.p[0], y: -q.p[2] }; }
       else p = v.geoTools.mapPoint(e);
-      if (!p) return true;
+      if (!p) return;
       const pt = p;
       if (picking === "map" && !pairsRef.current[0]?.map) askZRef.current(pt);
       setPairs((ps) => {
@@ -93,8 +97,7 @@ export default function GeoFitPanel({ geo, onChange, onUndo, onLog, onClose, tra
         return last && !last.map ? [...ps.slice(0, -1), { ...last, map: pt }] : [...ps, { map: pt }];
       });
       setPicking(picking === "model" ? "map" : "model");
-      return true;
-    });
+    }, picking === "model" ? "#f97316" : "#22d3ee");
   }, [picking]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -169,6 +172,7 @@ export default function GeoFitPanel({ geo, onChange, onUndo, onLog, onClose, tra
       {transpOpen && <><Transp label="Modelo" value={transp} onChange={onTransp} /><Transp label="Satélite" value={mapTransp} onChange={onMapTransp} /></>}
       {tab === "pts" ? (
         <>
+          {picking && <p className="gf-hint small">{picking === "model" ? <>① Toque no <b style={{ color: "#f97316" }}>modelo</b></> : <>② Toque no mesmo ponto do <b style={{ color: "#0891b2" }}>satélite</b></>}: segure e arraste até o ponto exato (a lupa amplia); solte para marcar.</p>}
           {help && <p className="muted small">Clique um ponto no modelo (laranja) e depois o mesmo ponto no satélite (azul). Use 2 ou mais pares, bem afastados, em coisas que já existem no local. O 1º ponto no satélite também define a cota Z.</p>}
           {pairs.length > 0 && (
             <ul className="gf-pairs">
