@@ -10,6 +10,9 @@ import type { Viewer } from "../viewer";
 export interface Geo3DOpts { token: string; lat: number; lng: number; x: number; y: number; terrain: boolean; buildings: boolean; photo: boolean; opacity: number; dz: number }
 export const ION = { terrain: 1, imagery: 2, buildings: 96188, photo: 2275207 } as const;
 const GROUND = 2, D = Math.PI / 180;
+/** Phones have little video memory: coarser tiles and a small cache there (big models + 3D tiles lost the WebGL context). */
+const PHONE = typeof matchMedia === "function" && matchMedia("(max-width: 767px), (pointer: coarse)").matches;
+const MB = 1024 * 1024;
 // (east, north, up) → three (x, y, z) = (east, up, −north)
 const ENU_TO_THREE = new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1);
 
@@ -73,8 +76,10 @@ export class Geo3D {
           });
         },
       } as unknown as Parameters<TilesRenderer["registerPlugin"]>[0]);
-      if (drape) tiles.registerPlugin(new ImageOverlayPlugin({ renderer: this.v.renderer, overlays: [new CesiumIonOverlay({ assetId: ION.imagery, apiToken: o.token, autoRefreshToken: true })] }));
-      tiles.errorTarget = kind === "photo" ? 8 : 12;
+      if (drape) tiles.registerPlugin(new ImageOverlayPlugin({ renderer: this.v.renderer, resolution: PHONE ? 128 : 256, overlays: [new CesiumIonOverlay({ assetId: ION.imagery, apiToken: o.token, autoRefreshToken: true })] }));
+      tiles.errorTarget = PHONE ? (kind === "photo" ? 20 : 28) : kind === "photo" ? 8 : 12;
+      tiles.lruCache.minSize = PHONE ? 300 : 900; tiles.lruCache.maxSize = PHONE ? 450 : 1400;
+      tiles.lruCache.minBytesSize = (PHONE ? 60 : 250) * MB; tiles.lruCache.maxBytesSize = (PHONE ? 90 : 350) * MB;
       tiles.setCamera(this.v.camera);
       tiles.group.matrixAutoUpdate = false;
       const l: Layer = { kind, tiles };
@@ -121,7 +126,7 @@ export class Geo3D {
   private update(): boolean {
     const o = this.o; if (!o || !this.layers.length) return false;
     const h = this.v.geoTools.h, sat = h.sat();
-    if (sat) sat.visible = !(o.terrain || o.photo);
+    if (sat) sat.visible = !(o.terrain || o.photo) || this.autoDz === null;
     const org = h.origin(), y = h.satY() ?? org.y;
     const anchor = new THREE.Vector3(org.x + o.x, y + (this.autoDz ?? 0) + o.dz, org.z - o.y);
     const m = new THREE.Matrix4().makeTranslation(anchor.x, anchor.y, anchor.z).multiply(ENU_TO_THREE).multiply(this.frame);

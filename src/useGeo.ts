@@ -15,7 +15,7 @@ const ls = (k: string) => { try { return localStorage.getItem(k); } catch { retu
 const save = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
 const clamp = (v: number) => Math.min(90, Math.max(0, v));
 
-export function useGeo(a: { viewer: MutableRefObject<Viewer | null>; models: Model[]; modelsRef: MutableRefObject<Model[]>; setPlacement: (m: Model, p: Placement) => void; say: (t: string) => void }) {
+export function useGeo(a: { viewer: MutableRefObject<Viewer | null>; models: Model[]; modelsRef: MutableRefObject<Model[]>; setPlacement: (m: Model, p: Placement) => void; say: (t: string, k?: "ok" | "warn" | "err") => void }) {
   const { viewer, models, say } = a;
   const [geo, setGeo] = useState<Geo | null>(null);
   const [menu, setMenu] = useState(false);
@@ -65,6 +65,19 @@ export function useGeo(a: { viewer: MutableRefObject<Viewer | null>; models: Mod
     say(`⛰️ Modelos ${height > 0 ? "erguidos" : "baixados"} ${Math.abs(height).toLocaleString("pt-BR")} m (DZ de todos os modelos) para o chão assentar no terreno do mapa. Isso vale também para o IFC gerado; desfaça no aviso ou corrija o DZ em Ajustes do modelo.`);
   };
   const undoMove = () => { const u = hMoved; if (!u) return; for (const m of a.modelsRef.current) { const p = u.before[m.id]; if (p) a.setPlacement(m, p); } setHMoved(null); say("⛰️ Altura dos modelos desfeita."); };
+  // Out of video memory (phones with big models and 3D tiles): the canvas goes blank. Say so, and switch the 3D off
+  // so a reload does not run into the same wall.
+  const lostOn = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    const el = viewer.current?.renderer.domElement; if (!el || lostOn.current === el) return;
+    lostOn.current = el;
+    const lost = (e: Event) => {
+      e.preventDefault();
+      setV3d({ terrain: false, buildings: false, photo: false });
+      say("⚠️ O aparelho ficou sem memória de vídeo e o 3D parou de ser desenhado. Desliguei o relevo e os prédios do Cesium; recarregue a página. Em celulares, use o 3D da vizinhança com modelos menores ou em carregamento leve.", "err");
+    };
+    el.addEventListener("webglcontextlost", lost);
+  }, [geo, models.length]); // the viewer exists once models or a map are there
   const undo = useRef<{ geo: Geo | null; pl: Record<string, Placement> } | null>(null);
 
   /** The map stays north-up: a north angle turns every model about the site point instead. */
