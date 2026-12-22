@@ -129,7 +129,7 @@ export function buildViewCube(go: (dir: [number, number, number]) => void, spin:
     };
     const start = () => {
       stop(); b.classList.add("on");
-      pan(dx * 0.1, dy * 0.1); // one step: 10% of the view
+      pan(dx * 0.05, dy * 0.05); // one step: 5% of the view
       t0 = last = performance.now(); raf = requestAnimationFrame(loop);
     };
     holds[key] = { start, stop };
