@@ -5,7 +5,7 @@ import { loadProject, newProjectId, saveProject, storageInfo, type StoredProject
 import ProjectsDialog from "./ProjectsDialog";
 import { useExport } from "./useExport";
 import { useGeo } from "./useGeo";
-import ViewNotices from "./Notices";
+import ViewNotices, { HeightNotice } from "./Notices";
 import { HelpOverlay, LogBox, SideGrip, ZenButton } from "./Panels";
 import GeoMenu from "./GeoMenu";
 import GeoFitPanel from "./GeoFitPanel";
@@ -866,6 +866,7 @@ export default function App() {
 
         <LogBox log={log} open={logOpen} setOpen={setLogOpen} />
         <ViewNotices models={models} onGenerate={(m) => void generate3d(m)} onChoose={(m) => { setSel(m.id); setTab("elements"); setSheet(true); }} />
+        <HeightNotice g={geoS} />
         {help && <HelpOverlay onClose={() => setHelp(false)} />}
       </main>
       {projOpen && (
