@@ -34,7 +34,17 @@ export class Geo3D {
   /** Lights for the ground pass: the models' lights are on layer 0, which that pass does not render, so the
    *  buildings came out black. */
   private lights: THREE.Light[] = [];
-  constructor(private v: Viewer) { v.frameHooks.push(() => this.update()); }
+  constructor(private v: Viewer) {
+    // A failure inside the Cesium tiles must not take the whole app down: drop the 3D and say so.
+    v.frameHooks.push(() => {
+      try { return this.update(); }
+      catch (e) {
+        console.error(e); this.dispose(); // key kept: the same options do not rebuild until they change
+        this.onNote?.(`⚠️ O relevo/prédios 3D do Cesium falharam (${String((e as Error)?.message ?? e).slice(0, 120)}) e foram desligados. Os modelos e o satélite continuam.`);
+        return false;
+      }
+    });
+  }
 
   get active() { return this.layers.length > 0; }
 
@@ -67,11 +77,17 @@ export class Geo3D {
       // Terrain drawn unlit with its aerial image, as Cesium does by default (lit terrain came out black).
       if (drape) tiles.registerPlugin({
         name: "IFM_UNLIT_TERRAIN",
+        priority: -20, // before ImageOverlayPlugin (-15) wraps the material for the aerial image
         processTileModel: (scene: THREE.Object3D) => {
           scene.traverse((c) => {
             const mesh = c as THREE.Mesh, m = mesh.material as THREE.MeshStandardMaterial | undefined;
             if (!m || !(m as THREE.Material & { isMeshStandardMaterial?: boolean }).isMeshStandardMaterial) return;
-            mesh.material = new THREE.MeshBasicMaterial({ color: 0xffffff, map: m.map ?? null, side: m.side });
+            const basic = new THREE.MeshBasicMaterial({ color: 0xffffff, map: m.map ?? null, side: m.side });
+            // If the overlay got there first, carry its shader hooks over so its updates find them.
+            if (m.defines) basic.defines = { ...m.defines };
+            if (m.onBeforeCompile) basic.onBeforeCompile = m.onBeforeCompile;
+            for (const k of Object.getOwnPropertySymbols(m)) (basic as unknown as Record<symbol, unknown>)[k] = (m as unknown as Record<symbol, unknown>)[k];
+            mesh.material = basic;
             m.dispose();
           });
         },

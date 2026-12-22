@@ -15,6 +15,7 @@ export function buildSatellite(geo: Geo, quality: MapQuality, opacity: number, l
   const tiles = tilesFor(geo, QUALITY_TILES[quality]);
   void tileSource().then((src) => {
     if (h.dead()) return;
+    if (src.note) h.onNote(src.note);
     const loader = new THREE.TextureLoader();
     loader.setCrossOrigin("anonymous");
     let failed = 0;

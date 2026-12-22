@@ -24,11 +24,14 @@ function googleSession(): Promise<string> {
   return session;
 }
 
-export interface TileSource { url: (z: number, x: number, y: number) => string; credit: (z: number, b: { north: number; south: number; east: number; west: number }) => Promise<string>; name: string }
-/** Where the tiles come from: Google with the user's key, otherwise Esri. */
+export interface TileSource { url: (z: number, x: number, y: number) => string; credit: (z: number, b: { north: number; south: number; east: number; west: number }) => Promise<string>; name: string; note?: string }
+/** Where the tiles come from: Google with the user's key, otherwise Esri. A key Google refuses falls back to Esri. */
 export async function tileSource(): Promise<TileSource> {
   if (provider() === "google") {
-    const s = await googleSession(), key = googleKey();
+    let s: string;
+    try { s = await googleSession(); }
+    catch (e) { return { ...esri(), note: `⚠️ ${e instanceof Error ? e.message : "Google recusou a chave."} Usei as imagens da Esri no lugar; apague a chave do Google para não ver mais este aviso.` }; }
+    const key = googleKey();
     return {
       name: "Google",
       url: (z, x, y) => `https://tile.googleapis.com/v1/2dtiles/${z}/${x}/${y}?session=${encodeURIComponent(s)}&key=${encodeURIComponent(key)}`,
@@ -40,6 +43,9 @@ export async function tileSource(): Promise<TileSource> {
       },
     };
   }
+  return esri();
+}
+function esri(): TileSource {
   return {
     name: "Esri",
     url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
@@ -50,7 +56,8 @@ export async function tileSource(): Promise<TileSource> {
 /** Terrain elevation (m above sea level). Google Elevation with the user's key, otherwise Open-Meteo (Copernicus DEM, no key). */
 export async function terrainElevation(lat: number, lng: number): Promise<number> {
   if (provider() === "google") {
-    try { return await googleElevation(lat, lng); } catch { /* falls back below */ }
+    // A key that Maps refuses may never answer: give it a few seconds, then use Open-Meteo.
+    try { return await Promise.race([googleElevation(lat, lng), new Promise<number>((_, no) => setTimeout(() => no(new Error("tempo")), 6000))]); } catch { /* falls back below */ }
   }
   const r = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lat.toFixed(6)}&longitude=${lng.toFixed(6)}`);
   if (!r.ok) throw new Error("Sem altitude para este ponto.");
