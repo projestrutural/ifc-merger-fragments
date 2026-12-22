@@ -5,6 +5,7 @@ import { loadProject, newProjectId, saveProject, storageInfo, type StoredProject
 import ProjectsDialog from "./ProjectsDialog";
 import { useExport } from "./useExport";
 import { useGeo } from "./useGeo";
+import ViewNotices from "./Notices";
 import { HelpOverlay, LogBox, SideGrip, ZenButton } from "./Panels";
 import GeoMenu from "./GeoMenu";
 import GeoFitPanel from "./GeoFitPanel";
@@ -15,7 +16,7 @@ import { useCompare } from "./useCompare";
 import { parseReviews } from "./lib/review";
 import { CompareDialog, ComparePanel, DiffElementCard, ReviewList } from "./Compare";
 import BomPanel from "./BomPanel";
-import { fmtN, type Model } from "./model";
+import { fmtN, type Model, WAIT3D } from "./model";
 import { usePlacementTools } from "./usePlacement";
 import AppearanceMenu, { type FloorState } from "./AppearanceMenu";
 import { applyPlacement, type Footprint } from "./lib/alignment";
@@ -41,7 +42,6 @@ import { BUILTIN_PROFILES, defaultFilters, EMPTY_FILTERS, excludedIds, LIGHT_MB,
 const PALETTE = ["#38bdf8", "#f59e0b", "#e879f9", "#4ade80", "#a78bfa", "#fb7185"];
 const ZERO: Placement = { dx: 0, dy: 0, dz: 0, angle: 0, cx: 0, cy: 0 };
 
-const WAIT3D = "Aguardando Gerar 3D";
 /** SHA-256 of a file's contents (duplicate check, as in IFC Merger Online). */
 async function shaOf(b: Blob) { const d = await crypto.subtle.digest("SHA-256", await b.arrayBuffer()); return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, "0")).join(""); }
 interface Log { t: string; text: string; kind?: "ok" | "warn" | "err" }
@@ -865,6 +865,7 @@ export default function App() {
         </div>
 
         <LogBox log={log} open={logOpen} setOpen={setLogOpen} />
+        <ViewNotices models={models} onGenerate={(m) => void generate3d(m)} onChoose={(m) => { setSel(m.id); setTab("elements"); setSheet(true); }} />
         {help && <HelpOverlay onClose={() => setHelp(false)} />}
       </main>
       {projOpen && (
