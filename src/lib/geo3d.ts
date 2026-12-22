@@ -4,10 +4,13 @@
 // into the scene axes (x east, y up, −z north) and lowered so the terrain at the site meets the map plane.
 import * as THREE from "three";
 import { TilesRenderer } from "3d-tiles-renderer";
-import { CesiumIonAuthPlugin, CesiumIonOverlay, ImageOverlayPlugin } from "3d-tiles-renderer/plugins";
+import { CesiumIonAuthPlugin, ImageOverlayPlugin, XYZTilesOverlay } from "3d-tiles-renderer/plugins";
+// Aerial image on the relief: Esri World Imagery up to zoom 18, which it has nearly everywhere. Cesium's own imagery
+// answered missing zooms with a "no image" tile, so patches of the ground went blank as the view zoomed.
+const ESRI_XYZ = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 import type { Viewer } from "../viewer";
 
-export interface Geo3DOpts { token: string; lat: number; lng: number; x: number; y: number; terrain: boolean; buildings: boolean; photo: boolean; opacity: number; dz: number }
+export interface Geo3DOpts { token: string; lat: number; lng: number; x: number; y: number; terrain: boolean; buildings: boolean; photo: boolean; opacity: number; dz: number; /** Satellite transparency, applied to the relief and the photorealistic city too. */ groundOpacity?: number }
 export const ION = { terrain: 1, imagery: 2, buildings: 96188, photo: 2275207 } as const;
 const GROUND = 2, D = Math.PI / 180;
 /** Phones have little video memory: coarser tiles and a small cache there (big models + 3D tiles lost the WebGL context). */
@@ -34,6 +37,34 @@ export class Geo3D {
   /** Lights for the ground pass: the models' lights are on layer 0, which that pass does not render, so the
    *  buildings came out black. */
   private lights: THREE.Light[] = [];
+  /** The viewer's grid drawn on the relief (same cells and extent), instead of flat, once the relief is in place. */
+  private gridU = { uGridOn: { value: 0 }, uGridO: { value: new THREE.Vector2() }, uGridCell: { value: 1 }, uGridHalf: { value: 20 }, uGridC: { value: new THREE.Vector2() } };
+  private gridShader(sh: { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string }) {
+    Object.assign(sh.uniforms, this.gridU);
+    sh.vertexShader = "varying vec3 vGridW;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n  vGridW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+    sh.fragmentShader = "varying vec3 vGridW;\nuniform float uGridOn, uGridCell, uGridHalf;\nuniform vec2 uGridO, uGridC;\n" + sh.fragmentShader.replace("#include <opaque_fragment>", `
+  if (uGridOn > 0.5) {
+    vec2 q = vGridW.xz;
+    if (max(abs(q.x - uGridC.x), abs(q.y - uGridC.y)) <= uGridHalf + 0.01) {
+      vec2 g = (q - uGridO) / uGridCell, w = max(fwidth(g), vec2(1e-4));
+      vec2 l = abs(fract(g - 0.5) - 0.5) / w;
+      float line = 1.0 - min(min(l.x, l.y), 1.0);
+      outgoingLight = mix(outgoingLight, vec3(1.0), line * 0.55);
+    }
+  }
+#include <opaque_fragment>`);
+  }
+  /** Each frame: follow the viewer's grid; while it is drawn on the relief the flat one is set aside. */
+  private syncGrid(onRelief: boolean) {
+    const vv = this.v as unknown as { grid?: THREE.GridHelper; gridKey?: string }, g = vv.grid; if (!g) return;
+    const cell = Number((vv.gridKey ?? "").split("|")[1]) || 1, size = Number((vv.gridKey ?? "").split("|")[0]) || 40;
+    const on = onRelief && g.visible;
+    this.gridU.uGridOn.value = on ? 1 : 0;
+    this.gridU.uGridCell.value = cell; this.gridU.uGridHalf.value = size / 2;
+    this.gridU.uGridC.value.set(g.position.x, g.position.z);
+    this.gridU.uGridO.value.set(g.position.x - size / 2, g.position.z - size / 2);
+    g.layers.set(on ? 30 : 1); // 1 = the viewer's OVERLAY layer; 30 is drawn by no pass
+  }
   /** Geometric error (m) of the terrain tile the height fit came from: finer tiles may correct it. */
   private fitErr = Infinity;
   constructor(private v: Viewer) {
@@ -87,14 +118,15 @@ export class Geo3D {
             const basic = new THREE.MeshBasicMaterial({ color: 0xffffff, map: m.map ?? null, side: m.side });
             // If the overlay got there first, carry its shader hooks over so its updates find them.
             if (m.defines) basic.defines = { ...m.defines };
-            if (m.onBeforeCompile) basic.onBeforeCompile = m.onBeforeCompile;
+            const prev = m.onBeforeCompile ? m.onBeforeCompile.bind(m) : null;
+            basic.onBeforeCompile = (sh, r) => { prev?.(sh, r); this.gridShader(sh); };
             for (const k of Object.getOwnPropertySymbols(m)) (basic as unknown as Record<symbol, unknown>)[k] = (m as unknown as Record<symbol, unknown>)[k];
             mesh.material = basic;
             m.dispose();
           });
         },
       } as unknown as Parameters<TilesRenderer["registerPlugin"]>[0]);
-      if (drape) tiles.registerPlugin(new ImageOverlayPlugin({ renderer: this.v.renderer, resolution: PHONE ? 128 : 256, overlays: [new CesiumIonOverlay({ assetId: ION.imagery, apiToken: o.token, autoRefreshToken: true })] }));
+      if (drape) tiles.registerPlugin(new ImageOverlayPlugin({ renderer: this.v.renderer, resolution: PHONE ? 128 : 256, overlays: [new XYZTilesOverlay({ url: ESRI_XYZ, levels: 19 })] }));
       tiles.errorTarget = PHONE ? (kind === "photo" ? 20 : 28) : kind === "photo" ? 8 : 12;
       tiles.lruCache.minSize = PHONE ? 300 : 900; tiles.lruCache.maxSize = PHONE ? 450 : 1400;
       tiles.lruCache.minBytesSize = (PHONE ? 60 : 250) * MB; tiles.lruCache.maxBytesSize = (PHONE ? 90 : 350) * MB;
@@ -123,7 +155,7 @@ export class Geo3D {
 
   private style(l: Layer) {
     const o = this.o; if (!o) return;
-    const show = l.kind !== "terrain" || o.terrain, a = o.opacity;
+    const show = l.kind !== "terrain" || o.terrain, a = l.kind === "buildings" ? o.opacity : o.opacity * (o.groundOpacity ?? 1);
     l.tiles.group.visible = show;
     l.tiles.group.traverse((x) => {
       const m = (x as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
@@ -137,7 +169,7 @@ export class Geo3D {
     for (const l of this.layers) l.tiles.getAttributions(list);
     const txt = [...new Set(list.filter((x) => x.type === "string").map((x) => String(x.value)))].join(" · ");
     const html = list.filter((x) => x.type === "html").map((x) => String(x.value).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
-    this.onCredit?.(["Cesium ion", txt, ...new Set(html)].filter(Boolean).join(" · ").slice(0, 300));
+    this.onCredit?.(["Cesium ion", txt, ...new Set(html), ...(this.layers.some((l) => l.kind !== "buildings" && l.kind !== "photo") ? ["Imagens © Esri, Maxar, Earthstar Geographics"] : [])].filter(Boolean).join(" · ").slice(0, 300));
   }
 
   /** Per frame: place the tiles at the site, find the ground height once, and let the tiles load for this view. */
@@ -145,6 +177,7 @@ export class Geo3D {
     const o = this.o; if (!o || !this.layers.length) return false;
     const h = this.v.geoTools.h, sat = h.sat();
     if (sat) sat.visible = !(o.terrain || o.photo) || this.autoDz === null;
+    this.syncGrid(!!o.terrain && !o.photo && this.autoDz !== null);
     const org = h.origin(), y = h.satY() ?? org.y;
     const anchor = new THREE.Vector3(org.x + o.x, y + (this.autoDz ?? 0) + o.dz, org.z - o.y);
     const m = new THREE.Matrix4().makeTranslation(anchor.x, anchor.y, anchor.z).multiply(ENU_TO_THREE).multiply(this.frame);
@@ -198,6 +231,7 @@ export class Geo3D {
     for (const l of this.layers) { this.v.scene.remove(l.tiles.group); l.tiles.dispose(); }
     this.layers = [];
     const sat = this.v.geoTools.h.sat(); if (sat) sat.visible = true;
+    this.syncGrid(false);
     for (const l of this.lights) this.v.scene.remove(l);
     this.lights = [];
     this.onCredit?.(null);
