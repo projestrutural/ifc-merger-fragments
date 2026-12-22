@@ -7,6 +7,11 @@ import type { Placement } from "./lib/ifc-merge";
 import { buildViewCube } from "./viewcube";
 import type { ElementMeta } from "./lib/ifc-categories";
 import type { CapsReply } from "./workers/section-caps.worker";
+import { Line2 } from "three/examples/jsm/lines/Line2.js";
+import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
+import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
+import { outlineCorners, sketchPath, type Basis, type P3, type Sketch } from "./lib/sketch";
+import { clickable, insidePoly, pickInside } from "./lib/sketch-pick";
 
 /** Section box in scene metres, IFC axes (Z up), as in IFC Merger Online. View only. */
 export interface SectionBox { min: [number, number, number]; max: [number, number, number] }
@@ -60,6 +65,10 @@ export class Viewer {
   private dragFace: { face: Face; p0: THREE.Vector3; d: THREE.Vector3; start: number; t0: number } | null = null;
   private readonly boxCache = new Map<string, Map<number, THREE.Box3>>();
   onSectionChange?: (b: SectionBox) => void;
+  // Sketches (port of IFC Merger Online): drawn on the overlay pass, uncut, in scene metres from the shared origin.
+  private readonly sketchGroup = new THREE.Group();
+  private readonly imageTex = new Map<string, THREE.Texture>();
+  private sketchList: Sketch[] = [];
   onCapsBusy?: (busy: boolean) => void;
   private readonly cube: ReturnType<typeof buildViewCube>;
   private cubeKey = "";
@@ -111,6 +120,8 @@ export class Viewer {
     this.grid.layers.set(OVERLAY);
     this.camera.layers.enable(OVERLAY);
     this.buildSection();
+    this.sketchGroup.layers.set(OVERLAY);
+    this.scene.add(this.sketchGroup);
 
     this.fragments = new FragmentsModels(workerUrl);
     this.fragments.models.list.onItemSet.add(({ value: model }) => {
@@ -218,6 +229,130 @@ export class Viewer {
       this.onSectionChange?.(moveFace(b, this.dragFace.face, this.dragFace.start + (t - this.dragFace.t0)));
     });
     el.addEventListener("pointerup", (e) => { if (this.dragFace) { this.dragFace = null; el.releasePointerCapture(e.pointerId); this.capsKey = ""; this.request(); } });
+  }
+
+  /** Scene point (three axes, from the shared origin) of a click, the camera's right/up, and the model hit. */
+  async sketchPoint(ev: { clientX: number; clientY: number }): Promise<{ p: P3; basis: Basis; modelId: string | null } | null> {
+    const hit = await this.pick(ev);
+    const o = this.origin ?? new THREE.Vector3();
+    let pt = hit?.point.clone() ?? null;
+    if (!pt) { // nothing under the cursor: the ground plane through the origin
+      const r = this.renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1), this.camera);
+      pt = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -o.y), new THREE.Vector3());
+    }
+    if (!pt) return null;
+    const m = this.camera.matrixWorld.elements;
+    return { p: pt.sub(o).toArray() as P3, basis: { right: [m[0]!, m[1]!, m[2]!], up: [m[4]!, m[5]!, m[6]!] }, modelId: hit?.modelId ?? null };
+  }
+
+  /** The sketch whose drawn path passes within 12 px of the click (closed shapes: anywhere inside). */
+  pickSketch(ev: { clientX: number; clientY: number }, editing: boolean): string | null {
+    const r = this.renderer.domElement.getBoundingClientRect(), o = this.origin ?? new THREE.Vector3();
+    const scr = (p: P3) => { const v = new THREE.Vector3(p[0] + o.x, p[1] + o.y, p[2] + o.z).project(this.camera); return v.z > 1 ? null : [(v.x + 1) / 2 * r.width + r.left, (1 - v.y) / 2 * r.height + r.top] as const; };
+    let best: { id: string; d: number } | null = null;
+    for (const sk of this.sketchList) {
+      if (!clickable(sk, editing)) continue;
+      const pts = sketchPath(sk).map(scr);
+      if (pickInside(sk) && pts.every(Boolean) && insidePoly(pts as (readonly [number, number])[], ev.clientX, ev.clientY) && (!best || best.d > 0)) best = { id: sk.id, d: 0 };
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[i + 1] ?? a;
+        if (!a || !b) continue;
+        const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy;
+        const t = L ? Math.max(0, Math.min(1, ((ev.clientX - a[0]) * dx + (ev.clientY - a[1]) * dy) / L)) : 0;
+        let d = Math.hypot(ev.clientX - (a[0] + t * dx), ev.clientY - (a[1] + t * dy));
+        if (sk.kind === "text" && ev.clientX >= a[0] && ev.clientX <= a[0] + 160 && ev.clientY <= a[1] && ev.clientY >= a[1] - 40) d = 0;
+        if (d < 12 && (!best || d < best.d)) best = { id: sk.id, d };
+      }
+    }
+    return best?.id ?? null;
+  }
+
+  /** Rectangle around an element as seen from here, for "Nuvem neste elemento". */
+  async outline(modelId: string, localId: number): Promise<{ a: P3; b: P3; basis: Basis } | null> {
+    const m = this.model(modelId);
+    if (!m) return null;
+    const b = await m.getMergedBox([localId]);
+    if (b.isEmpty()) return null;
+    m.object.updateMatrixWorld(true);
+    const o = this.origin ?? new THREE.Vector3();
+    const pts = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new THREE.Vector3(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).applyMatrix4(m.object.matrixWorld).sub(o).toArray() as P3);
+    const e = this.camera.matrixWorld.elements, basis: Basis = { right: [e[0]!, e[1]!, e[2]!], up: [e[4]!, e[5]!, e[6]!] };
+    const c = outlineCorners(pts, basis);
+    return c ? { a: c[0], b: c[1], basis } : null;
+  }
+
+  /** Short flight to look at a scene point from the current direction, at a distance. */
+  lookAt(c: P3, size: number) {
+    const o = this.origin ?? new THREE.Vector3(), t = new THREE.Vector3(c[0] + o.x, c[1] + o.y, c[2] + o.z);
+    const d = this.camera.position.clone().sub(this.controls.target).normalize().multiplyScalar(size);
+    this.fly = { t0: performance.now(), fromT: this.controls.target.clone(), toT: t, fromC: this.camera.position.clone(), toC: t.clone().add(d) };
+    this.request();
+  }
+
+  /** Lines and circles as overlay lines, texts as fixed-size labels, images as pictures; rebuilt on every change. */
+  setSketches(list: Sketch[], selected: string | null) {
+    this.sketchList = list;
+    const g = this.sketchGroup;
+    g.position.copy(this.origin ?? new THREE.Vector3());
+    for (const o of [...g.children]) {
+      g.remove(o);
+      o.traverse((x) => { const mm = x as THREE.Mesh; mm.geometry?.dispose(); const mat = mm.material as THREE.Material & { map?: THREE.Texture | null }; if (!x.userData["keepMap"]) mat?.map?.dispose(); mat?.dispose?.(); });
+    }
+    const used = new Set<string>(), rw = this.renderer.domElement.clientWidth, rh = this.renderer.domElement.clientHeight;
+    for (const sk of list) {
+      if (sk.kind === "image" && sk.image) {
+        const key = sk.id + ":" + sk.image.length;
+        used.add(key);
+        let t = this.imageTex.get(key);
+        if (!t) { t = new THREE.TextureLoader().load(sk.image, () => this.request()); t.colorSpace = THREE.SRGBColorSpace; this.imageTex.set(key, t); }
+        const q = sketchPath(sk), geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.Float32BufferAttribute([...q[0]!, ...q[1]!, ...q[2]!, ...q[3]!], 3));
+        geo.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+        geo.setIndex([0, 1, 2, 0, 2, 3]);
+        const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide, transparent: true, depthTest: false }));
+        mesh.userData["keepMap"] = true; mesh.renderOrder = 9;
+        g.add(mesh);
+      }
+      if (sk.kind === "text") {
+        const c = document.createElement("canvas"), k = c.getContext("2d")!;
+        k.font = "bold 40px sans-serif";
+        const w = Math.ceil(k.measureText(sk.text ?? "").width) + 24;
+        c.width = w; c.height = 60;
+        k.font = "bold 40px sans-serif"; k.fillStyle = sk.id === selected ? "rgba(255,255,255,0.25)" : "rgba(15,23,42,0.85)"; k.fillRect(0, 0, w, 60);
+        k.fillStyle = sk.color; k.textBaseline = "middle"; k.fillText(sk.text ?? "", 12, 31);
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, sizeAttenuation: false }));
+        sp.center.set(0, 0); sp.scale.set(0.05 * (w / 60), 0.05, 1); sp.renderOrder = 10;
+        sp.position.fromArray(sk.points[0]!);
+        g.add(sp);
+      } else {
+        const pts = sketchPath(sk), sel = sk.id === selected;
+        const line = new Line2(new LineGeometry().setPositions(pts.flat()), new LineMaterial({ color: sel ? "#ffffff" : sk.color, linewidth: (sk.kind === "cloud" ? 3.5 : sk.kind === "rect" || sk.kind === "arrow" ? 2.5 : 2) + (sel ? 2.5 : 0), depthTest: false, transparent: true }));
+        if (sk.kind === "image") (line.material as LineMaterial).linewidth = sel ? 4 : 1;
+        (line.material as LineMaterial).resolution.set(rw, rh);
+        line.computeLineDistances(); line.renderOrder = 10;
+        g.add(line);
+        if ((sk.kind === "cloud" || sk.kind === "rect") && sk.comment?.trim()) {
+          const ctr = new THREE.Vector3(); for (const p of pts) ctr.add(new THREE.Vector3(...p)); ctr.divideScalar(pts.length || 1);
+          let rr = 0; for (const p of pts) rr += ctr.distanceTo(new THREE.Vector3(...p)); rr /= pts.length || 1;
+          const c = document.createElement("canvas"), k = c.getContext("2d")!, W = 512, F = 44;
+          k.font = `bold ${F}px sans-serif`;
+          const words = sk.comment.trim().split(/\s+/), lines: string[] = [];
+          for (const w of words) { const l = lines.length ? lines[lines.length - 1] + " " + w : w; if (lines.length && k.measureText(l).width <= W - 24) lines[lines.length - 1] = l; else lines.push(w); }
+          if (lines.length > 3) { lines.length = 3; lines[2] += "…"; }
+          c.width = W; c.height = lines.length * (F + 8) + 16;
+          k.font = `bold ${F}px sans-serif`; k.fillStyle = "rgba(15,23,42,0.7)"; k.fillRect(0, 0, W, c.height);
+          k.fillStyle = sk.color; k.textAlign = "center"; k.textBaseline = "middle";
+          lines.forEach((l, i) => k.fillText(l, W / 2, 8 + (F + 8) * (i + 0.5), W - 24));
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+          const w = Math.max(rr * 1.1, 0.05); sp.scale.set(w, (w * c.height) / W, 1); sp.renderOrder = 11; sp.position.copy(ctr);
+          g.add(sp);
+        }
+      }
+    }
+    for (const [k, t] of this.imageTex) if (!used.has(k)) { t.dispose(); this.imageTex.delete(k); }
+    g.traverse((x) => x.layers.set(OVERLAY));
+    this.request();
   }
 
   /** Section box: null removes the cut. */
@@ -446,6 +581,7 @@ export class Viewer {
     this.renderer.domElement.style.height = "100%";
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.sketchGroup.children.forEach((o) => { const mt = (o as Line2).material; if (mt instanceof LineMaterial) mt.resolution.set(w, h); });
     this.request();
   }
 
