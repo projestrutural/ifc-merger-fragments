@@ -25,19 +25,19 @@ function useDrag(move: (dx: number, dy: number) => void, end: () => void) {
 }
 
 export function LogBox({ log, open, setOpen }: { log: LogLine[]; open: boolean; setOpen: (f: (o: boolean) => boolean) => void }) {
-  const [h, setH] = useState(() => get("ifm-log-h", 220));
+  const phone = typeof matchMedia === "function" && matchMedia("(max-width: 767px)").matches;
+  // Phone: the open Log rises from the bottom like a sheet, half the screen by default; its top edge is dragged.
+  const [h, setH] = useState(() => get(phone ? "ifm-log-h-m" : "ifm-log-h", phone ? Math.round(window.innerHeight * 0.5) : 220));
+  const key = phone ? "ifm-log-h-m" : "ifm-log-h", def = phone ? Math.round(window.innerHeight * 0.5) : 220;
   const start = useRef(h); start.current = h;
   const base = useRef(h);
-  const down = useDrag((_dx, dy) => setH(Math.min(window.innerHeight * 0.7, Math.max(80, base.current - dy))), () => put("ifm-log-h", start.current));
-  // Phone: the Log sits at the top, so its bottom edge is dragged down to grow it.
-  const downBottom = useDrag((_dx, dy) => setH(Math.min(window.innerHeight * 0.75, Math.max(80, base.current + dy))), () => put("ifm-log-h", start.current));
+  const down = useDrag((_dx, dy) => setH(Math.min(window.innerHeight * (phone ? 0.85 : 0.7), Math.max(80, base.current - dy))), () => put(key, start.current));
   return (
     <div className={`card log ${open ? "open" : ""}`} onClick={(e) => e.stopPropagation()}>
-      {open && <div className="log-grip" role="separator" aria-label="Redimensionar o Log" title="Arraste para mudar a altura do Log" onPointerDown={(e) => { base.current = h; down(e); }} onDoubleClick={() => { setH(220); put("ifm-log-h", 220); }} />}
+      {open && <div className="log-grip" role="separator" aria-label="Redimensionar o Log" title="Arraste para mudar a altura do Log" onPointerDown={(e) => { base.current = h; down(e); }} onDoubleClick={() => { setH(def); put(key, def); }} />}
       <button className="loghead" onClick={() => setOpen((o) => !o)}>{open ? "▾" : "▸"} Log · {log.length} mensagens{!open && log.length ? ` — ${log[log.length - 1]!.text}` : ""}</button>
       {!open && log.length > 0 && <div className="log-last" onClick={() => setOpen(() => true)}>{log.slice(-2).reverse().map((l, i) => <div key={i} className={l.kind}>{l.text}</div>)}</div>}
-      {open && <div className="logbody" style={{ maxHeight: h }}>{[...log].reverse().map((l, i) => <div key={i} className={l.kind}>{l.t} · {l.text}</div>)}</div>}
-      {open && <div className="log-grip-bottom" role="separator" aria-label="Redimensionar o Log" title="Arraste para baixo para aumentar o Log" onPointerDown={(e) => { base.current = h; downBottom(e); }} onDoubleClick={() => { setH(220); put("ifm-log-h", 220); }} />}
+      {open && <div className="logbody" style={phone ? { height: h, maxHeight: "none" } : { maxHeight: h }}>{[...log].reverse().map((l, i) => <div key={i} className={l.kind}>{l.t} · {l.text}</div>)}</div>}
     </div>
   );
 }

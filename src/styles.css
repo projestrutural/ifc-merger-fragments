@@ -55,7 +55,7 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
 .toolbar button { padding: 8px 14px; border-radius: 999px; font-size: 13px; } .toolbar button:hover { background: var(--soft); } .toolbar .check { padding: 0 10px; border-left: 1px solid var(--rule); }
 .log { position: absolute; left: 16px; bottom: 16px; max-width: min(520px, calc(50% - 40px)); z-index: 2; font-size: 12px; }
 .loghead { padding: 6px 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; text-align: left; }
-.logbody { max-height: 220px; overflow: auto; padding: 0 12px 10px; display: grid; gap: 3px; }
+.logbody { max-height: 220px; overflow: auto; padding: 0 12px 10px; display: grid; gap: 3px; align-content: start; }
 .logbody .ok { color: var(--go); } .logbody .warn { color: #c27c0e; } .logbody .err { color: #dc2626; }
 .pop-wrap { position: relative; } .pop { position: absolute; right: 0; top: 44px; width: 260px; padding: 14px; display: grid; gap: 10px; z-index: 10; }
 .swatches { display: flex; gap: 6px; } .sw { flex: 1; height: 34px; border-radius: 8px; border: 1px solid var(--rule); } .sw.on { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -314,9 +314,10 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
 .nl-name { font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
 .notice-busy { padding: 8px 12px; display: grid; gap: 4px; font-size: 12px; }
 .nb-row { display: flex; justify-content: space-between; gap: 8px; } .nl-file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.log-grip-bottom { display: none; }
 @media (max-width: 767px) {
   .view-notices { top: auto; bottom: 136px; }
-  .log.open { right: 8px; z-index: 9; }
-  .log-grip-bottom { display: block; height: 18px; margin-top: 2px; cursor: ns-resize; touch-action: none; background: linear-gradient(var(--rule), var(--rule)) center / 44px 4px no-repeat; }
+  .log.open { position: fixed; top: auto; left: 0; right: 0; bottom: 0; max-width: none; z-index: 60; border-radius: 18px 18px 0 0; box-shadow: 0 -10px 30px rgba(0,0,0,.25); font-size: 12px; }
+  .log.open .log-grip { display: block; height: 26px; margin: 0; cursor: ns-resize; touch-action: none; background: linear-gradient(var(--rule), var(--rule)) center / 48px 5px no-repeat; border-radius: 18px 18px 0 0; }
+  .log.open .loghead { width: 100%; text-align: left; padding: 2px 14px 8px; font-weight: 600; }
+  .log.open .logbody { overscroll-behavior: contain; padding-bottom: 16px; }
 }
