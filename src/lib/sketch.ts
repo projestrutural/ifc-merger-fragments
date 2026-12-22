@@ -191,3 +191,10 @@ export function detachSketch(sk: Sketch, pl: Placement | undefined): Sketch {
   const { model: _m, path: _p, ...w } = sketchInWorld(sk, pl);
   return w;
 }
+
+/** A saved measure shows only while all of it is inside the section box (box in IFC axes, scene metres from the origin). */
+export function inSectionBox(s: Sketch, b?: { min: number[]; max: number[] } | null): boolean {
+  if (!b || s.kind !== "measure") return true;
+  const e = 0.01;
+  return sketchPath(s).every((p) => p[0] >= b.min[0]! - e && p[0] <= b.max[0]! + e && -p[2] >= b.min[1]! - e && -p[2] <= b.max[1]! + e && p[1] >= b.min[2]! - e && p[1] <= b.max[2]! + e);
+}

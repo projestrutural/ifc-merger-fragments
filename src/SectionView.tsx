@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import type { SectionBox, Viewer } from "./viewer";
 
-export default function SectionView({ viewer, levelY, label, redraw, onLevel, terrain, onPair }: {
+export default function SectionView({ viewer, levelY, label, redraw, onLevel, terrain, onPair, liftCut }: {
+  /** The plan shows one storey through a cut: lift it while drawing the whole building. */ liftCut: boolean;
   /** Map elevation (m) at the site, when known. */ terrain: number | null; /** Model Z (m) to sit at map elevation cota (m). */ onPair: (z: number, cota: number) => void;
   viewer: () => Viewer | null; /** World Y of the terrain plane, or null when the map has no Z yet. */ levelY: number | null;
   label: string; redraw: unknown; /** The terrain line was dragged to this world Y. */ onLevel: (y: number) => void;
@@ -18,6 +19,7 @@ export default function SectionView({ viewer, levelY, label, redraw, onLevel, te
   const side = useRef(0); // 0 front (from +Z), 1 right (+X), 2 back (−Z), 3 left (−X): turns of 90°
   const [, setSideN] = useState(0);
   const drawRef = useRef<() => void>(() => {});
+  const liftCutRef = useRef(liftCut); liftCutRef.current = liftCut;
   /** Zoom (1 = whole building) and pan of the section, in metres along the view's right and up. */
   const vw = useRef({ zoom: 1, offX: 0, offY: 0 });
   const later = useRef(0);
@@ -50,7 +52,7 @@ export default function SectionView({ viewer, levelY, label, redraw, onLevel, te
       rt.texture.colorSpace = THREE.SRGBColorSpace;
       // The whole building, whatever cut the plan uses.
       const vv = v as unknown as { section: SectionBox | null; sectionShow: boolean; sectionFill: boolean; sectionHatch: boolean };
-      const cut = vv.section ? { b: vv.section, s: vv.sectionShow, f: vv.sectionFill, h: vv.sectionHatch } : null;
+      const cut = liftCutRef.current && vv.section ? { b: vv.section, s: vv.sectionShow, f: vv.sectionFill, h: vv.sectionHatch } : null;
       // Fragments leaves out what a cut hides: lift the cut, let the models reload, draw, put the cut back.
       if (cut) { v.setSection(null, cut.s, cut.f, cut.h); await v.fragments.update(true); await new Promise((r) => setTimeout(r, 300)); }
       if (my !== seq) { if (cut) v.setSection(cut.b, cut.s, cut.f, cut.h); rt.dispose(); return; }
