@@ -18,6 +18,32 @@ export interface SectionBox { min: [number, number, number]; max: [number, numbe
 export type Face = { axis: 0 | 1 | 2; side: "min" | "max" };
 export const FACES: Face[] = [0, 1, 2].flatMap((axis) => (["min", "max"] as const).map((side) => ({ axis: axis as 0 | 1 | 2, side })));
 const OVERLAY = 1; // camera layer drawn without the cut: grid, section box, caps
+const GROUND = 2; // floor and floor picture: drawn first, uncut, so see-through models still show over them
+export type Floor = "plain" | "concrete" | "grass" | "checker" | "image";
+/** Picture laid on the floor: width in metres, rotation (deg CCW) and centre in project (IFC) metres. */
+export interface FloorImage { data: string; aspect: number; width: number; rot: number; dx: number; dy: number }
+const FLOOR_TILE = 4; // metres covered by one floor texture tile
+/** Floor pattern drawn in the browser (same as IFC Merger Online), tiled every FLOOR_TILE metres. */
+function floorTexture(kind: Floor): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const x = c.getContext("2d");
+  if (x) {
+    const speckle = (base: string, dots: string[], n: number) => {
+      x.fillStyle = base; x.fillRect(0, 0, 128, 128);
+      for (let i = 0; i < n; i++) { x.fillStyle = dots[i % dots.length] ?? base; x.fillRect(Math.random() * 128, Math.random() * 128, 1 + Math.random() * 2, 1 + Math.random() * 2); }
+    };
+    if (kind === "concrete") { speckle("#a7a39c", ["#8f8b84", "#bab6ae", "#9b978f"], 900); x.strokeStyle = "#8a867f"; x.lineWidth = 1; x.strokeRect(0.5, 0.5, 127, 127); }
+    else if (kind === "grass") speckle("#5f8f3e", ["#4d7a31", "#72a64b", "#557f37"], 1400);
+    else if (kind === "checker") { x.fillStyle = "#e6e8eb"; x.fillRect(0, 0, 128, 128); x.fillStyle = "#c9cdd2"; x.fillRect(0, 0, 64, 64); x.fillRect(64, 64, 64, 64); }
+    else { x.fillStyle = "#9aa0a6"; x.fillRect(0, 0, 128, 128); }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
 
 export interface Picked { modelId: string; localId: number; point: THREE.Vector3; stacked?: number[] }
 export type Background = "theme" | "sky" | "grey" | "white" | "black";
@@ -32,6 +58,11 @@ export class Viewer {
   readonly fragments: FragmentsModels;
   private readonly base = new Map<string, THREE.Matrix4>();
   private grid: THREE.GridHelper;
+  private readonly floor: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private readonly floorImg: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private floorKind: Floor = "plain";
+  private floorShow = false;
+  private floorPic: FloorImage | null = null;
   private gridKey = "";
   private sceneRadius = 50;
   private dirty = true;
@@ -138,6 +169,12 @@ export class Viewer {
     this.scene.add(sun);
     this.grid = Viewer.makeGrid(40, 1);
     this.scene.add(this.grid);
+    const groundMat = () => new THREE.MeshBasicMaterial({ polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 });
+    this.floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), groundMat());
+    this.floor.material.map = floorTexture("plain");
+    this.floorImg = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), groundMat());
+    for (const m of [this.floor, this.floorImg]) { m.rotation.x = -Math.PI / 2; m.visible = false; m.layers.set(GROUND); m.renderOrder = -1; this.scene.add(m); }
+    this.camera.layers.enable(GROUND);
     this.camera.layers.enable(OVERLAY);
     this.buildSection();
     this.sketchGroup.layers.set(OVERLAY);
@@ -432,12 +469,18 @@ export class Viewer {
       });
     }
     this.sbGroup.visible = !!b && this.sectionShow;
-    // Pass 1: models, cut by the box. Pass 2: grid, box and caps, uncut, sharing depth.
+    // Pass 0: background and floor, uncut. Pass 1: models, cut by the box. Pass 2: grid, box and caps, uncut, sharing depth.
+    // The background is drawn once, in pass 0: a gradient background would otherwise cover the earlier passes.
+    const bg = this.scene.background;
     this.renderer.autoClear = true;
+    this.renderer.clippingPlanes = [];
+    this.camera.layers.set(GROUND);
+    this.renderer.render(this.scene, this.camera);
+    this.renderer.autoClear = false;
+    this.scene.background = null;
     this.renderer.clippingPlanes = this.activePlanes;
     this.camera.layers.set(0);
     this.renderer.render(this.scene, this.camera);
-    this.renderer.autoClear = false;
     this.renderer.clippingPlanes = [];
     if (b && this.sectionFill) {
       for (const m of this.capMats) if ((m.map !== null) !== this.sectionHatch) { m.map = this.sectionHatch ? this.hatchTex : null; m.color.set(this.sectionHatch ? 0xffffff : 0x7d858f); m.needsUpdate = true; }
@@ -447,13 +490,10 @@ export class Viewer {
       if (this.capsDue && performance.now() >= this.capsDue) { this.capsDue = 0; void this.runCaps(); }
       if (this.capsDue) this.dirty = true;
     } else if (this.capsGroup.visible || this.capsKey) { this.capsGroup.visible = false; this.capsKey = ""; this.capsDue = 0; this.capsSeq++; this.onCapsBusy?.(false); }
-    // The background is drawn once: a gradient background would otherwise cover the first pass.
-    const bg = this.scene.background;
-    this.scene.background = null;
     this.camera.layers.set(OVERLAY);
     this.renderer.render(this.scene, this.camera);
     this.scene.background = bg;
-    this.camera.layers.enable(0);
+    this.camera.layers.enable(0); this.camera.layers.enable(GROUND);
   }
 
   /** Flat caps where the box cuts solids: triangles of the items that cross each plane, sliced in a worker. */
@@ -630,6 +670,36 @@ export class Viewer {
   setLook(bg: Background, dark: boolean, showGrid: boolean) {
     this.scene.background = new THREE.Color(bg === "theme" ? (dark ? "#0e131a" : "#eef1f4") : BG[bg]);
     this.grid.visible = showGrid;
+    this.request();
+  }
+
+  /** Centre of the visible models in project (IFC) X, Y metres, rounded to 0.5 m. */
+  modelsCenter(): [number, number] {
+    const box = new THREE.Box3();
+    for (const [, m] of this.fragments.models.list) if (m.object.visible) { m.object.updateMatrixWorld(true); box.union(m.box.clone().applyMatrix4(m.object.matrixWorld)); }
+    if (box.isEmpty()) return [0, 0];
+    const c = box.getCenter(new THREE.Vector3()).sub(this.origin ?? new THREE.Vector3());
+    return [Math.round(c.x * 2) / 2, Math.round(-c.z * 2) / 2];
+  }
+
+  /** Floor under the models (view only): pattern or a picture placed in project coordinates. */
+  setFloor(kind: Floor, show: boolean, pic: FloorImage | null) {
+    if (kind !== this.floorKind) {
+      const old = this.floor.material.map;
+      const map = floorTexture(kind === "image" ? "plain" : kind);
+      if (old) map.repeat.copy(old.repeat);
+      this.floor.material.map = map; this.floor.material.needsUpdate = true; old?.dispose();
+    }
+    this.floorKind = kind; this.floorShow = show;
+    const mat = this.floorImg.material;
+    if (pic && mat.userData["src"] !== pic.data) {
+      mat.map?.dispose();
+      const t = new THREE.TextureLoader().load(pic.data, () => this.request());
+      t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+      mat.map = t; mat.userData["src"] = pic.data; mat.needsUpdate = true;
+    }
+    this.floorPic = pic;
+    this.placeGrid();
     this.request();
   }
 
@@ -848,7 +918,7 @@ export class Viewer {
     const box = new THREE.Box3();
     // model.box is in the .frag's own space: the model's matrix takes it to the scene.
     for (const [, m] of this.fragments.models.list) if (m.object.visible) { m.object.updateMatrixWorld(true); box.union(m.box.clone().applyMatrix4(m.object.matrixWorld)); }
-    if (box.isEmpty()) return;
+    if (box.isEmpty()) { this.floor.visible = this.floorImg.visible = false; this.request(); return; }
     const c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2;
     const d = r / Math.sin((this.camera.fov * Math.PI) / 360);
     this.camera.position.copy(c).add(new THREE.Vector3(0.7, 0.55, 0.7).normalize().multiplyScalar(d));
@@ -883,7 +953,7 @@ export class Viewer {
   placeGrid() {
     const box = new THREE.Box3();
     for (const [, m] of this.fragments.models.list) if (m.object.visible) { m.object.updateMatrixWorld(true); box.union(m.box.clone().applyMatrix4(m.object.matrixWorld)); }
-    if (box.isEmpty()) return;
+    if (box.isEmpty()) { this.floor.visible = this.floorImg.visible = false; this.request(); return; }
     const o = this.origin ?? new THREE.Vector3(), sz = box.getSize(new THREE.Vector3());
     const span = Math.max(sz.x, sz.z), cell = span <= 150 ? 1 : span <= 400 ? 2 : span <= 1000 ? 5 : 10;
     const size = Math.ceil((span * 1.2 + 10) / (cell * 10)) * cell * 10; // 10% margin each side, at least 5 m
@@ -899,6 +969,19 @@ export class Viewer {
     }
     const half = (size / cell) % 2 ? cell / 2 : 0; // odd number of cells: lines sit half a cell from the centre
     this.grid.position.set(snap(c.x, o.x) + half, box.min.y, snap(c.z, o.z) + half);
+    // Floor: twice the grid (at least 200 m) under it; the picture sits in project coordinates.
+    const fs = Math.max(size * 2, 200);
+    this.floor.position.set(this.grid.position.x, box.min.y - 0.005, this.grid.position.z);
+    this.floor.scale.set(fs, fs, 1);
+    this.floor.material.map?.repeat.set(fs / FLOOR_TILE, fs / FLOOR_TILE);
+    this.floor.visible = this.floorShow && this.floorKind !== "image";
+    const pic = this.floorPic;
+    this.floorImg.visible = this.floorShow && this.floorKind === "image" && !!pic;
+    if (pic) {
+      this.floorImg.rotation.set(-Math.PI / 2, 0, (pic.rot * Math.PI) / 180);
+      this.floorImg.scale.set(pic.width, pic.width / pic.aspect, 1);
+      this.floorImg.position.set(o.x + pic.dx, box.min.y - 0.004, o.z - pic.dy);
+    }
     this.sceneRadius = Math.max(sz.length() / 2, 5);
     this.request();
   }
