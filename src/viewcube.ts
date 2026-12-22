@@ -122,8 +122,8 @@ export function buildViewCube(go: (dir: [number, number, number]) => void, spin:
     let raf = 0, t0 = 0, last = 0;
     const stop = () => { cancelAnimationFrame(raf); raf = 0; };
     const loop = (t: number) => {
-      // after a short pause, keep panning at about 60% of the view per second
-      if (t - t0 > 280) pan(dx * 0.6 * (t - last) / 1000, dy * 0.6 * (t - last) / 1000);
+      // after a short pause, keep panning at about 25% of the view per second
+      if (t - t0 > 280) pan(dx * 0.25 * (t - last) / 1000, dy * 0.25 * (t - last) / 1000);
       last = t; raf = requestAnimationFrame(loop);
     };
     b.onpointerdown = (e) => {
