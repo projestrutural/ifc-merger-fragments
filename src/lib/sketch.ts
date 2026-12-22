@@ -8,9 +8,23 @@ export type SketchKind = "line" | "arrow" | "rect" | "circle" | "text" | "cloud"
 export interface Basis { right: P3; up: P3 }
 export interface Sketch { id: string; kind: SketchKind; points: P3[]; color: string; text?: string; comment?: string; basis?: Basis; plane?: CirclePlane; /** Image sketch: data URL and width/height. */ image?: string; aspect?: number; /** Element outlined by "Nuvem neste elemento" (STEP id in the owner model). */ ref?: number; /** Owner model (item id or sha256); points/basis are then in that model's local frame. */ model?: string; /** Precomputed world path (view only, never stored). */ path?: P3[];
   /** Follow-up of the comment (exported to BCF): priority, due date (YYYY-MM-DD), when it was recorded (ISO), who answers for it. */
-  priority?: Priority; due?: string; created?: string; owner?: string; ownerEmail?: string; /** Disciplines involved (the list below, or any other typed). */ disciplines?: string[] }
+  priority?: Priority; due?: string; created?: string; owner?: string; ownerEmail?: string; /** Disciplines involved (the list below, or any other typed). */ disciplines?: string[]; /** Where the comment stands. */ status?: SketchStatus }
 export type Priority = "Aviso" | "Importante" | "Crítico";
 export const PRIORITIES: Priority[] = ["Aviso", "Importante", "Crítico"];
+export type SketchStatus = "Verificar" | "Em análise" | "Concluído";
+export const STATUSES: SketchStatus[] = ["Verificar", "Em análise", "Concluído"];
+export const STATUS_COLOR: Record<SketchStatus, string> = { Verificar: "#f97316", "Em análise": "#8b5cf6", "Concluído": "#16a34a" };
+/** Comment filter: inside a group any value matches, across groups all must (empty group = no filter). */
+export interface SketchFilter { status?: string[]; priority?: string[]; disciplines?: string[]; owner?: string[]; late?: boolean }
+export const filterOn = (f: SketchFilter) => !!(f.status?.length || f.priority?.length || f.disciplines?.length || f.owner?.length || f.late);
+export function matchFilter(s: Sketch, f: SketchFilter): boolean {
+  const today = new Date().toISOString().slice(0, 10);
+  return (!f.status?.length || f.status.includes(s.status ?? "—"))
+    && (!f.priority?.length || f.priority.includes(s.priority ?? "—"))
+    && (!f.disciplines?.length || (s.disciplines ?? []).some((d) => f.disciplines!.includes(d)))
+    && (!f.owner?.length || f.owner.includes(s.owner?.trim() || s.ownerEmail || "—"))
+    && (!f.late || (!!s.due && s.due < today && s.status !== "Concluído"));
+}
 export const DISCIPLINES = ["Arquitetura", "Estrutura", "Hidráulica", "Elétrica", "Luminotécnico", "Sistemas", "Topografia"];
 export const PRIORITY_COLOR: Record<Priority, string> = { Aviso: "#0ea5e9", Importante: "#f59e0b", "Crítico": "#ef4444" };
 /** dd/mm/aaaa from an ISO date or a YYYY-MM-DD day. */
@@ -38,7 +52,7 @@ export const withIds = (l: (Omit<Sketch, "id"> & { id?: string })[]): Sketch[] =
 /** A finished sketch once enough clicks were collected; null while more are needed. */
 export function sketchFrom(kind: SketchKind, points: P3[], color: string, text?: string, basis?: Basis, img?: { data: string; aspect: number }): Sketch | null {
   const s = sketchBase(kind, points, color, text, basis, img);
-  return s && { ...s, created: new Date().toISOString() };
+  return s && { ...s, created: new Date().toISOString(), status: "Verificar" };
 }
 function sketchBase(kind: SketchKind, points: P3[], color: string, text?: string, basis?: Basis, img?: { data: string; aspect: number }): Sketch | null {
   if (points.length < clicksNeeded(kind)) return null;

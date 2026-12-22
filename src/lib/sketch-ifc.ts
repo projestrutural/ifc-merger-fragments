@@ -48,7 +48,7 @@ export function buildAnnotationIfc(sketches: Sketch[], fileName: string, date = 
     const ann = add(`IFCANNOTATION(${str(ifcGuid(sk.id))},${owner},${str(KIND_LABEL[sk.kind])},${comment ? str(comment) : "$"},$,${pl},${shape})`);
     anns.push(ann);
     const props = [add(`IFCPROPERTYSINGLEVALUE('Tipo',$,IFCLABEL(${str(KIND_LABEL[sk.kind])}),$)`), add(`IFCPROPERTYSINGLEVALUE(${str("Comentário")},$,IFCTEXT(${str(comment)}),$)`), add(`IFCPROPERTYSINGLEVALUE('Cor',$,IFCLABEL(${str(sk.color)}),$)`)];
-    const fu: [string, string, string | undefined][] = [["Prioridade", "IFCLABEL", sk.priority], ["Data limite", "IFCDATE", sk.due], ["Registrado em", "IFCDATETIME", sk.created?.slice(0, 19)], ["Responsável", "IFCLABEL", sk.owner], ["E-mail do responsável", "IFCLABEL", sk.ownerEmail], ["Disciplinas", "IFCTEXT", sk.disciplines?.join(", ")]];
+    const fu: [string, string, string | undefined][] = [["Situação", "IFCLABEL", sk.status], ["Prioridade", "IFCLABEL", sk.priority], ["Data limite", "IFCDATE", sk.due], ["Registrado em", "IFCDATETIME", sk.created?.slice(0, 19)], ["Responsável", "IFCLABEL", sk.owner], ["E-mail do responsável", "IFCLABEL", sk.ownerEmail], ["Disciplinas", "IFCTEXT", sk.disciplines?.join(", ")]];
     for (const [n, t, v] of fu) if (v) props.push(add(`IFCPROPERTYSINGLEVALUE(${str(n)},$,${t}(${str(v)}),$)`));
     const pset = add(`IFCPROPERTYSET(${str(ifcGuid(sk.id + "pset"))},${owner},'IFCMerger_Rascunho',$,(${props.join(",")}))`);
     add(`IFCRELDEFINESBYPROPERTIES(${str(ifcGuid(sk.id + "rel"))},${owner},$,$,(${ann}),${pset})`);

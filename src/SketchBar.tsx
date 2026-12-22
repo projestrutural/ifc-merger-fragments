@@ -1,6 +1,6 @@
 // Port of the sketch toolbar of IFC Merger Online (SketchBar.tsx, CommentViewCard.tsx, ImageViewDialog.tsx).
 import { useEffect, useRef, useState } from "react";
-import { brDate, DISCIPLINES, KIND_LABEL, PRIORITIES, PRIORITY_COLOR, type Sketch, type SketchKind } from "./lib/sketch";
+import { brDate, DISCIPLINES, filterOn, KIND_LABEL, matchFilter, PRIORITIES, PRIORITY_COLOR, STATUSES, STATUS_COLOR, type Sketch, type SketchFilter, type SketchKind } from "./lib/sketch";
 
 const COLORS = ["#ef4444", "#facc15", "#22c55e", "#38bdf8", "#ffffff"];
 const TOOLS: { k: SketchKind; icon: string; hint: string }[] = [
@@ -19,6 +19,7 @@ interface Props {
   onUpdate: (id: string, patch: Partial<Sketch>) => void; onDelete: (id: string) => void; onFocus: (id: string) => void;
   onUndo: () => void; onClear: () => void; focusComment: number; onDone: () => void;
   pendingImage: string | null; onImage: (f: Blob) => void; onView: (id: string) => void;
+  filter: SketchFilter; onFilter: (f: SketchFilter) => void;
 }
 
 const Swatches = ({ value, onPick }: { value: string; onPick: (c: string) => void }) => (
@@ -39,6 +40,7 @@ export default function SketchBar(p: Props) {
     return () => window.removeEventListener("paste", onPaste);
   }, [tool, onImage]);
   const [open, setOpen] = useState(true);
+  const [filtOpen, setFiltOpen] = useState(false);
   const [list, setList] = useState(false);
   useEffect(() => { if (selected) setOpen(false); }, [selected]);
   const t = TOOLS.find((x) => x.k === tool);
@@ -69,13 +71,15 @@ export default function SketchBar(p: Props) {
               <p className="muted small">{t ? `${KIND_LABEL[t.k]}: ${t.hint}.` : "Escolha uma ferramenta, ou toque num rascunho para editá-lo."}</p>
               <div className="sk-foot">
                 <div className="sk-list-wrap">
-                  <button className="ghost" disabled={!sketches.length} aria-label="Lista de rascunhos" aria-expanded={list} onClick={() => setList(!list)}>Lista ({sketches.length}) ▾</button>
+                  <button className="ghost" disabled={!sketches.length} aria-label="Lista de rascunhos" aria-expanded={list} onClick={() => { setList(!list); setFiltOpen(false); }}>Lista ({filterOn(p.filter) ? `${sketches.filter((s) => matchFilter(s, p.filter)).length} de ` : ""}{sketches.length}) ▾</button>
+                  <button className={filterOn(p.filter) ? "primary sm" : "ghost"} disabled={!sketches.length} aria-label="Filtrar comentários" aria-expanded={filtOpen} onClick={() => { setFiltOpen(!filtOpen); setList(false); }}>⛃ Filtros{filterOn(p.filter) ? " ●" : ""}</button>
+                  {filtOpen && <FilterPanel sketches={sketches} value={p.filter} onChange={p.onFilter} />}
                   {list && sketches.length > 0 && (
                     <div className="card sk-list" role="menu">
-                      {sketches.map((s, i) => (
+                      {sketches.map((s, i) => !matchFilter(s, p.filter) ? null : (
                         <button key={s.id} role="menuitem" className={s.id === selected ? "on" : ""} onClick={() => { setList(false); onSelect(s.id); }}>
                           {s.image ? <img src={s.image} alt="" /> : <span className="dot" style={{ background: s.color }} />}
-                          <span className="txt1">{s.priority && <span className="prio-dot" title={s.priority} style={{ background: PRIORITY_COLOR[s.priority] }} />}{i + 1}. {KIND_LABEL[s.kind]}{s.text ? ` "${s.text}"` : ""}{s.comment ? ` — ${s.comment}` : ""}<span className="muted"> · {(s.model && modelName(s.model)) || "solto"}</span></span>
+                          <span className="txt1">{s.priority && <span className="prio-dot" title={s.priority} style={{ background: PRIORITY_COLOR[s.priority] }} />}{s.status === "Concluído" ? "✓ " : ""}{i + 1}. {KIND_LABEL[s.kind]}{s.text ? ` "${s.text}"` : ""}{s.comment ? ` — ${s.comment}` : ""}<span className="muted"> · {(s.model && modelName(s.model)) || "solto"}</span></span>
                         </button>
                       ))}
                     </div>
@@ -121,6 +125,35 @@ export default function SketchBar(p: Props) {
 
 const today = () => new Date().toLocaleDateString("pt-BR");
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Show only the comments with the chosen characteristics (3D and list). */
+function FilterPanel({ sketches, value, onChange }: { sketches: Sketch[]; value: SketchFilter; onChange: (f: SketchFilter) => void }) {
+  const flip = (k: "status" | "priority" | "disciplines" | "owner", v: string) => {
+    const cur = value[k] ?? [];
+    onChange({ ...value, [k]: cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v] });
+  };
+  const owners = [...new Set(sketches.map((s) => s.owner?.trim() || s.ownerEmail || "").filter(Boolean))].sort();
+  const discs = [...new Set([...DISCIPLINES, ...sketches.flatMap((s) => s.disciplines ?? [])])];
+  const group = (title: string, k: "status" | "priority" | "disciplines" | "owner", opts: string[], none?: string) => (
+    <div className="field"><span>{title}</span>
+      <div className="chips">
+        {opts.map((o) => <button key={o} type="button" aria-pressed={!!value[k]?.includes(o)} className={value[k]?.includes(o) ? "chip on" : "chip"} onClick={() => flip(k, o)}>{o}</button>)}
+        {none && <button type="button" aria-pressed={!!value[k]?.includes("—")} className={value[k]?.includes("—") ? "chip on" : "chip"} onClick={() => flip(k, "—")}>{none}</button>}
+      </div>
+    </div>
+  );
+  const n = sketches.filter((s) => matchFilter(s, value)).length;
+  return (
+    <div className="card sk-filter" role="dialog" aria-label="Filtros dos comentários">
+      {group("Situação", "status", STATUSES, "Sem situação")}
+      {group("Prioridade", "priority", PRIORITIES, "Sem prioridade")}
+      {group("Disciplinas", "disciplines", discs)}
+      {owners.length > 0 && group("Responsável", "owner", owners, "Sem responsável")}
+      <label className="check small"><input type="checkbox" checked={!!value.late} onChange={(e) => onChange({ ...value, late: e.target.checked })} /> Só com prazo vencido (não concluídos)</label>
+      <div className="line"><span className="muted small">{n} de {sketches.length} comentário(s) aparecem</span><button className="ghost push" disabled={!filterOn(value)} onClick={() => onChange({})}>Limpar filtros</button></div>
+    </div>
+  );
+}
+
 /** Disciplines involved: one or several of the list, plus any other typed in "Outra". */
 function Disciplines({ value, onChange }: { value: string[]; onChange: (d: string[]) => void }) {
   const others = value.filter((d) => !DISCIPLINES.includes(d));
@@ -146,6 +179,12 @@ function FollowUp({ sel, onUpdate }: { sel: Sketch; onUpdate: (id: string, patch
   const badMail = !!sel.ownerEmail && !EMAIL.test(sel.ownerEmail);
   return (
     <div className="followup">
+      <div className="field"><span>Situação</span>
+        <div className="chips" role="group" aria-label="Situação">
+          {STATUSES.map((st) => <label key={st} className={sel.status === st ? "chip on" : "chip"} style={sel.status === st ? { background: STATUS_COLOR[st], borderColor: STATUS_COLOR[st] } : undefined}>
+            <input type="checkbox" checked={sel.status === st} onChange={() => set({ status: sel.status === st ? undefined : st })} /> {st}</label>)}
+        </div>
+      </div>
       <div className="field"><span>Grau de prioridade</span>
         <div className="seg prio" role="radiogroup" aria-label="Grau de prioridade">
           {PRIORITIES.map((p) => <button key={p} type="button" role="radio" aria-checked={sel.priority === p} className={sel.priority === p ? "on" : ""} style={sel.priority === p ? { background: PRIORITY_COLOR[p], color: "#fff" } : undefined} onClick={() => set({ priority: sel.priority === p ? undefined : p })}>{p}</button>)}
@@ -173,6 +212,7 @@ export function CommentViewCard({ sketch, modelName, onClose, onGo, onEdit }: { 
         <h3><span className="dot" style={{ background: sketch.color }} /> {KIND_LABEL[sketch.kind]}{owner && <span className="muted small"> · {owner}</span>}</h3>
         <p className="pre">{sketch.comment}</p>
         {!!sketch.disciplines?.length && <p className="small">Disciplinas: {sketch.disciplines.join(", ")}</p>}
+        {sketch.status && <p className="small"><span className="prio-tag" style={{ background: STATUS_COLOR[sketch.status] }}>{sketch.status}</span></p>}
         {(sketch.priority || sketch.due || sketch.owner || sketch.ownerEmail) && (
           <p className="small">
             {sketch.priority && <span className="prio-tag" style={{ background: PRIORITY_COLOR[sketch.priority] }}>{sketch.priority}</span>}
