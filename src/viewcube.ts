@@ -1,7 +1,7 @@
 // ViewCube copied from IFC Merger Online (IfcViewer.tsx): faces, edges and corners pick a view,
 // dragging the cube orbits, the compass ring turns in plan, home goes isometric, arrows turn 90°.
 /** CSS 3D cube; faces in three axes (IFC north = three -Z). */
-export function buildViewCube(go: (dir: [number, number, number]) => void, spin: (rad: number, animate: boolean) => void, orbit: (dAz: number, dPolar: number) => void, pan: (dx: number, dy: number) => void) {
+export function buildViewCube(go: (dir: [number, number, number]) => void, spin: (rad: number, animate: boolean) => void, orbit: (dAz: number, dPolar: number) => void, pan: (dx: number, dy: number) => void, dolly: (f: number) => void) {
   const S = 84, h = S / 2, R = S * 0.82, W = 2 * R + 40;
   const root = document.createElement("div");
   root.className = "viewcube";
@@ -116,20 +116,20 @@ export function buildViewCube(go: (dir: [number, number, number]) => void, spin:
   pad.className = "vc-pad";
   pad.style.cssText = `position:absolute;left:${(W - 64) / 2}px;top:${W + 4}px;width:64px;height:64px;display:grid;grid-template-columns:repeat(3,20px);grid-template-rows:repeat(3,20px);gap:2px;`;
   root.appendChild(pad);
+  // move(k): k is the fraction of one unit to move now (step = 1, continuous = rate × seconds).
   const holds: Record<string, { start: () => void; stop: () => void }> = {};
-  const arrow = (key: string, label: string, txt: string, col: number, row: number, dx: number, dy: number) => {
-    const b = document.createElement("button"); b.type = "button"; b.textContent = txt; b.title = `${label} (tecla ${txt})`; b.setAttribute("aria-label", label);
-    b.style.cssText = `grid-column:${col};grid-row:${row};width:20px;height:20px;border-radius:5px;border:1px solid rgba(148,163,184,.6);background:rgba(30,41,59,.82);color:#e5e7eb;font:700 10px system-ui;line-height:1;cursor:pointer;padding:0;touch-action:none;`;
+  const arrow = (key: string, label: string, keyName: string, txt: string, col: number, row: number, step: number, rate: number, move: (k: number) => void) => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = txt; b.title = `${label} (${keyName})`; b.setAttribute("aria-label", label);
+    b.style.cssText = `grid-column:${col};grid-row:${row};width:20px;height:20px;border-radius:5px;border:1px solid rgba(148,163,184,.6);background:rgba(30,41,59,.82);color:#e5e7eb;font:700 ${txt.length > 1 || /[+−]/.test(txt) ? 13 : 10}px system-ui;line-height:1;cursor:pointer;padding:0;touch-action:none;`;
     let raf = 0, t0 = 0, last = 0;
     const stop = () => { cancelAnimationFrame(raf); raf = 0; b.classList.remove("on"); };
     const loop = (t: number) => {
-      // after a short pause, keep panning at about 25% of the view per second
-      if (t - t0 > 280) pan(dx * 0.25 * (t - last) / 1000, dy * 0.25 * (t - last) / 1000);
+      if (t - t0 > 280) move(rate * (t - last) / 1000); // after a short pause, keep moving
       last = t; raf = requestAnimationFrame(loop);
     };
     const start = () => {
       stop(); b.classList.add("on");
-      pan(dx * 0.05, dy * 0.05); // one step: 5% of the view
+      move(step);
       t0 = last = performance.now(); raf = requestAnimationFrame(loop);
     };
     holds[key] = { start, stop };
@@ -138,20 +138,28 @@ export function buildViewCube(go: (dir: [number, number, number]) => void, spin:
     b.onclick = (e) => e.stopPropagation();
     pad.appendChild(b);
   };
-  arrow("ArrowUp", "Mover a vista para cima", "▲", 2, 1, 0, 1);
-  arrow("ArrowLeft", "Mover a vista para a esquerda", "◀", 1, 2, -1, 0);
-  arrow("ArrowRight", "Mover a vista para a direita", "▶", 3, 2, 1, 0);
-  arrow("ArrowDown", "Mover a vista para baixo", "▼", 2, 3, 0, -1);
+  // Pan: one press = 5% of the view, holding = 25% of the view per second.
+  arrow("ArrowUp", "Mover a vista para cima", "seta ↑", "▲", 2, 1, 0.05, 0.25, (k) => pan(0, k));
+  arrow("ArrowLeft", "Mover a vista para a esquerda", "seta ←", "◀", 1, 2, 0.05, 0.25, (k) => pan(-k, 0));
+  arrow("ArrowRight", "Mover a vista para a direita", "seta →", "▶", 3, 2, 0.05, 0.25, (k) => pan(k, 0));
+  arrow("ArrowDown", "Mover a vista para baixo", "seta ↓", "▼", 2, 3, 0.05, 0.25, (k) => pan(0, -k));
+  // Forward / back, like the wheel: one press = 8%, holding = 35% per second.
+  arrow("Ctrl+ArrowUp", "Avançar (aproximar)", "Ctrl + seta ↑", "+", 3, 1, 0.08, 0.35, (k) => dolly(k));
+  arrow("Ctrl+ArrowDown", "Recuar (afastar)", "Ctrl + seta ↓", "−", 3, 3, 0.08, 0.35, (k) => dolly(-k));
   // Keyboard arrows do the same as the pad: press = one step, hold = continuous.
   // Ignored while typing in a field, so the arrows still move the text cursor there.
   const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
   window.addEventListener("keydown", (e) => {
-    const h = holds[e.key];
-    if (!h || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || typing(e.target) || !root.isConnected) return;
+    const mod = e.ctrlKey || e.metaKey; // Cmd on a Mac, where Ctrl + arrows switch desktops
+    const h = holds[(mod ? "Ctrl+" : "") + e.key];
+    if (!h || e.altKey || e.shiftKey || typing(e.target) || !root.isConnected) return;
     e.preventDefault();
     if (!e.repeat) h.start();
   });
-  window.addEventListener("keyup", (e) => { holds[e.key]?.stop(); });
+  window.addEventListener("keyup", (e) => {
+    holds[e.key]?.stop(); holds["Ctrl+" + e.key]?.stop();
+    if (e.key === "Control" || e.key === "Meta") { holds["Ctrl+ArrowUp"]!.stop(); holds["Ctrl+ArrowDown"]!.stop(); }
+  });
   window.addEventListener("blur", () => { for (const h of Object.values(holds)) h.stop(); });
   const setNorth = (deg: number) => { compass.style.transform = `rotate(${-deg}deg)`; };
   const turn = (e: ArrayLike<number>) => {

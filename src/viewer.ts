@@ -119,6 +119,17 @@ export class Viewer {
       const move = right.multiplyScalar(dx * hgt).add(up.multiplyScalar(dy * hgt));
       this.camera.position.add(move); this.controls.target.add(move); this.controls.update();
       this.fragments.update(); this.request();
+    }, (f) => {
+      // Forward/back along the view, like the wheel: approach the orbit centre, and once close keep
+      // walking forward with it, so one can go through the model.
+      this.fly = null;
+      const d = this.camera.position.distanceTo(this.controls.target);
+      const walk = Math.max(1, this.sceneRadius * 0.05);
+      const dist = f * Math.max(d, walk);
+      const v = this.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(dist);
+      this.camera.position.add(v);
+      if (f > 0 && d - dist < walk * 0.5) this.controls.target.add(v);
+      this.controls.update(); this.fragments.update(); this.request();
     });
     host.parentElement!.appendChild(this.cube.root);
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8890a0, 2.2));
