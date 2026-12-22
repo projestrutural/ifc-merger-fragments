@@ -64,6 +64,7 @@ export default function App() {
   // Move mode: drag a model in the 3D to change its DX/DY (Shift: DZ), as typing in Ajustes do modelo.
   const [moveOn, setMoveOn] = useState(false);
   const dragStart = useRef<Placement | null>(null);
+  const moveUndo = useRef<{ id: string; placement: Placement }[]>([]); // Ctrl+Z: last moves first
   const dragHandler = useRef<(id: string, d: { dx: number; dy: number; dz: number }, phase: "start" | "move" | "end") => void>(() => {});
   // Floor (view only, per browser), as in IFC Merger Online's Aparência menu.
   const [floor, setFloor] = useState<{ kind: Floor; show: boolean; img: FloorImage | null; opacity: number }>(() => {
@@ -307,16 +308,35 @@ export default function App() {
   const setPlacement = (m: Model, p: Placement) => { patch(m.id, { placement: p }); viewer.current?.place(m.id, p); setMerged(null); };
   dragHandler.current = (id, d, phase) => {
     const m = modelsRef.current.find((x) => x.id === id); if (!m) return;
-    if (phase === "start") { dragStart.current = { ...m.placement }; setSel(id); return; }
+    if (phase === "start") { dragStart.current = { ...m.placement }; return; }
     const p0 = dragStart.current; if (!p0) return;
     const r = (v: number) => Math.round(v * 100) / 100;
     const p = { ...p0, dx: r(p0.dx + d.dx), dy: r(p0.dy + d.dy), dz: r((p0.dz ?? 0) + d.dz) };
     setPlacement(m, p);
     if (phase === "end") {
       dragStart.current = null;
+      if (d.dx || d.dy || d.dz) moveUndo.current = [...moveUndo.current.slice(-49), { id, placement: p0 }];
       if (d.dx || d.dy || d.dz) say(`${m.name} movido: DX ${fmtN(p.dx)} · DY ${fmtN(p.dy)} · DZ ${fmtN(p.dz ?? 0)} m.`);
     }
   };
+  // Ctrl+Z (Cmd+Z on a Mac) puts back the model moved last; not while typing in a field.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "z") return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      const last = moveUndo.current.pop();
+      if (!last) return;
+      e.preventDefault();
+      const m = modelsRef.current.find((x) => x.id === last.id);
+      if (!m) return;
+      setPlacement(m, last.placement);
+      say(`Movimento desfeito: ${m.name} voltou para DX ${fmtN(last.placement.dx)} · DY ${fmtN(last.placement.dy)} · DZ ${fmtN(last.placement.dz ?? 0)} m.`);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+  useEffect(() => { if (viewer.current) viewer.current.moveTarget = sel; }, [sel]);
   useEffect(() => {
     const v = viewer.current; if (!v) return;
     v.moveMode = moveOn;
@@ -344,6 +364,7 @@ export default function App() {
     await saveNow.current();
     await clearPick();
     for (const m of modelsRef.current) await viewer.current?.remove(m.id);
+    moveUndo.current = [];
     setModels([]); setSel(null); setSection(null); setSketches([]); setGroundLevel(null); setSkSel(null); setMerged(null); setDrawOn(false);
     setProject({ id: newProjectId(), title: "Novo projeto" });
   }, [clearPick]);
@@ -732,7 +753,9 @@ export default function App() {
           <SelectionPanel sel={selInfo} props={props} onCloud={() => void cloudFromSel()} stacked={picked.stacked?.length ?? 0} onHideStack={() => void hideStack()} onCenter={centerAt} onHide={(all) => void hideSel(all)} onGhost={(all) => void ghostSel(all)} onClose={() => void clearPick()} />
         )}
 
-        {moveOn && <div className="card move-hint" onClick={(e) => e.stopPropagation()}>Arraste um modelo para movê-lo na horizontal · segure <b>Shift</b> ao começar para mover na vertical · botão direito e roda continuam navegando · <b>Esc</b> sai</div>}
+        {moveOn && <div className="card move-hint" onClick={(e) => e.stopPropagation()}>{models.find((m) => m.id === sel)
+          ? <>Arraste no 3D para mover <b>{models.find((m) => m.id === sel)!.name}</b> na horizontal · <b>Shift</b> ao começar: na vertical · <b>Ctrl+Z</b> desfaz · <b>Esc</b> sai</>
+          : <>Escolha na lista de modelos qual mover · <b>Esc</b> sai</>}</div>}
         <div className="card toolbar" onClick={(e) => e.stopPropagation()}>
           <button onClick={() => { setTab("models"); setSheet(true); }}>Modelos</button>
           <button onClick={() => viewer.current?.fit()}>Enquadrar</button>
