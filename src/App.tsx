@@ -690,7 +690,7 @@ export default function App() {
       <main className="stage" onClick={onPick}>
         <div ref={host} className="canvas" />
         {geoS.credit && <div className="sat-credit">{geoS.credit}</div>}
-        {geoS.fit && geoS.geo?.show && <GeoFitPanel geo={geoS.geo} onChange={(g) => { geoS.setGeoTurn(g); geoS.recenter(); }} onUndo={geoS.undoFit} onLog={say} onClose={() => geoS.setFit(false)}
+        {geoS.fit && geoS.geo?.show && <GeoFitPanel run={geoS.fitRun} geo={geoS.geo} onChange={(g) => { geoS.setGeoTurn(g); geoS.recenter(); }} onUndo={geoS.undoFit} onLog={say} onClose={() => geoS.setFit(false)}
           transp={geoS.transp} onTransp={geoS.setTransp} mapTransp={geoS.mapTransp} onMapTransp={geoS.setMapTransp} siteElev={geoS.siteElev} viewer={() => viewer.current} models={models} setPick={(f) => { geoPick.current = f; }} />}
         {!models.length && (
           <div className="empty">
