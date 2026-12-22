@@ -1,0 +1,95 @@
+// Site location state, translated from IFC Merger Online's MergerApp: the satellite stays north-up, a north angle
+// becomes a rotation of every model about the site point, and the map follows the models as they move.
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import type { Viewer } from "./viewer";
+import type { Model } from "./model";
+import type { Placement, GeoRef } from "./lib/ifc-merge";
+import { readSiteElevation, recenterGeo, worldToLatLng, type Geo, type MapQuality } from "./lib/geo";
+import { rotatePlacement } from "./lib/geo-bake";
+
+const ls = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+const save = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
+const clamp = (v: number) => Math.min(90, Math.max(0, v));
+
+export function useGeo(a: { viewer: MutableRefObject<Viewer | null>; models: Model[]; modelsRef: MutableRefObject<Model[]>; setPlacement: (m: Model, p: Placement) => void; say: (t: string) => void }) {
+  const { viewer, models, say } = a;
+  const [geo, setGeo] = useState<Geo | null>(null);
+  const [menu, setMenu] = useState(false);
+  const [fit, setFit] = useState(false);
+  const [writeProps, setWriteProps] = useState(true);
+  const [credit, setCredit] = useState<string | null>(null);
+  const [keyRev, setKeyRev] = useState(0);
+  const [transp, setTranspS] = useState(() => { const v = ls("ifm-geo-opacity"); return v !== null && Number.isFinite(+v) ? clamp(+v) : 60; });
+  const [mapTransp, setMapTranspS] = useState(() => { const v = Number(ls("ifm-map-transp")); return Number.isFinite(v) ? clamp(v) : 0; });
+  const [quality, setQualityS] = useState<MapQuality>(() => { const v = ls("ifm-map-quality"); return v === "low" || v === "high" ? v : "medium"; });
+  const [margin, setMarginS] = useState(() => { const v = Number(ls("ifm-map-margin")); return [10, 30, 80, 200].includes(v) ? v : 30; });
+  const setTransp = (v: number) => { setTranspS(v); save("ifm-geo-opacity", String(v)); };
+  const setMapTransp = (v: number) => { setMapTranspS(v); save("ifm-map-transp", String(v)); };
+  const setQuality = (v: MapQuality) => { setQualityS(v); save("ifm-map-quality", v); };
+  const setMargin = (v: number) => { setMarginS(v); save("ifm-map-margin", String(v)); };
+  const undo = useRef<{ geo: Geo | null; pl: Record<string, Placement> } | null>(null);
+
+  /** The map stays north-up: a north angle turns every model about the site point instead. */
+  const setGeoTurn = (g: Geo | null) => {
+    if (g && Math.abs(g.north) > 1e-9) {
+      const d = -g.north, G = { x: g.x, y: g.y };
+      for (const m of a.modelsRef.current) a.setPlacement(m, rotatePlacement(m.placement, d, G));
+      setGeo({ ...g, north: 0 });
+      return;
+    }
+    setGeo(g);
+  };
+  const marginRef = useRef(margin); marginRef.current = margin;
+  /** Re-anchors the satellite on the visible models (nothing moves). */
+  const recenter = (quiet = false) => {
+    window.setTimeout(() => {
+      const box = viewer.current?.geoTools.planBox();
+      setGeo((cur) => {
+        if (!cur || !box) return cur;
+        const r = recenterGeo(cur, box, marginRef.current);
+        if (!quiet) say(`🗺️ Mapa centralizado no modelo · área ${Math.round(2 * (r.geo.rx ?? r.geo.radius))} × ${Math.round(2 * (r.geo.ry ?? r.geo.radius))} m${r.clipped ? " (limite de 2 km: parte do modelo fica fora)" : ""}.`);
+        return r.geo;
+      });
+    }, 300);
+  };
+  // Keep the satellite centred on the models whenever they load, move, show/hide or the map is switched on.
+  const mapKey = geo?.show ? models.filter((m) => m.visible && m.frag).map((m) => [m.id, m.placement.dx, m.placement.dy, m.placement.dz, m.placement.angle, m.placement.cx, m.placement.cy].join(":")).join("|") + `|${margin}` : "";
+  useEffect(() => {
+    if (!mapKey) return;
+    const t = window.setTimeout(() => recenter(true), 600);
+    return () => window.clearTimeout(t);
+  }, [mapKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Satellite in the view.
+  useEffect(() => {
+    const v = viewer.current; if (!v) return;
+    v.onSatCredit = setCredit;
+    v.onSatNote = say;
+    v.setSatellite(geo, quality, 1 - mapTransp / 100);
+  }, [geo, quality, mapTransp, keyRev]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Models dim while the map menu or the fit panel is open, so the satellite shows through. */
+  const dim = !!geo?.show && (menu || fit) ? 1 - transp / 100 : 1;
+
+  const ids = models.map((m) => m.id).join(",");
+  const [siteElev, setSiteElev] = useState<number | null>(null);
+  useEffect(() => {
+    let dead = false;
+    void (async () => { for (const m of a.modelsRef.current) { const e = readSiteElevation(new Uint8Array(await m.ifc.arrayBuffer())); if (e !== null) { if (!dead) setSiteElev(e); return; } } if (!dead) setSiteElev(null); })();
+    return () => { dead = true; };
+  }, [ids]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Georeference and per-element lat/long for the merge, as in the original. */
+  const mergeGeo = async (modelIds: string[]): Promise<{ geo?: GeoRef; pts: Record<string, [number, number, number, number][]> }> => {
+    if (!geo) return { pts: {} };
+    const ref = worldToLatLng(geo, geo.x, geo.y), pts: Record<string, [number, number, number, number][]> = {};
+    if (writeProps) for (const id of modelIds) pts[id] = (await viewer.current?.geoTools.elementPoints(id) ?? []).map(([e, x, y, z]) => { const l = worldToLatLng(geo, x, y); return [e, l.lat, l.lng, z]; });
+    return { geo: { lat: ref.lat, lng: ref.lng, x: geo.x, y: geo.y, ...(geo.zeroAt !== undefined ? { zeroAt: geo.zeroAt } : {}) }, pts };
+  };
+  const startFit = () => { undo.current = { geo, pl: Object.fromEntries(a.modelsRef.current.map((m) => [m.id, m.placement])) }; setFit(true); };
+  const undoFit = () => {
+    const u = undo.current; if (!u) return;
+    for (const m of a.modelsRef.current) { const p = u.pl[m.id]; if (p) a.setPlacement(m, p); }
+    setGeo(u.geo);
+  };
+  const latLng = useMemo(() => (geo ? (x: number, y: number) => worldToLatLng(geo, x, y) : null), [geo]);
+  return { geo, setGeo, setGeoTurn, menu, setMenu, fit, setFit, startFit, undoFit, writeProps, setWriteProps, transp, setTransp, mapTransp, setMapTransp, quality, setQuality, margin, setMargin, recenter, credit, dim, siteElev, mergeGeo, latLng, keyChanged: () => setKeyRev((k) => k + 1) };
+}
