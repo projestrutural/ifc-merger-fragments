@@ -19,6 +19,8 @@ export type Face = { axis: 0 | 1 | 2; side: "min" | "max" };
 export const FACES: Face[] = [0, 1, 2].flatMap((axis) => (["min", "max"] as const).map((side) => ({ axis: axis as 0 | 1 | 2, side })));
 const OVERLAY = 1; // camera layer drawn without the cut: grid, section box, caps
 const GROUND = 2; // floor and floor picture: drawn first, uncut, so see-through models still show over them
+/** Automatic ground level (project Z, m) and what set it. */
+export interface GroundInfo { z: number; from: "arch" | "foundation" | "models" }
 export type Floor = "plain" | "concrete" | "grass" | "checker" | "image";
 /** Picture laid on the floor: width in metres, rotation (deg CCW) and centre in project (IFC) metres. */
 export interface FloorImage { data: string; aspect: number; width: number; rot: number; dx: number; dy: number }
@@ -65,8 +67,9 @@ export class Viewer {
   private floorPic: FloorImage | null = null;
   private groundArch = new Set<string>(); // architecture models: their lowest point is the ground
   private groundLevel: number | null = null; // manual ground level, project Z in metres
-  private groundAuto: { z: number; arch: boolean } | null = null;
-  onGround?: (info: { z: number; arch: boolean } | null) => void;
+  private groundAuto: GroundInfo | null = null;
+  private foundBox = new Map<string, { key: string; box: THREE.Box3 }>(); // foundations of each model, in .frag space
+  onGround?: (info: GroundInfo | null) => void;
   private gridKey = "";
   private sceneRadius = 50;
   private dirty = true;
@@ -475,7 +478,10 @@ export class Viewer {
     this.sbGroup.visible = !!b && this.sectionShow;
     // Pass 0: background and floor, uncut. Pass 1: models, cut by the box. Pass 2: grid, box and caps, uncut, sharing depth.
     // The background is drawn once, in pass 0: a gradient background would otherwise cover the earlier passes.
-    const bg = this.scene.background;
+    // A see-through floor is drawn after the models instead, so what is buried shows dimmed under it.
+    const bg = this.scene.background, late = this.floor.material.transparent;
+    const fv = this.floor.visible, iv = this.floorImg.visible;
+    if (late) this.floor.visible = this.floorImg.visible = false;
     this.renderer.autoClear = true;
     this.renderer.clippingPlanes = [];
     this.camera.layers.set(GROUND);
@@ -486,6 +492,10 @@ export class Viewer {
     this.camera.layers.set(0);
     this.renderer.render(this.scene, this.camera);
     this.renderer.clippingPlanes = [];
+    if (late) {
+      this.floor.visible = fv; this.floorImg.visible = iv;
+      if (fv || iv) { this.camera.layers.set(GROUND); this.renderer.render(this.scene, this.camera); }
+    }
     if (b && this.sectionFill) {
       for (const m of this.capMats) if ((m.map !== null) !== this.sectionHatch) { m.map = this.sectionHatch ? this.hatchTex : null; m.color.set(this.sectionHatch ? 0xffffff : 0x7d858f); m.needsUpdate = true; }
       const key = JSON.stringify(b);
@@ -687,15 +697,32 @@ export class Viewer {
   }
 
   /** Ground (floor and grid) level: the lowest point of the visible architecture models, or a level the user typed. */
-  setGround(archIds: string[], level: number | null) {
+  setGround(archIds: string[], level: number | null, foundations: Record<string, number[]> = {}) {
     this.groundArch = new Set(archIds); this.groundLevel = level;
+    for (const id of [...this.foundBox.keys()]) if (!foundations[id]?.length) this.foundBox.delete(id);
     this.placeGrid();
+    // Top of the foundations (footings, pile caps, piles), read once per model and kept in .frag space.
+    void (async () => {
+      let changed = false;
+      for (const [id, ids] of Object.entries(foundations)) {
+        const m = this.model(id), key = `${ids.length}:${ids[0]}:${ids[ids.length - 1]}`;
+        if (!m || !ids.length || this.foundBox.get(id)?.key === key) continue;
+        const box = await m.getMergedBox(ids).catch(() => null);
+        if (box && !box.isEmpty()) { this.foundBox.set(id, { key, box }); changed = true; }
+      }
+      if (changed) this.placeGrid();
+    })();
   }
   /** Automatic ground level in project Z metres, and whether it came from architecture models. */
   groundInfo() { return this.groundAuto; }
 
   /** Floor under the models (view only): pattern or a picture placed in project coordinates. */
-  setFloor(kind: Floor, show: boolean, pic: FloorImage | null) {
+  setFloor(kind: Floor, show: boolean, pic: FloorImage | null, opacity = 1) {
+    for (const mt of [this.floor.material, this.floorImg.material]) {
+      const see = opacity < 0.999;
+      if (mt.transparent !== see) mt.needsUpdate = true;
+      mt.transparent = see; mt.opacity = opacity; mt.depthWrite = !see;
+    }
     if (kind !== this.floorKind) {
       const old = this.floor.material.map;
       const map = floorTexture(kind === "image" ? "plain" : kind);
@@ -970,9 +997,13 @@ export class Viewer {
     // Ground: buried structure and foundations go below it, so the architecture's lowest point sets it.
     const arch = new THREE.Box3();
     for (const [id, m] of this.fragments.models.list) if (m.object.visible && this.groundArch.has(id)) arch.union(m.box.clone().applyMatrix4(m.object.matrixWorld));
-    const autoY = arch.isEmpty() ? box.min.y : arch.min.y;
-    const ga = { z: Math.round((autoY - o.y) * 1000) / 1000, arch: !arch.isEmpty() };
-    if (ga.z !== this.groundAuto?.z || ga.arch !== this.groundAuto?.arch) { this.groundAuto = ga; this.onGround?.(ga); }
+    // Without architecture, the top of the foundations of the visible models.
+    let foundTop = -Infinity;
+    if (arch.isEmpty()) for (const [id, f] of this.foundBox) { const m = this.model(id); if (m?.object.visible) foundTop = Math.max(foundTop, f.box.clone().applyMatrix4(m.object.matrixWorld).max.y); }
+    const from: GroundInfo["from"] = !arch.isEmpty() ? "arch" : foundTop > -Infinity ? "foundation" : "models";
+    const autoY = from === "arch" ? arch.min.y : from === "foundation" ? foundTop : box.min.y;
+    const ga: GroundInfo = { z: Math.round((autoY - o.y) * 1000) / 1000, from };
+    if (ga.z !== this.groundAuto?.z || ga.from !== this.groundAuto?.from) { this.groundAuto = ga; this.onGround?.(ga); }
     const gy = this.groundLevel !== null ? o.y + this.groundLevel : autoY;
     const span = Math.max(sz.x, sz.z), cell = span <= 150 ? 1 : span <= 400 ? 2 : span <= 1000 ? 5 : 10;
     const size = Math.ceil((span * 1.2 + 10) / (cell * 10)) * cell * 10; // 10% margin each side, at least 5 m
