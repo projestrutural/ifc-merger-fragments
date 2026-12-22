@@ -119,8 +119,8 @@ export function buildViewCube(go: (dir: [number, number, number]) => void, spin:
   // move(k): k is the fraction of one unit to move now (step = 1, continuous = rate × seconds).
   const holds: Record<string, { start: () => void; stop: () => void }> = {};
   const arrow = (key: string, label: string, keyName: string, txt: string, col: number, row: number, step: number, rate: number, move: (k: number) => void) => {
-    const b = document.createElement("button"); b.type = "button"; b.textContent = txt; b.title = `${label} (${keyName})`; b.setAttribute("aria-label", label);
-    b.style.cssText = `grid-column:${col};grid-row:${row};width:20px;height:20px;border-radius:5px;border:1px solid rgba(148,163,184,.6);background:rgba(30,41,59,.82);color:#e5e7eb;font:700 ${txt.length > 1 || /[+−]/.test(txt) ? 13 : 10}px system-ui;line-height:1;cursor:pointer;padding:0;touch-action:none;`;
+    const b = document.createElement("button"); b.type = "button"; if (txt.startsWith("<svg")) b.innerHTML = txt; else b.textContent = txt; b.title = `${label} (${keyName})`; b.setAttribute("aria-label", label);
+    b.style.cssText = `grid-column:${col};grid-row:${row};width:20px;height:20px;border-radius:5px;border:1px solid rgba(148,163,184,.6);background:rgba(30,41,59,.82);color:#e5e7eb;font:700 10px system-ui;display:grid;place-items:center;line-height:1;cursor:pointer;padding:0;touch-action:none;`;
     let raf = 0, t0 = 0, last = 0;
     const stop = () => { cancelAnimationFrame(raf); raf = 0; b.classList.remove("on"); };
     const loop = (t: number) => {
@@ -144,8 +144,14 @@ export function buildViewCube(go: (dir: [number, number, number]) => void, spin:
   arrow("ArrowRight", "Mover a vista para a direita", "seta →", "▶", 3, 2, 0.05, 0.25, (k) => pan(k, 0));
   arrow("ArrowDown", "Mover a vista para baixo", "seta ↓", "▼", 2, 3, 0.05, 0.25, (k) => pan(0, -k));
   // Forward / back, like the wheel: one press = 8%, holding = 35% per second.
-  arrow("Ctrl+ArrowUp", "Avançar (aproximar)", "Ctrl + seta ↑", "+", 3, 1, 0.08, 0.35, (k) => dolly(k));
-  arrow("Ctrl+ArrowDown", "Recuar (afastar)", "Ctrl + seta ↓", "−", 3, 3, 0.08, 0.35, (k) => dolly(-k));
+  // Icons: a path arrow seen from above in perspective, like a navigation arrow on the road —
+  // forward narrows into the distance, back widens towards the viewer.
+  // A road seen from above in perspective (faint) with the arrow painted on it.
+  const svg = (d: string) => `<svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 1 L12.5 1 L19.5 19.5 L0.5 19.5 Z" fill="currentColor" opacity=".28"/><path d="${d}" fill="currentColor"/></svg>`;
+  const FWD = svg("M10 2 L14.2 8.5 L11.6 8.5 L13.3 18 L6.7 18 L8.4 8.5 L5.8 8.5 Z");
+  const BACK = svg("M9.2 2 L10.8 2 L11.9 9.5 L16 9.5 L10 18.5 L4 9.5 L8.1 9.5 Z");
+  arrow("Ctrl+ArrowUp", "Avançar (aproximar)", "Ctrl + seta ↑", FWD, 3, 1, 0.08, 0.35, (k) => dolly(k));
+  arrow("Ctrl+ArrowDown", "Recuar (afastar)", "Ctrl + seta ↓", BACK, 3, 3, 0.08, 0.35, (k) => dolly(-k));
   // Keyboard arrows do the same as the pad: press = one step, hold = continuous.
   // Ignored while typing in a field, so the arrows still move the text cursor there.
   const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
