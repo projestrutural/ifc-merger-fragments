@@ -7,6 +7,13 @@ import { TilesRenderer } from "3d-tiles-renderer";
 import { CesiumIonAuthPlugin, ImageOverlayPlugin, XYZTilesOverlay } from "3d-tiles-renderer/plugins";
 // Aerial image on the relief: Esri World Imagery up to zoom 18, which it has nearly everywhere. Cesium's own imagery
 // answered missing zooms with a "no image" tile, so patches of the ground went blank as the view zoomed.
+/** Roofs (faces turned up) keep the draped aerial image; walls go back to a light grey. */
+function roofShader(sh: { vertexShader: string; fragmentShader: string }) {
+  sh.vertexShader = "varying vec3 vRoofN;\n" + sh.vertexShader.replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\n  vRoofN = normalize(mat3(modelMatrix) * objectNormal);");
+  sh.fragmentShader = "varying vec3 vRoofN;\n" + sh.fragmentShader.replace("#include <roughnessmap_fragment>", `
+  { float up = smoothstep(0.55, 0.8, abs(normalize(vRoofN).y)); diffuseColor.rgb = mix(vec3(0.84, 0.83, 0.80), diffuseColor.rgb, up); }
+#include <roughnessmap_fragment>`);
+}
 const ESRI_XYZ = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 import type { Viewer } from "../viewer";
 
@@ -153,7 +160,20 @@ export class Geo3D {
           });
         },
       } as unknown as Parameters<TilesRenderer["registerPlugin"]>[0]);
-      if (drape) tiles.registerPlugin(new ImageOverlayPlugin({ renderer: this.v.renderer, resolution: PHONE ? 128 : 256, overlays: [new XYZTilesOverlay({ url: ESRI_XYZ, levels: 19 })] }));
+      // OpenStreetMap buildings are shapes only (no photos of their faces): the roofs get the aerial image of the
+      // same spot, the walls stay a plain light grey, shaded by the light.
+      if (kind === "buildings") tiles.registerPlugin({
+        name: "IFM_ROOF_IMAGE", priority: -20,
+        processTileModel: (scene: THREE.Object3D) => {
+          scene.traverse((c) => {
+            const m = (c as THREE.Mesh).material as THREE.Material | undefined; if (!m || m.userData["ifmRoof"]) return;
+            m.userData["ifmRoof"] = true;
+            const prev = m.onBeforeCompile ? m.onBeforeCompile.bind(m) : null;
+            m.onBeforeCompile = (sh, r) => { prev?.(sh, r); roofShader(sh); };
+          });
+        },
+      } as unknown as Parameters<TilesRenderer["registerPlugin"]>[0]);
+      if (drape || kind === "buildings") tiles.registerPlugin(new ImageOverlayPlugin({ renderer: this.v.renderer, resolution: PHONE ? 128 : 256, overlays: [new XYZTilesOverlay({ url: ESRI_XYZ, levels: 19 })] }));
       tiles.errorTarget = PHONE ? (kind === "photo" ? 20 : 28) : kind === "photo" ? 8 : 12;
       tiles.lruCache.minSize = PHONE ? 300 : 900; tiles.lruCache.maxSize = PHONE ? 450 : 1400;
       tiles.lruCache.minBytesSize = (PHONE ? 60 : 250) * MB; tiles.lruCache.maxBytesSize = (PHONE ? 90 : 350) * MB;

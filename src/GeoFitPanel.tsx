@@ -86,21 +86,39 @@ export default function GeoFitPanel({ geo, onChange, onUndo, onLog, onClose, tra
     const v = viewer(); if (!split || !v) return;
     const stage = v.renderer.domElement.closest(".stage");
     stage?.classList.add("split"); v.noGround = true; v.request();
-    // The model window shows the plan (from above, fitted to the models); the camera comes back afterwards.
-    const saved = v.camView(), b = v.geoTools.planBox();
-    const t = setTimeout(() => {
-      if (!b) return;
-      const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2, el = v.renderer.domElement;
-      const asp = Math.max(el.clientWidth, 1) / Math.max(el.clientHeight, 1), tan = Math.tan((v.camera.fov * Math.PI) / 360);
-      const d = (Math.max((b.maxY - b.minY) / 2, (b.maxX - b.minX) / 2 / asp) / tan) * 1.2 + 5, ty = Number(saved.target[1]);
-      v.lookFrom([cx, ty + d, -cy + 0.001], [cx, ty, -cy]);
-    }, 80);
-    return () => { clearTimeout(t); stage?.classList.remove("split", "want-model"); v.noGround = false; v.lookFrom(saved.position, saved.target); v.request(); };
+    // The model window shows the models from above (plan) or in 3D; the camera comes back afterwards.
+    const saved = v.camView();
+    return () => { stage?.classList.remove("split", "want-model", "view3d"); v.noGround = false; flatLens(v, false); v.lookFrom(saved.position, saved.target); v.request(); };
   }, [split]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Marking starts in a flat plan (as asked); 3D stays one click away.
+  const [view3d, setView3d] = useState(false);
+  const fov0 = useRef<number | null>(null);
+  // Flat plan: a very narrow lens from far above, so the plan has no perspective, and no orbiting while marking.
+  const flatLens = (v: Viewer, on: boolean) => {
+    if (on) { if (fov0.current === null) fov0.current = v.camera.fov; v.camera.fov = 3; v.controls.enableRotate = false; }
+    else { if (fov0.current !== null) v.camera.fov = fov0.current; fov0.current = null; v.controls.enableRotate = true; }
+    v.camera.updateProjectionMatrix(); v.request();
+  };
+  useEffect(() => {
+    const v = viewer(); if (!split || !v) return;
+    flatLens(v, !view3d);
+    const t = setTimeout(() => {
+      const b = v.geoTools.planBox(); if (!b) return;
+      const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2, el = v.renderer.domElement, ty = Number(v.camView().target[1]);
+      const asp = Math.max(el.clientWidth, 1) / Math.max(el.clientHeight, 1), tan = Math.tan((v.camera.fov * Math.PI) / 360);
+      const half = Math.max((b.maxY - b.minY) / 2, (b.maxX - b.minX) / 2 / asp);
+      if (!view3d) { const d = (half / tan) * 1.2 + 5; v.lookFrom([cx, ty + d, -cy + 0.001], [cx, ty, -cy]); return; }
+      // 3D: from the south-east, 35° above the horizon, like the isometric views of the view cube.
+      const d = (Math.hypot(b.maxX - b.minX, b.maxY - b.minY) / 2 / tan) * 1.15 + 5, h = d * Math.sin((35 * Math.PI) / 180), r = d * Math.cos((35 * Math.PI) / 180);
+      v.lookFrom([cx + r * 0.7071, ty + h, -cy + r * 0.7071], [cx, ty, -cy]);
+    }, 80);
+    return () => clearTimeout(t);
+  }, [split, view3d]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const stage = viewer()?.renderer.domElement.closest(".stage");
     stage?.classList.toggle("want-model", split && picking === "model");
-  }, [split, picking]); // eslint-disable-line react-hooks/exhaustive-deps
+    stage?.classList.toggle("view3d", split && view3d);
+  }, [split, picking, view3d]); // eslint-disable-line react-hooks/exhaustive-deps
   // Storey shown in the plan: a cut from that storey's level to the next one (the user's own cut comes back after).
   const [storeys, setStoreys] = useState<{ name: string; z: number }[]>([]);
   const [floor, setFloor] = useState(-1);
@@ -216,13 +234,19 @@ export default function GeoFitPanel({ geo, onChange, onUndo, onLog, onClose, tra
   // The map plane Z as set (the satellite itself sits a hair lower so it never flickers with the floor).
   const lv = !split ? null : gz !== null && org ? org.y + gz : viewer()?.geoTools.h.satY() ?? null;
   const lvLabel = lv !== null && org ? `Terreno locado em Z = ${fmt(lv - org.y)} m${geo.terrain !== undefined ? ` (cota ${fmt(geo.terrain)} m)` : ""}` : "";
-  const floorSel = split && storeys.length > 0 && (
-    <label className="plan-storey" onClick={(e) => e.stopPropagation()}>Pavimento
-      <select value={floor} onChange={(e) => setFloor(Number(e.target.value))} aria-label="Pavimento exibido na planta">
-        <option value={-1}>Todos</option>
-        {storeys.map((st, i) => <option key={i} value={i}>{st.name} ({fmt(st.z)} m)</option>)}
-      </select>
-    </label>
+  const floorSel = split && (
+    <div className="plan-storey" onClick={(e) => e.stopPropagation()}>
+      <div className="seg sm" role="radiogroup" aria-label="Vista do modelo">
+        <button type="button" role="radio" aria-checked={view3d} className={view3d ? "on" : ""} onClick={() => setView3d(true)}>3D</button>
+        <button type="button" role="radio" aria-checked={!view3d} className={!view3d ? "on" : ""} onClick={() => setView3d(false)}>Planta</button>
+      </div>
+      {storeys.length > 0 && <label>Pavimento
+        <select value={floor} onChange={(e) => setFloor(Number(e.target.value))} aria-label="Pavimento exibido">
+          <option value={-1}>Todos</option>
+          {storeys.map((st, i) => <option key={i} value={i}>{st.name} ({fmt(st.z)} m)</option>)}
+        </select>
+      </label>}
+    </div>
   );
   const secWin = split && <SectionView viewer={viewer} levelY={lv} label={lvLabel} redraw={geo} terrain={geo.terrain ?? null} onPair={(z, cota) => {
     const g = geoRef.current, { mapZ: _m, ...rest } = g;
