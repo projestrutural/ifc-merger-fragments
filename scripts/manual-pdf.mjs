@@ -24,14 +24,15 @@ const server = createServer(async (req, res) => {
 try {
   const { chromium } = await import("playwright");
   await new Promise((ok) => server.listen(4319, ok));
-  const launch = () => chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
+  // GitHub's Ubuntu runners already have Google Chrome; otherwise Playwright's own Chromium (downloaded in CI).
+  const { existsSync } = await import("node:fs");
+  const chrome = [process.env.CHROME_PATH, "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"].find((p) => p && existsSync(p));
   let browser;
-  try { browser = await launch(); }
+  try { browser = await chromium.launch(chrome ? { executablePath: chrome } : {}); }
   catch (e) {
-    // In GitHub Actions (CI) the browser is downloaded on the first run; elsewhere this only warns.
     if (!process.env.CI) throw e;
-    execSync("npx playwright install --with-deps chromium", { stdio: "inherit" });
-    browser = await launch();
+    execSync("npx playwright install chromium", { stdio: "inherit" });
+    browser = await chromium.launch();
   }
   const page = await browser.newPage({ viewport: { width: 1100, height: 1400 }, locale: "pt-BR" });
   await page.goto("http://localhost:4319/?ajuda", { waitUntil: "networkidle" });
