@@ -31,7 +31,7 @@ import ElementsPanel from "./ElementsPanel";
 import SelectionPanel, { type SelInfo, type V3 } from "./SelectionPanel";
 import SectionPanel, { type SectionState } from "./SectionPanel";
 import SketchBar, { CommentViewCard, ImageViewDialog } from "./SketchBar";
-import { attachSketch, detachSketch, sketchFrom, sketchInWorld, sketchPath, type P3, type Sketch, type SketchKind } from "./lib/sketch";
+import { attachSketch, detachSketch, matchFilter, sketchFrom, sketchInWorld, sketchPath, type P3, type Sketch, type SketchFilter, type SketchKind } from "./lib/sketch";
 import { prepareImage } from "./lib/sketch-image";
 import type { PlacementReply } from "./workers/placement.worker";
 import { BUILTIN_PROFILES, defaultFilters, EMPTY_FILTERS, excludedIds, LIGHT_MB, mergeExcludedIds, STRUCTURAL_TYPES, type ElementFilters, type ElementMeta, type FilterProfile } from "./lib/ifc-categories";
@@ -543,8 +543,10 @@ export default function App() {
 
   const ownerOf = (key?: string) => (key ? models.find((m) => m.id === key) : undefined);
   const ownSketch = (sk: Sketch, modelId: string | null) => { const m = modelId ? models.find((x) => x.id === modelId) : undefined; return m ? attachSketch(sk, m.id, m.placement) : sk; };
-  const worldSketches = useMemo(() => sketches.filter((x) => !x.model || ownerOf(x.model)?.visible !== false).map((x) => sketchInWorld(x, ownerOf(x.model)?.placement)), [sketches, models]);
-  worldSketchesRef.current = worldSketches;
+  const [skFilter, setSkFilter] = useState<SketchFilter>({});
+  const allWorld = useMemo(() => sketches.filter((x) => !x.model || ownerOf(x.model)?.visible !== false).map((x) => sketchInWorld(x, ownerOf(x.model)?.placement)), [sketches, models]);
+  const worldSketches = useMemo(() => allWorld.filter((x) => matchFilter(x, skFilter)), [allWorld, skFilter]);
+  worldSketchesRef.current = allWorld; // the package always carries every comment, whatever the filter
   useEffect(() => { viewer.current?.setSketches(cmp.diffMarks.length ? [...worldSketches, ...cmp.diffMarks] : worldSketches, drawOn ? skSel : null); }, [worldSketches, drawOn, skSel, cmp.diffMarks]);
   const onImage = useCallback(async (f: Blob) => {
     try {
@@ -815,7 +817,7 @@ export default function App() {
           <SketchBar focusComment={focusComment} tool={tool} onTool={setTool} color={skColor} onColor={setSkColor} sketches={sketches} modelName={(k) => ownerOf(k)?.name}
             selected={skSel} onSelect={setSkSel} onUpdate={updateSketch} onDelete={deleteSketch} onFocus={focusSketch}
             onUndo={() => { setSketches((l) => l.slice(0, -1)); setSkSel(null); }} onClear={() => { setSketches([]); setSkSel(null); }}
-            onDone={() => { setSkSel(null); setTool(null); setDrawOn(false); }} pendingImage={skImage?.data ?? null} onImage={(f) => void onImage(f)} onView={setViewImg} />
+            onDone={() => { setSkSel(null); setTool(null); setDrawOn(false); }} pendingImage={skImage?.data ?? null} onImage={(f) => void onImage(f)} onView={setViewImg} filter={skFilter} onFilter={setSkFilter} />
         )}
         <ImageViewDialog sketch={sketches.find((x) => x.id === viewImg) ?? null} onClose={() => setViewImg(null)} />
         <CommentViewCard sketch={sketches.find((x) => x.id === viewCmt) ?? null} modelName={(k) => ownerOf(k)?.name} onClose={() => setViewCmt(null)} onGo={focusSketch}
