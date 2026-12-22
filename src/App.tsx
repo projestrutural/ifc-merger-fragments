@@ -9,6 +9,7 @@ import ViewNotices, { HeightNotice } from "./Notices";
 import { HelpOverlay, LogBox, SideGrip, ZenButton } from "./Panels";
 import GeoMenu from "./GeoMenu";
 import GeoFitPanel from "./GeoFitPanel";
+import MeasurePanel from "./MeasurePanel";
 import { parseGeo } from "./lib/geo";
 import { placementOrigin } from "./lib/ifc-merge";
 import PackageDialog from "./Package";
@@ -146,6 +147,7 @@ export default function App() {
     const t = window.setInterval(() => { const v = viewer.current; if (!v || !modelsRef.current.length) return; const j = JSON.stringify(v.camView()); if (j !== last) { last = j; try { localStorage.setItem(`ifm-cam-${project.id}`, j); } catch { /* private mode */ } } }, 2000);
     return () => window.clearInterval(t);
   }, [project.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [measureOn, setMeasureOn] = useState(false);
   const geoPick = useRef<((e: { clientX: number; clientY: number }) => Promise<boolean>) | null>(null);
   const exp = useExport({ viewer, models, modelsRef, say, title: project.title, getSketches: () => worldSketchesRef.current, reviews: cmp.reviews, reviewTopics: cmp.reviewTopics, wasm: new URL("wasm/", base()).href, mergeGeo: geoS.mergeGeo });
   // Models dim while the map menu or fit panel is open, so the satellite shows through (as in IFC Merger Online).
@@ -862,10 +864,12 @@ export default function App() {
           <button className={section ? "on" : ""} aria-pressed={!!section} onClick={toggleSection}>Caixa de corte</button>
           <button className={moveOn ? "on" : ""} aria-pressed={moveOn} disabled={!models.length} onClick={() => setMoveOn((o) => !o)} title="Arraste um modelo no 3D para reposicioná-lo">Mover modelo</button>
           <button className={drawOn ? "on" : ""} aria-pressed={drawOn} onClick={() => setDrawOn((d) => !d)}>Desenhar</button>
+          <button className={measureOn ? "on" : ""} aria-pressed={measureOn} disabled={!models.length} onClick={() => setMeasureOn((o) => !o)}>Medir</button>
           <label className="check"><input type="checkbox" checked={tint} onChange={toggleTint} /> Cor por modelo</label>
           <ZenButton />
         </div>
 
+        {measureOn && <MeasurePanel viewer={() => viewer.current} setPick={(f) => { geoPick.current = f; }} onClose={() => setMeasureOn(false)} />}
         <LogBox log={log} open={logOpen} setOpen={setLogOpen} />
         <ViewNotices models={models} onGenerate={(m) => void generate3d(m)} onChoose={(m) => { setSel(m.id); setTab("elements"); setSheet(true); }} />
         <HeightNotice g={geoS} />
