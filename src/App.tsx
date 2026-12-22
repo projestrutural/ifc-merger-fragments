@@ -5,6 +5,7 @@ import { loadProject, newProjectId, saveProject, storageInfo, type StoredProject
 import ProjectsDialog from "./ProjectsDialog";
 import { useExport } from "./useExport";
 import { useGeo } from "./useGeo";
+import { LogBox, SideGrip } from "./Panels";
 import GeoMenu from "./GeoMenu";
 import GeoFitPanel from "./GeoFitPanel";
 import { parseGeo } from "./lib/geo";
@@ -138,6 +139,12 @@ export default function App() {
   const showPickedRef = useRef<(p: Picked | null) => Promise<void>>(async () => {});
   const worldSketchesRef = useRef<Sketch[]>([]);
   const geoS = useGeo({ viewer, models, modelsRef, setPlacement, say });
+  // Camera kept per project (checked every 2 s, written only when it moved).
+  useEffect(() => {
+    let last = "";
+    const t = window.setInterval(() => { const v = viewer.current; if (!v || !modelsRef.current.length) return; const j = JSON.stringify(v.camView()); if (j !== last) { last = j; try { localStorage.setItem(`ifm-cam-${project.id}`, j); } catch { /* private mode */ } } }, 2000);
+    return () => window.clearInterval(t);
+  }, [project.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const geoPick = useRef<((e: { clientX: number; clientY: number }) => Promise<boolean>) | null>(null);
   const exp = useExport({ viewer, models, modelsRef, say, title: project.title, getSketches: () => worldSketchesRef.current, reviews: cmp.reviews, reviewTopics: cmp.reviewTopics, wasm: new URL("wasm/", base()).href, mergeGeo: geoS.mergeGeo });
   // Models dim while the map menu or fit panel is open, so the satellite shows through (as in IFC Merger Online).
@@ -343,6 +350,8 @@ export default function App() {
     setGroundLevel(p.groundLevel ?? null);
     geoS.setGeo(parseGeo(p.geo));
     cmp.setReviews(parseReviews(p.reviews));
+    // The camera of the last visit, as IFC Merger Online's projects keep it.
+    try { const c = JSON.parse(localStorage.getItem(`ifm-cam-${p.id}`) ?? "null") as { position: [number, number, number]; target: [number, number, number] } | null; if (c) setTimeout(() => viewer.current?.lookFrom(c.position, c.target), 400); } catch { /* none */ }
     say(`Projeto reaberto em ${s(performance.now() - t0)}, sem reconverter os IFC.`, "ok");
   }, [show, say]);
 
@@ -690,6 +699,7 @@ export default function App() {
         {models.length > 0 && (
           <aside className={`card side ${sheet ? "" : "closed"}`} onClick={(e) => e.stopPropagation()}>
             <button className="handle" onClick={() => setSheet((o) => !o)} aria-label="Recolher painel" />
+            <SideGrip />
             <div className="seg tabs"><button className={tab === "models" ? "on" : ""} onClick={() => setTab("models")}>Modelos</button><button className={tab === "elements" ? "on" : ""} onClick={() => setTab("elements")}>Elementos</button><button className={tab === "materials" ? "on" : ""} onClick={() => setTab("materials")}>Materiais</button></div>
             {tab === "models" && cmp.compare && cmp.showPanel && (
               <ComparePanel
@@ -851,10 +861,7 @@ export default function App() {
           <label className="check"><input type="checkbox" checked={tint} onChange={toggleTint} /> Cor por modelo</label>
         </div>
 
-        <div className={`card log ${logOpen ? "open" : ""}`} onClick={(e) => e.stopPropagation()}>
-          <button className="loghead" onClick={() => setLogOpen((o) => !o)}>{logOpen ? "▾" : "▸"} Log · {log.length} mensagens{!logOpen && log.length ? ` — ${log[log.length - 1].text}` : ""}</button>
-          {logOpen && <div className="logbody">{[...log].reverse().map((l, i) => <div key={i} className={l.kind}>{l.t} · {l.text}</div>)}</div>}
-        </div>
+        <LogBox log={log} open={logOpen} setOpen={setLogOpen} />
       </main>
       {projOpen && (
         <ProjectsDialog current={project.id} busy={busy} onClose={() => setProjOpen(false)}
