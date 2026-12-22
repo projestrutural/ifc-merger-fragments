@@ -153,18 +153,32 @@ export function buildViewCube(go: (dir: [number, number, number]) => void, spin:
   const BACK = svg("M9.2 2 L10.8 2 L11.9 9.5 L16 9.5 L10 18.5 L4 9.5 L8.1 9.5 Z");
   arrow("Ctrl+ArrowUp", "Avançar (aproximar)", "Ctrl + seta ↑", FWD, 5, 1, 0.08, 0.35, (k) => dolly(k));
   arrow("Ctrl+ArrowDown", "Recuar (afastar)", "Ctrl + seta ↓", BACK, 5, 3, 0.08, 0.35, (k) => dolly(-k));
+  // Shift + arrows orbit (keyboard only): the model turns in the arrow's direction, as when dragging
+  // with the left button. One press = 5°, holding = 45° per second.
+  const keyHold = (key: string, step: number, rate: number, move: (k: number) => void) => {
+    let raf = 0, t0 = 0, last = 0;
+    const stop = () => { cancelAnimationFrame(raf); raf = 0; };
+    const loop = (t: number) => { if (t - t0 > 280) move(rate * (t - last) / 1000); last = t; raf = requestAnimationFrame(loop); };
+    holds[key] = { start: () => { stop(); move(step); t0 = last = performance.now(); raf = requestAnimationFrame(loop); }, stop };
+  };
+  const deg = Math.PI / 180;
+  keyHold("Shift+ArrowLeft", 5 * deg, 45 * deg, (k) => orbit(k, 0));
+  keyHold("Shift+ArrowRight", 5 * deg, 45 * deg, (k) => orbit(-k, 0));
+  keyHold("Shift+ArrowUp", 5 * deg, 45 * deg, (k) => orbit(0, k));
+  keyHold("Shift+ArrowDown", 5 * deg, 45 * deg, (k) => orbit(0, -k));
   // Keyboard arrows do the same as the pad: press = one step, hold = continuous.
   // Ignored while typing in a field, so the arrows still move the text cursor there.
   const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
   window.addEventListener("keydown", (e) => {
     const mod = e.ctrlKey || e.metaKey; // Cmd on a Mac, where Ctrl + arrows switch desktops
-    const h = holds[(mod ? "Ctrl+" : "") + e.key];
-    if (!h || e.altKey || e.shiftKey || typing(e.target) || !root.isConnected) return;
+    const h = holds[(mod ? "Ctrl+" : e.shiftKey ? "Shift+" : "") + e.key];
+    if (!h || e.altKey || (mod && e.shiftKey) || typing(e.target) || !root.isConnected) return;
     e.preventDefault();
     if (!e.repeat) h.start();
   });
   window.addEventListener("keyup", (e) => {
-    holds[e.key]?.stop(); holds["Ctrl+" + e.key]?.stop();
+    holds[e.key]?.stop(); holds["Ctrl+" + e.key]?.stop(); holds["Shift+" + e.key]?.stop();
+    if (e.key === "Shift") for (const k of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]) holds["Shift+" + k]!.stop();
     if (e.key === "Control" || e.key === "Meta") { holds["Ctrl+ArrowUp"]!.stop(); holds["Ctrl+ArrowDown"]!.stop(); }
   });
   window.addEventListener("blur", () => { for (const h of Object.values(holds)) h.stop(); });
