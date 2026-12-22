@@ -4,10 +4,10 @@ import * as THREE from "three";
 import type { FragmentsModel } from "@thatopen/fragments";
 import { meshStats } from "./mesh-volume";
 
-export interface Measure { volume: number; side: number; bottom: number; dims: [number, number, number] }
+export interface Measure { volume: number; side: number; bottom: number; dims: [number, number, number]; /** Box centre, IFC axes, metres of the model's own file. */ center?: [number, number, number] }
 
 /** ids are measured in small batches, yielding between them so the page stays responsive. */
-export async function measureItems(m: FragmentsModel, ids: number[], onProgress?: (done: number) => void): Promise<Map<number, Measure>> {
+export async function measureItems(m: FragmentsModel, ids: number[], onProgress?: (done: number) => void, off?: THREE.Vector3): Promise<Map<number, Measure>> {
   const out = new Map<number, Measure>();
   if (!ids.length) return out;
   const boxes = await m.getBoxes(ids);
@@ -27,7 +27,8 @@ export async function measureItems(m: FragmentsModel, ids: number[], onProgress?
         volume += st.volume; side += st.side; bottom += st.bottom;
       }
       const dims: [number, number, number] = b && !b.isEmpty() ? [b.max.x - b.min.x, b.max.z - b.min.z, b.max.y - b.min.y] : [0, 0, 0];
-      out.set(id, { volume: Math.abs(volume), side, bottom, dims });
+      const center: [number, number, number] | undefined = b && !b.isEmpty() && off ? [(b.min.x + b.max.x) / 2 - off.x, -((b.min.z + b.max.z) / 2 - off.z), (b.min.y + b.max.y) / 2 - off.y] : undefined;
+      out.set(id, { volume: Math.abs(volume), side, bottom, dims, ...(center ? { center } : {}) });
     });
     onProgress?.(Math.min(k + 150, ids.length));
   }

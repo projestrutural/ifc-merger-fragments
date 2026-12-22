@@ -12,6 +12,7 @@
   "dependencies": {
     "@thatopen/fragments": "3.6.2",
     "exceljs": "^4.4.0",
+    "fflate": "^0.8.4",
     "react": "19.2.0",
     "react-dom": "19.2.0",
     "three": "0.187.0",
