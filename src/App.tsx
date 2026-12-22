@@ -66,6 +66,9 @@ export default function App() {
     try { const f = JSON.parse(localStorage.getItem("ifm-floor") || "null"); if (f?.kind) return { kind: f.img || f.kind !== "image" ? f.kind : "plain", show: !!f.show, img: f.img ?? null }; } catch { /* default */ }
     return { kind: "plain", show: false, img: null };
   });
+  // Ground level (floor and grid): automatic = lowest point of the architecture; a typed level is kept in the project.
+  const [groundLevel, setGroundLevel] = useState<number | null>(null);
+  const [groundAuto, setGroundAuto] = useState<{ z: number; arch: boolean } | null>(null);
   const floorFile = useRef<HTMLInputElement>(null);
   const [floorBusy, setFloorBusy] = useState(false);
   const [picked, setPicked] = useState<Picked | null>(null);
@@ -114,6 +117,7 @@ export default function App() {
     viewer.current = v;
     v.onSectionChange = (box) => setSection((s) => (s ? { ...s, box } : s));
     v.onCapsBusy = setCapsBusy;
+    v.onGround = setGroundAuto;
     if (new URLSearchParams(location.search).has("debug")) (window as unknown as { viewer: Viewer }).viewer = v; // for automated checks
     // The last project's name is kept apart so "Continuar" shows at once; its files load only when chosen.
     try { const last = JSON.parse(localStorage.getItem("ifm-last") || "null") as { id: string; title: string; n: number } | null; if (last?.n) setResume({ id: last.id, title: last.title, updated: 0, models: Array(last.n) } as StoredProject); } catch { /* no saved project */ }
@@ -132,6 +136,13 @@ export default function App() {
     try { localStorage.setItem("ifm-floor", JSON.stringify(floor)); }
     catch { say("O navegador não tem espaço para guardar a imagem do chão; ela vale só até fechar a página.", "warn"); }
   }, [floor, say]);
+  // Architecture: "ARQ"/"ARC" in the file name, or doors and windows among its elements.
+  const archKey = models.filter((m) => /AR[QC]/i.test(m.name) || m.meta?.some((x) => x.type === "IFCDOOR" || x.type === "IFCWINDOW")).map((m) => m.id).join(",");
+  const groundKey = models.map((m) => `${m.id}:${m.visible ? 1 : 0}:${m.frag ? 1 : 0}:${JSON.stringify(m.placement)}`).join("|");
+  useEffect(() => {
+    const v = viewer.current; if (!v) return;
+    v.setGround(archKey ? archKey.split(",") : [], groundLevel);
+  }, [archKey, groundKey, groundLevel]);
   const loadFloorImage = async (f: Blob | null | undefined) => {
     if (!f) return;
     setFloorBusy(true);
@@ -152,7 +163,7 @@ export default function App() {
     if (!models.length || models.some((m) => !m.frag)) { saveNow.current = async () => {}; return; }
     const run = async () => {
       try {
-        await saveProject({ id: project.id, title: project.title, created: project.created ?? Date.now(), updated: Date.now(), models: models.map((m) => ({ id: m.id, name: m.name, ifc: m.ifc, frag: m.frag!, placement: m.placement, hiddenCats: m.filters?.types ?? [], filters: m.filters ?? undefined, ghost: m.ghost, color: m.color, visible: m.visible, opacity: m.opacity })), section: section ?? undefined, sketches });
+        await saveProject({ id: project.id, title: project.title, created: project.created ?? Date.now(), updated: Date.now(), models: models.map((m) => ({ id: m.id, name: m.name, ifc: m.ifc, frag: m.frag!, placement: m.placement, hiddenCats: m.filters?.types ?? [], filters: m.filters ?? undefined, ghost: m.ghost, color: m.color, visible: m.visible, opacity: m.opacity })), section: section ?? undefined, sketches, groundLevel });
         localStorage.setItem("ifm-last", JSON.stringify({ id: project.id, title: project.title, n: models.length }));
         setProject((p) => ({ ...p, saved: now() }));
       } catch (e) {
@@ -165,7 +176,7 @@ export default function App() {
     saveNow.current = async () => { if (pending) { pending = false; clearTimeout(h); await run(); } };
     const h = setTimeout(() => { pending = false; void run(); }, 2500);
     return () => clearTimeout(h);
-  }, [models, project.id, project.title, project.created, say, section, sketches]);
+  }, [models, project.id, project.title, project.created, say, section, sketches, groundLevel]);
 
   // Same rules as IFC Merger Online: what is switched off leaves the view and the merged IFC (spaces only the view).
   const applyFilters = useCallback(async (m: Model, f: ElementFilters, meta = m.meta) => {
@@ -250,6 +261,7 @@ export default function App() {
     for (const [i, m] of ms.entries()) { const frag = new Uint8Array(await m.frag!.arrayBuffer()); await show(m, frag, i === 0); }
     setSection(p.section ?? null);
     setSketches(p.sketches ?? []);
+    setGroundLevel(p.groundLevel ?? null);
     say(`Projeto reaberto em ${s(performance.now() - t0)}, sem reconverter os IFC.`, "ok");
   }, [show, say]);
 
@@ -297,7 +309,7 @@ export default function App() {
     await saveNow.current();
     await clearPick();
     for (const m of modelsRef.current) await viewer.current?.remove(m.id);
-    setModels([]); setSel(null); setSection(null); setSketches([]); setSkSel(null); setMerged(null); setDrawOn(false);
+    setModels([]); setSel(null); setSection(null); setSketches([]); setGroundLevel(null); setSkSel(null); setMerged(null); setDrawOn(false);
     setProject({ id: newProjectId(), title: "Novo projeto" });
   }, [clearPick]);
   const openProject = async (id: string) => {
@@ -562,6 +574,17 @@ export default function App() {
                   </div>
                 )}
                 <label className="check"><input type="checkbox" checked={floor.show} onChange={(e) => setFloor((f) => ({ ...f, show: e.target.checked }))} /> Mostrar chão</label>
+                <div className="ground">
+                  <span className="muted small">Nível do chão e do grid (Z, m)</span>
+                  <div className="row">
+                    <input type="number" step={0.05} aria-label="Nível do chão (m)" value={groundLevel ?? groundAuto?.z ?? 0}
+                      onChange={(e) => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) setGroundLevel(v); }} />
+                    <button className="ghost-btn" disabled={groundLevel === null} onClick={() => setGroundLevel(null)}>Automático</button>
+                  </div>
+                  <span className="muted small">{groundLevel === null
+                    ? (groundAuto?.arch ? "Automático: ponto mais baixo da arquitetura, para os elementos enterrados ficarem abaixo do chão." : "Automático: ponto mais baixo dos modelos (nenhum modelo de arquitetura aberto).")
+                    : `Ajustado à mão${groundAuto ? ` · automático seria ${groundAuto.z.toFixed(2)} m` : ""}. Fica salvo no projeto.`}</span>
+                </div>
                 <label className="check"><input type="checkbox" checked={grid} onChange={(e) => setGrid(e.target.checked)} /> Mostrar grid</label>
                 <div className="muted small">Vale só para você e fica guardado neste navegador.</div>
               </div>
