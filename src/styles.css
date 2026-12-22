@@ -132,3 +132,29 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
 .stack-note { grid-column: 1 / -1; margin: 0; padding: 6px 8px; border-radius: 7px; background: rgba(245, 158, 11, .12); color: #b45309; font-size: 11px; }
 .link.inline { display: inline; color: var(--accent); text-decoration: underline; font-size: 11px; }
 @media (max-width: 767px) { .section { left: 8px; right: 8px; top: auto; bottom: 64px; width: auto; } }
+/* Sketches (port of IFC Merger Online) */
+.sketchbar { position: absolute; right: 16px; bottom: 76px; z-index: 4; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; font-size: 12px; }
+.sk-panel { width: min(20rem, calc(100vw - 32px)); padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.sk-tools { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.sk-tools button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 1px; border-radius: 6px; background: none; color: var(--ink); font-size: 10px; min-width: 0; }
+.sk-tools button span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-tools .ic { font-size: 15px; line-height: 1; } .sk-tools button:hover { background: var(--soft); } .sk-tools button.on { background: var(--accent); color: #fff; }
+.swatches { display: flex; gap: 6px; } .swatches button { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--rule); padding: 0; } .swatches button.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--accent); }
+.sk-image { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; } .sk-image img, .sk-image .ph { width: 40px; height: 40px; border-radius: 6px; border: 1px dashed var(--rule); object-fit: contain; }
+.sk-foot { display: flex; align-items: center; gap: 4px; border-top: 1px solid var(--rule); padding-top: 8px; } .sk-foot .primary { margin-left: auto; }
+.sk-list-wrap { position: relative; } .sk-list { position: absolute; bottom: 34px; left: 0; width: min(22rem, 90vw); max-height: 18rem; overflow: auto; padding: 4px; display: flex; flex-direction: column; }
+.sk-list button { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: center; text-align: left; padding: 6px; border-radius: 6px; background: none; color: var(--ink); font-size: 12px; } .sk-list button:hover, .sk-list button.on { background: var(--soft); }
+.sk-list img { width: 20px; height: 20px; border-radius: 4px; object-fit: cover; }
+.dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; flex: none; }
+.txt1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-fab { width: 48px; height: 48px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 18px; box-shadow: 0 6px 16px rgba(0,0,0,.2); }
+.primary { background: var(--accent); color: #fff; border-radius: 8px; font-weight: 600; } .primary.sm { height: 30px; padding: 0 12px; font-size: 12px; } .push { margin-left: auto; }
+.danger { color: #dc2626 !important; }
+.sk-edit { position: absolute; left: 16px; bottom: 76px; z-index: 4; width: 28rem; max-width: calc(100vw - 32px); padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
+.field { display: flex; flex-direction: column; gap: 4px; } .field textarea, .field input { border: 1px solid var(--rule); border-radius: 7px; background: var(--card); color: var(--ink); padding: 6px 8px; font: inherit; font-size: 13px; }
+.modal { position: fixed; inset: 0; z-index: 60; background: rgba(15, 23, 42, .45); display: grid; place-items: center; padding: 16px; }
+.modal-box { width: min(28rem, 100%); padding: 16px; display: flex; flex-direction: column; gap: 10px; } .modal-box.wide { width: min(90vw, 1100px); }
+.modal-box h3 { margin: 0; font-size: 15px; display: flex; align-items: center; gap: 8px; } .modal-box .pre { white-space: pre-wrap; max-height: 50vh; overflow: auto; margin: 0; font-size: 13px; }
+.modal-box img.big { max-height: 75vh; max-width: 100%; margin: 0 auto; object-fit: contain; }
+.line.end { justify-content: flex-end; gap: 6px; }
+@media (max-width: 767px) { .sk-edit { left: 0; right: 0; bottom: 0; width: auto; max-width: none; border-radius: 16px 16px 0 0; } }
