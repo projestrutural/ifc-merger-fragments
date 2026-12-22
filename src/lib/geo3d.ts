@@ -61,6 +61,18 @@ export class Geo3D {
     const add = (kind: Layer["kind"], assetId: number, drape: boolean) => {
       const tiles = new TilesRenderer();
       tiles.registerPlugin(new CesiumIonAuthPlugin({ apiToken: o.token, assetId: String(assetId), autoRefreshToken: true }));
+      // Terrain drawn unlit with its aerial image, as Cesium does by default (lit terrain came out black).
+      if (drape) tiles.registerPlugin({
+        name: "IFM_UNLIT_TERRAIN",
+        processTileModel: (scene: THREE.Object3D) => {
+          scene.traverse((c) => {
+            const mesh = c as THREE.Mesh, m = mesh.material as THREE.MeshStandardMaterial | undefined;
+            if (!m || !(m as THREE.Material & { isMeshStandardMaterial?: boolean }).isMeshStandardMaterial) return;
+            mesh.material = new THREE.MeshBasicMaterial({ color: 0xffffff, map: m.map ?? null, side: m.side });
+            m.dispose();
+          });
+        },
+      } as unknown as Parameters<TilesRenderer["registerPlugin"]>[0]);
       if (drape) tiles.registerPlugin(new ImageOverlayPlugin({ renderer: this.v.renderer, overlays: [new CesiumIonOverlay({ assetId: ION.imagery, apiToken: o.token, autoRefreshToken: true })] }));
       tiles.errorTarget = kind === "photo" ? 8 : 12;
       tiles.setCamera(this.v.camera);
