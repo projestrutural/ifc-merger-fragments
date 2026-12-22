@@ -1,0 +1,11 @@
+// A model open in the app (shared by App and its helpers).
+import type { Placement } from "./lib/ifc-merge";
+import type { ElementFilters, ElementMeta } from "./lib/ifc-categories";
+
+export interface Model {
+  id: string; name: string; size: number; ifc: Blob; frag?: Blob; placement: Placement; color: string; visible: boolean; opacity: number;
+  filters: ElementFilters | null; meta?: ElementMeta[]; ghost: number[]; excluded: number[]; out: number; elements: number; status: string; pct?: number;
+  /** Light loading (big files): element list read from the IFC, 3D built only of what is kept; skipTypes = classes built without 3D. */
+  light?: boolean; skipTypes?: string[];
+}
+export const fmtN = (n: number) => (Math.round(n * 1000) / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
