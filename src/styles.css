@@ -217,3 +217,27 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
 .bom-table th { text-align: right; color: var(--muted); font-weight: 500; padding: 3px 0 3px 6px; } .bom-table th:first-child { text-align: left; padding-left: 0; }
 .bom-table td { border-top: 1px solid var(--rule); padding: 3px 0; } .bom-table td.num { text-align: right; font-family: ui-monospace, monospace; padding-left: 6px; white-space: nowrap; }
 .bom-table tr.bold td { font-weight: 600; } .bom-table tr.storey td { border-top: 2px solid var(--rule); padding-top: 8px; font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--accent); }
+
+/* Revision comparison */
+.cmp { display: grid; gap: 12px; font-size: 13px; overflow-y: auto; min-height: 0; }
+.cmp section { display: grid; gap: 4px; } .brk { word-break: break-all; } .strike { text-decoration: line-through; } .sans { font-family: inherit; }
+.cmp-counts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .cmp-count { border: 1px solid var(--rule); border-radius: 8px; padding: 6px 8px; display: grid; }
+.cmp-count i, .cmp-list i.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; } .cmp-count b { font-size: 17px; font-weight: 500; }
+.cmp-verdicts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; } .cmp-verdicts button { display: grid; text-align: left; border: 1px solid var(--rule); border-radius: 8px; padding: 4px 6px; } .cmp-verdicts button.on { border-color: var(--accent); background: var(--soft); }
+.cmp-props, .cmp-groups, .cmp-list { list-style: none; margin: 0; padding: 0; } .cmp-props { max-height: 180px; overflow-y: auto; display: grid; gap: 3px; }
+.cmp-props li, .cmp-groups li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; } .cmp-props li > span, .cmp-groups li > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.cmp-list { max-height: 280px; overflow-y: auto; } .cmp-list button { display: grid; width: 100%; text-align: left; padding: 4px 6px; border-radius: 6px; } .cmp-list button:hover { background: var(--soft); } .cmp-list .t { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmp-end { display: grid; gap: 6px; border-top: 1px solid var(--rule); padding-top: 10px; } .cmp-end .ghost-btn { border: 1px solid var(--rule); }
+.warn-box { border: 1px solid #f59e0b99; background: #f59e0b14; border-radius: 6px; padding: 6px 8px; margin: 0; } .err-text { color: #dc2626; }
+.link { color: var(--accent); background: none; padding: 0; }
+.field { display: grid; gap: 3px; } .field select { height: 34px; border: 1px solid var(--rule); border-radius: 8px; padding: 0 8px; background: var(--card); color: var(--ink); }
+.ghost-btn.center { justify-self: center; } .row-btns.end { justify-content: flex-end; }
+.rev-ask { position: absolute; right: 16px; top: 16px; z-index: 5; max-width: 380px; padding: 12px; font-size: 13px; border: 1px solid var(--accent); } .rev-ask p { margin: 0 0 8px; }
+.diff-card textarea { width: 100%; min-height: 44px; border: 1px solid var(--rule); border-radius: 6px; padding: 6px; font: inherit; font-size: 12px; background: var(--card); color: var(--ink); }
+.diff-review { display: grid; gap: 6px; border: 1px solid var(--rule); border-radius: 8px; padding: 8px; margin: 6px 0; }
+.verdict { flex: 1; height: 28px; border: 1px solid; border-radius: 6px; font-size: 12px; }
+.ba-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 11px; } .ba-table th { text-align: left; color: var(--muted); font-weight: 400; } .ba-table th:first-child { width: 38%; }
+.ba-table td { border-top: 1px solid var(--rule); padding: 2px 4px 2px 0; vertical-align: top; overflow-wrap: anywhere; } .ba-table td.before { color: #f87171; } .ba-table td.after { color: #f59e0b; }
+.review-list { border: 1px solid var(--rule); border-radius: 8px; } .review-list .loghead { width: 100%; display: flex; justify-content: space-between; padding: 6px 8px; font-size: 12px; }
+.review-body { border-top: 1px solid var(--rule); padding: 6px 8px; display: grid; gap: 8px; max-height: 280px; overflow-y: auto; } .review-body ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; } .review-body li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
+.sel-head .row { display: flex; align-items: center; }
