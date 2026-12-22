@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Viewer, type Background, type Picked } from "./viewer";
 import type { Placement } from "./lib/ifc-merge";
 import { loadProject, saveProject, storageInfo, type StoredProject } from "./lib/store";
@@ -7,6 +7,9 @@ import type { MergeJob, MergeReply } from "./workers/merge.worker";
 import ElementsPanel from "./ElementsPanel";
 import SelectionPanel, { type SelInfo, type V3 } from "./SelectionPanel";
 import SectionPanel, { type SectionState } from "./SectionPanel";
+import SketchBar, { CommentViewCard, ImageViewDialog } from "./SketchBar";
+import { attachSketch, detachSketch, sketchFrom, sketchInWorld, sketchPath, type P3, type Sketch, type SketchKind } from "./lib/sketch";
+import { prepareImage } from "./lib/sketch-image";
 import type { PlacementReply } from "./workers/placement.worker";
 import { BUILTIN_PROFILES, defaultFilters, EMPTY_FILTERS, excludedIds, mergeExcludedIds, type ElementFilters, type ElementMeta, type FilterProfile } from "./lib/ifc-categories";
 
@@ -64,6 +67,19 @@ export default function App() {
   // Section box (view only), as in IFC Merger Online: the toolbar button turns it on fitted to the models.
   const [section, setSection] = useState<SectionState | null>(null);
   const [capsBusy, setCapsBusy] = useState(false);
+  // Sketches (markup), as in IFC Merger Online: view only, never merged; a sketch drawn on a model follows it.
+  const [sketches, setSketches] = useState<Sketch[]>([]);
+  const [drawOn, setDrawOn] = useState(false);
+  const [tool, setTool] = useState<SketchKind | null>("line");
+  const [skColor, setSkColor] = useState("#ef4444");
+  const skPts = useRef<P3[]>([]);
+  const skOwner = useRef<string | null>(null);
+  useEffect(() => { skPts.current = []; }, [tool, drawOn]);
+  const [skSel, setSkSel] = useState<string | null>(null);
+  const [skImage, setSkImage] = useState<{ data: string; aspect: number } | null>(null);
+  const [viewImg, setViewImg] = useState<string | null>(null);
+  const [viewCmt, setViewCmt] = useState<string | null>(null);
+  const [focusComment, setFocusComment] = useState(0);
   useEffect(() => { viewer.current?.setSection(section?.box ?? null, section?.show, section?.fill, section?.hatch); }, [section]);
   const toggleSection = () => {
     if (section) { setSection(null); return; }
@@ -108,7 +124,7 @@ export default function App() {
     if (!models.length || models.some((m) => !m.frag)) return;
     const h = setTimeout(async () => {
       try {
-        await saveProject({ id: project.id, title: project.title, updated: Date.now(), models: models.map((m) => ({ id: m.id, name: m.name, ifc: m.ifc, frag: m.frag!, placement: m.placement, hiddenCats: m.filters?.types ?? [], filters: m.filters ?? undefined, ghost: m.ghost, color: m.color, visible: m.visible, opacity: m.opacity })), section: section ?? undefined });
+        await saveProject({ id: project.id, title: project.title, updated: Date.now(), models: models.map((m) => ({ id: m.id, name: m.name, ifc: m.ifc, frag: m.frag!, placement: m.placement, hiddenCats: m.filters?.types ?? [], filters: m.filters ?? undefined, ghost: m.ghost, color: m.color, visible: m.visible, opacity: m.opacity })), section: section ?? undefined, sketches });
         localStorage.setItem("ifm-last", JSON.stringify({ id: project.id, title: project.title, n: models.length }));
         setProject((p) => ({ ...p, saved: now() }));
       } catch (e) {
@@ -117,7 +133,7 @@ export default function App() {
       }
     }, 2500);
     return () => clearTimeout(h);
-  }, [models, project.id, project.title, say, section]);
+  }, [models, project.id, project.title, say, section, sketches]);
 
   // Same rules as IFC Merger Online: what is switched off leaves the view and the merged IFC (spaces only the view).
   const applyFilters = useCallback(async (m: Model, f: ElementFilters, meta = m.meta) => {
@@ -201,6 +217,7 @@ export default function App() {
     const t0 = performance.now();
     for (const [i, m] of ms.entries()) { const frag = new Uint8Array(await m.frag!.arrayBuffer()); await show(m, frag, i === 0); }
     setSection(p.section ?? null);
+    setSketches(p.sketches ?? []);
     say(`Projeto reaberto em ${s(performance.now() - t0)}, sem reconverter os IFC.`, "ok");
   }, [show, say]);
 
@@ -216,6 +233,11 @@ export default function App() {
   };
 
   const remove = async (m: Model) => {
+    const mine = sketches.filter((x) => x.model === m.id);
+    if (mine.length) {
+      const del = window.confirm(`${mine.length} rascunho(s) estão presos a ${m.name}. OK apaga os rascunhos; Cancelar mantém soltos na posição atual.`);
+      setSketches((l) => (del ? l.filter((x) => !mine.includes(x)) : l.map((x) => (mine.includes(x) ? detachSketch(x, m.placement) : x))));
+    }
     await viewer.current?.remove(m.id);
     setModels((ms) => ms.filter((x) => x.id !== m.id));
     if (sel === m.id) setSel(models.find((x) => x.id !== m.id)?.id ?? null);
@@ -248,6 +270,11 @@ export default function App() {
   const onPick = async (e: React.MouseEvent) => {
     const v = viewer.current;
     if (!v || (e.target as HTMLElement).tagName !== "CANVAS" || !v.isClick(e)) return;
+    // Drawing: clicks place sketch points. Editing (no tool): clicks pick a sketch. Otherwise images and commented sketches open.
+    if (drawOn && tool) { const q = await v.sketchPoint(e); if (q) onSketchClick(q.p, q.basis, q.modelId); return; }
+    const sid = v.pickSketch(e, drawOn);
+    if (drawOn) { setSkSel(sid); if (sid && sketches.find((x) => x.id === sid)?.kind === "image") setViewImg(sid); if (sid) return; }
+    else if (sid) { const k = sketches.find((x) => x.id === sid); if (k?.kind === "image") setViewImg(sid); else if (k) setViewCmt(sid); return; }
     const p = await v.pick(e);
     await v.select(p, pickedRef.current, new Map(models.map((m) => [m.id, tint ? m.color : null])));
     pickedRef.current = p;
@@ -321,6 +348,49 @@ export default function App() {
     const ids = all ? (sameFamily(m, p.localId)?.ids ?? [p.localId]) : [p.localId];
     await clearPick();
     setGhost(m, [...new Set([...m.ghost, ...ids])]);
+  };
+
+  const ownerOf = (key?: string) => (key ? models.find((m) => m.id === key) : undefined);
+  const ownSketch = (sk: Sketch, modelId: string | null) => { const m = modelId ? models.find((x) => x.id === modelId) : undefined; return m ? attachSketch(sk, m.id, m.placement) : sk; };
+  const worldSketches = useMemo(() => sketches.filter((x) => !x.model || ownerOf(x.model)?.visible !== false).map((x) => sketchInWorld(x, ownerOf(x.model)?.placement)), [sketches, models]);
+  useEffect(() => { viewer.current?.setSketches(worldSketches, drawOn ? skSel : null); }, [worldSketches, drawOn, skSel]);
+  const onImage = useCallback(async (f: Blob) => {
+    try {
+      const im = await prepareImage(f);
+      setSkImage(im);
+      if (im.note) say(`🖼️ ${im.note} — a imagem foi reduzida para caber no limite de 2 MB; a qualidade pode ficar menor.`);
+      else say("🖼️ Imagem pronta: toque em dois cantos no 3D");
+    } catch { say("⚠️ Não foi possível ler esta imagem (use BMP, JPG ou PNG)", "warn"); }
+  }, [say]);
+  const onSketchClick = (p: P3, basis: { right: P3; up: P3 }, modelId: string | null) => {
+    if (!tool) return;
+    if (tool === "image" && !skImage) { say("🖼️ Cole ou escolha uma imagem antes de tocar no 3D"); return; }
+    if (!skPts.current.length) skOwner.current = modelId;
+    skPts.current = [...skPts.current, p];
+    const text = tool === "text" ? window.prompt("Texto do rascunho") ?? "" : undefined;
+    const done = sketchFrom(tool, skPts.current, skColor, text, basis, skImage ?? undefined);
+    if (done) { const d = ownSketch(done, skOwner.current); setSketches((l) => [...l, d]); setSkSel(done.id); skPts.current = []; if (tool === "image") setSkImage(null); }
+    else if (tool === "text") skPts.current = [];
+  };
+  const updateSketch = (id: string, patchS: Partial<Sketch>) => setSketches((l) => l.map((x) => (x.id === id ? { ...x, ...patchS } : x)));
+  const deleteSketch = (id: string) => { setSketches((l) => l.filter((x) => x.id !== id)); setSkSel(null); };
+  const focusSketch = (id: string) => {
+    const sk = worldSketches.find((x) => x.id === id);
+    if (!sk) return;
+    const pts = sketchPath(sk), c = [0, 1, 2].map((i) => pts.reduce((a, q) => a + q[i]!, 0) / pts.length) as P3;
+    viewer.current?.lookAt(c, Math.max(2, ...pts.map((q) => Math.hypot(q[0] - c[0], q[1] - c[1], q[2] - c[2]))) * 3);
+  };
+  const cloudFromSel = async () => {
+    const p = pickedRef.current;
+    if (!p || !selInfo) return;
+    const o = await viewer.current?.outline(p.modelId, p.localId);
+    const raw = o && sketchFrom("cloud", [o.a, o.b], skColor, undefined, o.basis);
+    const sk = raw && ownSketch(raw, p.modelId);
+    if (!sk) { say("⚠️ Não foi possível contornar este elemento", "warn"); return; }
+    sk.ref = p.localId;
+    sk.comment = `${selInfo.type}${selInfo.name ? ` · ${selInfo.name}` : ""} — `;
+    setSketches((l) => [...l, sk]); setDrawOn(true); setTool(null); setSkSel(sk.id); setFocusComment((n) => n + 1);
+    await clearPick();
   };
 
   const selModel = picked ? models.find((m) => m.id === picked.modelId) : undefined;
@@ -503,19 +573,29 @@ export default function App() {
           </aside>
         )}
 
-        {section && (
+        {drawOn && (
+          <SketchBar focusComment={focusComment} tool={tool} onTool={setTool} color={skColor} onColor={setSkColor} sketches={sketches} modelName={(k) => ownerOf(k)?.name}
+            selected={skSel} onSelect={setSkSel} onUpdate={updateSketch} onDelete={deleteSketch} onFocus={focusSketch}
+            onUndo={() => { setSketches((l) => l.slice(0, -1)); setSkSel(null); }} onClear={() => { setSketches([]); setSkSel(null); }}
+            onDone={() => { setSkSel(null); setTool(null); setDrawOn(false); }} pendingImage={skImage?.data ?? null} onImage={(f) => void onImage(f)} onView={setViewImg} />
+        )}
+        <ImageViewDialog sketch={sketches.find((x) => x.id === viewImg) ?? null} onClose={() => setViewImg(null)} />
+        <CommentViewCard sketch={sketches.find((x) => x.id === viewCmt) ?? null} modelName={(k) => ownerOf(k)?.name} onClose={() => setViewCmt(null)} onGo={focusSketch}
+          onEdit={(id) => { setViewCmt(null); setDrawOn(true); setTool(null); setSkSel(id); setFocusComment((n) => n + 1); }} />
+        {section && !drawOn && (
           <SectionPanel s={section} busy={capsBusy} storey={selStorey} onChange={setSection}
             onFit={() => { const box = viewer.current?.sectionFit(); if (box) setSection((s) => (s ? { ...s, box } : s)); }}
             onStorey={() => void cutStorey()} />
         )}
         {picked && selInfo && (
-          <SelectionPanel sel={selInfo} props={props} stacked={picked.stacked?.length ?? 0} onHideStack={() => void hideStack()} onCenter={centerAt} onHide={(all) => void hideSel(all)} onGhost={(all) => void ghostSel(all)} onClose={() => void clearPick()} />
+          <SelectionPanel sel={selInfo} props={props} onCloud={() => void cloudFromSel()} stacked={picked.stacked?.length ?? 0} onHideStack={() => void hideStack()} onCenter={centerAt} onHide={(all) => void hideSel(all)} onGhost={(all) => void ghostSel(all)} onClose={() => void clearPick()} />
         )}
 
         <div className="card toolbar" onClick={(e) => e.stopPropagation()}>
           <button onClick={() => { setTab("models"); setSheet(true); }}>Modelos</button>
           <button onClick={() => viewer.current?.fit()}>Enquadrar</button>
           <button className={section ? "on" : ""} aria-pressed={!!section} onClick={toggleSection}>Caixa de corte</button>
+          <button className={drawOn ? "on" : ""} aria-pressed={drawOn} onClick={() => setDrawOn((d) => !d)}>Desenhar</button>
           <label className="check"><input type="checkbox" checked={tint} onChange={toggleTint} /> Cor por modelo</label>
         </div>
 

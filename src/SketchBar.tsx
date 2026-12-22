@@ -1,0 +1,152 @@
+// Port of the sketch toolbar of IFC Merger Online (SketchBar.tsx, CommentViewCard.tsx, ImageViewDialog.tsx).
+import { useEffect, useRef, useState } from "react";
+import { KIND_LABEL, type Sketch, type SketchKind } from "./lib/sketch";
+
+const COLORS = ["#ef4444", "#facc15", "#22c55e", "#38bdf8", "#ffffff"];
+const TOOLS: { k: SketchKind; icon: string; hint: string }[] = [
+  { k: "line", icon: "—", hint: "toque no início e no fim" },
+  { k: "arrow", icon: "↗", hint: "toque no início e na ponta; fica de frente para esta vista" },
+  { k: "rect", icon: "▢", hint: "toque em um canto e no canto oposto; fica de frente para esta vista" },
+  { k: "circle", icon: "○", hint: "toque no centro e na borda" },
+  { k: "cloud", icon: "☁", hint: "toque em um canto e no canto oposto; fica de frente para esta vista" },
+  { k: "text", icon: "T", hint: "toque onde o texto deve ficar" },
+  { k: "image", icon: "▣", hint: "cole (Ctrl+V) ou escolha um arquivo, depois toque em um canto e no canto oposto; fica de frente para esta vista" },
+];
+
+interface Props {
+  tool: SketchKind | null; onTool: (k: SketchKind | null) => void; color: string; onColor: (c: string) => void;
+  sketches: Sketch[]; modelName: (key?: string) => string | undefined; selected: string | null; onSelect: (id: string | null) => void;
+  onUpdate: (id: string, patch: Partial<Sketch>) => void; onDelete: (id: string) => void; onFocus: (id: string) => void;
+  onUndo: () => void; onClear: () => void; focusComment: number; onDone: () => void;
+  pendingImage: string | null; onImage: (f: Blob) => void; onView: (id: string) => void;
+}
+
+const Swatches = ({ value, onPick }: { value: string; onPick: (c: string) => void }) => (
+  <div className="swatches">
+    {COLORS.map((c) => <button key={c} type="button" aria-label={`Cor ${c}`} aria-pressed={value === c} className={value === c ? "on" : ""} style={{ background: c }} onClick={() => onPick(c)} />)}
+  </div>
+);
+
+export default function SketchBar(p: Props) {
+  const { tool, onTool, color, onColor, sketches, modelName, selected, onSelect, onUpdate, onDelete, onFocus, onUndo, onClear, focusComment, onDone, pendingImage, onImage, onView } = p;
+  const commentRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { const t = commentRef.current; if (!focusComment || !t) return; t.focus(); t.setSelectionRange(t.value.length, t.value.length); }, [focusComment, selected]);
+  const fileRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (tool !== "image") return;
+    const onPaste = (e: ClipboardEvent) => { const f = [...(e.clipboardData?.items ?? [])].find((i) => i.type.startsWith("image/"))?.getAsFile(); if (f) { e.preventDefault(); onImage(f); } };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [tool, onImage]);
+  const [open, setOpen] = useState(true);
+  const [list, setList] = useState(false);
+  useEffect(() => { if (selected) setOpen(false); }, [selected]);
+  const t = TOOLS.find((x) => x.k === tool);
+  const sel = sketches.find((s) => s.id === selected);
+  return (
+    <>
+      {!sel && (
+        <div className="sketchbar" role="region" aria-label="Rascunhos" onClick={(e) => e.stopPropagation()}>
+          {open && (
+            <div className="card sk-panel">
+              <div className="sk-tools">
+                {TOOLS.map(({ k, icon }) => (
+                  <button key={k} type="button" title={KIND_LABEL[k]} aria-label={KIND_LABEL[k]} aria-pressed={tool === k} className={tool === k ? "on" : ""} onClick={() => onTool(tool === k ? null : k)}>
+                    <span className="ic">{icon}</span><span>{KIND_LABEL[k]}</span>
+                  </button>
+                ))}
+              </div>
+              {tool === "image" && (
+                <div className="sk-image">
+                  {pendingImage ? <img src={pendingImage} alt="Imagem a inserir" /> : <div className="ph" />}
+                  <div>
+                    <button className="ghost" onClick={() => fileRef.current?.click()}>Escolher arquivo</button>
+                    <p className="muted small">{pendingImage ? "Pronta: toque nos dois cantos no 3D." : "ou cole uma figura (Ctrl+V)"}</p>
+                  </div>
+                </div>
+              )}
+              <Swatches value={color} onPick={onColor} />
+              <p className="muted small">{t ? `${KIND_LABEL[t.k]}: ${t.hint}.` : "Escolha uma ferramenta, ou toque num rascunho para editá-lo."}</p>
+              <div className="sk-foot">
+                <div className="sk-list-wrap">
+                  <button className="ghost" disabled={!sketches.length} aria-label="Lista de rascunhos" aria-expanded={list} onClick={() => setList(!list)}>Lista ({sketches.length}) ▾</button>
+                  {list && sketches.length > 0 && (
+                    <div className="card sk-list" role="menu">
+                      {sketches.map((s, i) => (
+                        <button key={s.id} role="menuitem" className={s.id === selected ? "on" : ""} onClick={() => { setList(false); onSelect(s.id); }}>
+                          {s.image ? <img src={s.image} alt="" /> : <span className="dot" style={{ background: s.color }} />}
+                          <span className="txt1">{i + 1}. {KIND_LABEL[s.kind]}{s.text ? ` "${s.text}"` : ""}{s.comment ? ` — ${s.comment}` : ""}<span className="muted"> · {(s.model && modelName(s.model)) || "solto"}</span></span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <button className="icon sm" title="Desfazer" aria-label="Desfazer" onClick={onUndo} disabled={!sketches.length}>↶</button>
+                <button className="icon sm danger" title="Apagar todos" aria-label="Apagar todos" onClick={onClear} disabled={!sketches.length}>🗑</button>
+                <button className="primary sm" onClick={onDone}>✓ Ok</button>
+              </div>
+            </div>
+          )}
+          <button type="button" className="sk-fab" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={open ? "Recolher ferramentas de rascunho" : "Abrir ferramentas de rascunho"}>
+            {open ? "✕" : (t?.icon ?? "✎")}
+          </button>
+        </div>
+      )}
+      <input ref={fileRef} type="file" accept=".bmp,.jpg,.jpeg,.png,image/bmp,image/jpeg,image/png" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) onImage(f); e.target.value = ""; }} />
+      {sel && (
+        <div className="card sk-edit" role="region" aria-label="Editar rascunho" onClick={(e) => e.stopPropagation()}>
+          <div className="sel-head">
+            <b className="txt1">Editar: {KIND_LABEL[sel.kind]} <span className="muted">· {(sel.model && modelName(sel.model)) || "solto"}</span></b>
+            <button className="icon sm" aria-label="Fechar edição" onClick={() => onSelect(null)}>✕</button>
+          </div>
+          <label className="field">Comentário
+            <textarea ref={commentRef} value={sel.comment ?? ""} rows={3} placeholder="Descreva o que precisa ser revisto…" onChange={(e) => onUpdate(sel.id, { comment: e.target.value })} />
+          </label>
+          {sel.kind === "text" && (
+            <label className="field">Texto<input value={sel.text ?? ""} onChange={(e) => onUpdate(sel.id, { text: e.target.value })} /></label>
+          )}
+          <div className="line wrap">
+            <Swatches value={sel.color} onPick={(c) => onUpdate(sel.id, { color: c })} />
+            <button className="ghost" onClick={() => onFocus(sel.id)}>⌖ Ir até</button>
+            {sel.image && <button className="ghost" onClick={() => onView(sel.id)}>Ampliar</button>}
+            <button className="ghost danger" onClick={() => onDelete(sel.id)}>Apagar</button>
+            <button className="primary sm push" onClick={onDone}>✓ Ok</button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Read-only view of a sketch comment opened by clicking it in 3D. */
+export function CommentViewCard({ sketch, modelName, onClose, onGo, onEdit }: { sketch: Sketch | null; modelName: (k?: string) => string | undefined; onClose: () => void; onGo: (id: string) => void; onEdit: (id: string) => void }) {
+  if (!sketch) return null;
+  const owner = modelName(sketch.model);
+  return (
+    <div className="modal" role="dialog" aria-modal="true" aria-label="Comentário do rascunho" onClick={onClose}>
+      <div className="card modal-box" onClick={(e) => e.stopPropagation()}>
+        <h3><span className="dot" style={{ background: sketch.color }} /> {KIND_LABEL[sketch.kind]}{owner && <span className="muted small"> · {owner}</span>}</h3>
+        <p className="pre">{sketch.comment}</p>
+        <div className="line end">
+          <button className="ghost" onClick={() => { onGo(sketch.id); onClose(); }}>Ir até</button>
+          <button className="ghost" onClick={() => onEdit(sketch.id)}>Editar</button>
+          <button className="primary sm" onClick={onClose}>Fechar</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Flat, enlarged view of an image sketch. */
+export function ImageViewDialog({ sketch, onClose }: { sketch: Sketch | null; onClose: () => void }) {
+  if (!sketch?.image) return null;
+  return (
+    <div className="modal" role="dialog" aria-modal="true" aria-label="Imagem do rascunho" onClick={onClose}>
+      <div className="card modal-box wide" onClick={(e) => e.stopPropagation()}>
+        <div className="sel-head"><h3>Imagem do rascunho</h3><button className="icon sm" aria-label="Fechar" onClick={onClose}>✕</button></div>
+        <p className="muted small">{sketch.comment?.trim() || "Sem comentário"}</p>
+        <img className="big" src={sketch.image} alt={sketch.comment || "Imagem do rascunho"} />
+      </div>
+    </div>
+  );
+}

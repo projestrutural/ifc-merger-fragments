@@ -15,10 +15,10 @@ const fmtV = (v: readonly number[] | null) => (v ? v.map(f3).join("; ") : "calcu
 interface Props {
   sel: SelInfo; props: [string, string][];
   onCenter: (p: V3) => void; onHide: (all: boolean) => void; onGhost: (all: boolean) => void; onClose: () => void;
-  stacked: number; onHideStack: () => void;
+  stacked: number; onHideStack: () => void; onCloud: () => void;
 }
 
-export default function SelectionPanel({ sel, props, onCenter, onHide, onGhost, onClose, stacked, onHideStack }: Props) {
+export default function SelectionPanel({ sel, props, onCenter, onHide, onGhost, onClose, stacked, onHideStack, onCloud }: Props) {
   const [tab, setTab] = useState<"local" | "world">("local");
   const local = tab === "local";
   const point = local ? sel.pointLocal : sel.pointScene;
@@ -61,6 +61,7 @@ export default function SelectionPanel({ sel, props, onCenter, onHide, onGhost, 
       <div className="sel-actions">
         <button className="ghost" onClick={() => onCenter(sel.pointLocal)}>⌖ Usar como centro de rotação</button>
         <button className="ghost" disabled={!sel.insertionLocal} onClick={() => sel.insertionLocal && onCenter(sel.insertionLocal)}>⌖ Usar inserção como centro</button>
+        <button className="ghost" onClick={onCloud}>☁ Nuvem neste elemento</button>
         <button className="ghost" onClick={copy}>{copied ? "Copiado" : "Copiar coordenadas"}</button>
       </div>
       <div className="sel-grid">
