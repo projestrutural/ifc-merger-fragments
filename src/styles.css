@@ -321,3 +321,4 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
   .log.open .loghead { width: 100%; text-align: left; padding: 2px 14px 8px; font-weight: 600; }
   .log.open .logbody { overscroll-behavior: contain; padding-bottom: 16px; }
 }
+.gf-hint { margin: 0; padding: 6px 8px; border-radius: 6px; background: var(--soft); }
