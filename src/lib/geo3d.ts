@@ -10,7 +10,7 @@ import { CesiumIonAuthPlugin, ImageOverlayPlugin, XYZTilesOverlay } from "3d-til
 const ESRI_XYZ = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 import type { Viewer } from "../viewer";
 
-export interface Geo3DOpts { token: string; lat: number; lng: number; x: number; y: number; terrain: boolean; buildings: boolean; photo: boolean; opacity: number; dz: number; /** Satellite transparency, applied to the relief and the photorealistic city too. */ groundOpacity?: number }
+export interface Geo3DOpts { token: string; lat: number; lng: number; x: number; y: number; terrain: boolean; buildings: boolean; photo: boolean; opacity: number; dz: number; /** Satellite transparency, applied to the relief and the photorealistic city too. */ groundOpacity?: number; /** Elevation (m) of model Z = 0, when known: the hover label then gives elevations in it. */ cotaZ0?: number }
 export const ION = { terrain: 1, imagery: 2, buildings: 96188, photo: 2275207 } as const;
 const GROUND = 2, D = Math.PI / 180;
 /** Phones have little video memory: coarser tiles and a small cache there (big models + 3D tiles lost the WebGL context). */
@@ -77,6 +77,33 @@ export class Geo3D {
         return false;
       }
     });
+    this.hover();
+  }
+
+  /** With the relief on, a label beside the mouse gives the ground elevation under the pointer. */
+  private hover() {
+    const el = this.v.renderer.domElement, tip = document.createElement("div");
+    tip.className = "elev-tip"; tip.style.display = "none";
+    let raf = 0, last: PointerEvent | null = null;
+    const hide = () => { tip.style.display = "none"; };
+    const run = () => {
+      raf = 0; const e = last, o = this.o;
+      const terrain = this.layers.find((l) => l.kind === "terrain");
+      if (!e || !o || !o.terrain || !terrain || this.autoDz === null || e.buttons) { hide(); return; }
+      if (!tip.parentElement) el.parentElement?.appendChild(tip);
+      const r = el.getBoundingClientRect(), rc = new THREE.Raycaster();
+      rc.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.v.camera);
+      rc.layers.enableAll(); (rc as unknown as { firstHitOnly: boolean }).firstHitOnly = true;
+      const hit = rc.intersectObject(terrain.tiles.group, true)[0]; if (!hit) { hide(); return; }
+      const h = this.v.geoTools.h, org = h.origin(), z = hit.point.y - org.y;
+      const y = h.satY() ?? org.y, ell = hit.point.y - (y + this.autoDz + o.dz); // height above the ellipsoid (Cesium)
+      const f = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      tip.innerHTML = o.cotaZ0 !== undefined ? `Cota <b>${f(o.cotaZ0 + z)} m</b><br><span>Z do modelo ${f(z)} m</span>` : `Altitude <b>${f(ell)} m</b> (elipsoide)<br><span>Z do modelo ${f(z)} m</span>`;
+      tip.style.display = "block";
+      tip.style.left = `${e.clientX - r.left + el.offsetLeft + 14}px`; tip.style.top = `${e.clientY - r.top + el.offsetTop + 14}px`;
+    };
+    el.addEventListener("pointermove", (e) => { if (e.pointerType !== "mouse") return; last = e; if (!raf) raf = requestAnimationFrame(run); });
+    el.addEventListener("pointerleave", () => { last = null; hide(); });
   }
 
   get active() { return this.layers.length > 0; }

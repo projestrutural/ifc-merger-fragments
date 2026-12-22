@@ -39,10 +39,12 @@ export function useGeo(a: { viewer: MutableRefObject<Viewer | null>; models: Mod
   const [credit3d, setCredit3d] = useState<string | null>(null);
   const [height3d, setHeight3d] = useState<number | null>(null);
   const g3 = useRef<Geo3D | null>(null);
+  // Elevation of model Z = 0: given by the user (zeroAt), or the terrain elevation of the first map point less the map's Z.
+  const cotaOf = (g: Geo) => { const gz = groundZOf(g); return g.zeroAt !== undefined ? { cotaZ0: g.zeroAt } : g.terrain !== undefined && gz !== null ? { cotaZ0: g.terrain - gz } : {}; };
   useEffect(() => {
     const v = viewer.current; if (!v) return;
     if (!g3.current) { g3.current = new Geo3D(v); g3.current.onCredit = setCredit3d; g3.current.onNote = say; g3.current.onHeight = setHeight3d; }
-    g3.current.set(geo && token ? { token, lat: geo.lat, lng: geo.lng, x: geo.x, y: geo.y, terrain: v3d.terrain, buildings: v3d.buildings, photo: v3d.photo, opacity: 1 - v3d.transp / 100, groundOpacity: 1 - mapTransp / 100, dz: v3d.dz } : null);
+    g3.current.set(geo && token ? { token, lat: geo.lat, lng: geo.lng, x: geo.x, y: geo.y, terrain: v3d.terrain, buildings: v3d.buildings, photo: v3d.photo, opacity: 1 - v3d.transp / 100, groundOpacity: 1 - mapTransp / 100, dz: v3d.dz, ...cotaOf(geo) } : null);
   }, [geo, token, v3d, mapTransp]); // eslint-disable-line react-hooks/exhaustive-deps
   // Height check: when the map (satellite and 3D terrain) has its own Z, the models' ground may not sit on it.
   // The user is told and chooses whether the models move (DZ of every model), as asked.
