@@ -869,7 +869,7 @@ export default function App() {
           <ZenButton />
         </div>
 
-        {measureOn && <MeasurePanel viewer={() => viewer.current} setPick={(f) => { geoPick.current = f; }} onClose={() => setMeasureOn(false)} />}
+        {measureOn && <MeasurePanel viewer={() => viewer.current} setPick={(f) => { geoPick.current = f; }} onClose={() => setMeasureOn(false)} onSave={(l) => { setSketches((x) => [...x, ...l]); say(`📏 ${l.length} medida(s) salva(s) como comentário.`); }} />}
         <LogBox log={log} open={logOpen} setOpen={setLogOpen} />
         <ViewNotices models={models} onGenerate={(m) => void generate3d(m)} onChoose={(m) => { setSel(m.id); setTab("elements"); setSheet(true); }} />
         <HeightNotice g={geoS} />
