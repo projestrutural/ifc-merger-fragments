@@ -3,6 +3,8 @@ import { Viewer, type Background, type Floor, type FloorImage, type GroundInfo, 
 import type { Placement } from "./lib/ifc-merge";
 import { loadProject, newProjectId, saveProject, storageInfo, type StoredProject } from "./lib/store";
 import ProjectsDialog from "./ProjectsDialog";
+import { useExport } from "./useExport";
+import PackageDialog from "./Package";
 import { useCompare } from "./useCompare";
 import { parseReviews } from "./lib/review";
 import { CompareDialog, ComparePanel, DiffElementCard, ReviewList } from "./Compare";
@@ -110,8 +112,6 @@ export default function App() {
     if (box) setSection({ box, show: true, fill: true, hatch: false });
     else say("Adicione um modelo para usar a caixa de corte.", "warn");
   };
-  const [merged, setMerged] = useState<{ bytes: Uint8Array; name: string; entities: number } | null>(null);
-  const [merging, setMerging] = useState(false);
   const [project, setProject] = useState<{ id: string; title: string; created?: number; saved?: string }>({ id: newProjectId(), title: "Novo projeto" });
   const [projOpen, setProjOpen] = useState(false);
   const [resume, setResume] = useState<StoredProject | null>(null);
@@ -131,6 +131,10 @@ export default function App() {
   const cmp = useCompare({ viewer, models, modelsRef, setModels, patch, setPlacement, say, removeModel: removeQuiet, setSketches, tint, wasm: new URL("wasm/", base()).href, projectTitle: project.title,
     select: (modelId, localId) => { void viewer.current?.pickById(modelId, localId).then((p) => showPickedRef.current(p)); } });
   const showPickedRef = useRef<(p: Picked | null) => Promise<void>>(async () => {});
+  const worldSketchesRef = useRef<Sketch[]>([]);
+  const exp = useExport({ viewer, models, modelsRef, say, title: project.title, getSketches: () => worldSketchesRef.current, reviews: cmp.reviews, reviewTopics: cmp.reviewTopics, wasm: new URL("wasm/", base()).href });
+  const { merged, merging } = exp;
+  const setMerged = exp.setMerged;
 
   useEffect(() => {
     let v: Viewer;
@@ -519,6 +523,7 @@ export default function App() {
   const ownerOf = (key?: string) => (key ? models.find((m) => m.id === key) : undefined);
   const ownSketch = (sk: Sketch, modelId: string | null) => { const m = modelId ? models.find((x) => x.id === modelId) : undefined; return m ? attachSketch(sk, m.id, m.placement) : sk; };
   const worldSketches = useMemo(() => sketches.filter((x) => !x.model || ownerOf(x.model)?.visible !== false).map((x) => sketchInWorld(x, ownerOf(x.model)?.placement)), [sketches, models]);
+  worldSketchesRef.current = worldSketches;
   useEffect(() => { viewer.current?.setSketches(cmp.diffMarks.length ? [...worldSketches, ...cmp.diffMarks] : worldSketches, drawOn ? skSel : null); }, [worldSketches, drawOn, skSel, cmp.diffMarks]);
   const onImage = useCallback(async (f: Blob) => {
     try {
@@ -576,35 +581,6 @@ export default function App() {
     await clearPick();
     await applyFilters(m, { ...f, ids: [...new Set([...(f.ids ?? []), ...ids])] });
     say(`🙈 Ocultados ${ids.length} elementos sobrepostos neste ponto`);
-  };
-
-  const merge = async () => {
-    const ready = models.filter((m) => m.frag);
-    if (!ready.length || merging) return;
-    setMerging(true);
-    const t0 = performance.now();
-    say(`Gerando o IFC final de ${ready.length} modelo(s)…`);
-    try {
-      const files = await Promise.all(ready.map(async (m) => ({ name: m.name, bytes: new Uint8Array(await m.ifc.arrayBuffer()), placement: m.placement, excludedIds: m.excluded })));
-      const w = new Worker(new URL("./workers/merge.worker.ts", import.meta.url), { type: "module" });
-      const r = await new Promise<MergeReply>((ok) => { w.onmessage = (e) => ok(e.data); w.onerror = (e) => ok({ ok: false, message: e.message || "o processo de merge parou (memória insuficiente?)" }); w.postMessage({ files } satisfies MergeJob, files.map((f) => f.bytes.buffer)); });
-      w.terminate();
-      if (!r.ok) throw new Error(r.message);
-      r.log.forEach((l) => say(l));
-      const name = ready.length === 1 ? ready[0].name.replace(/\.ifc$/i, "_editado.ifc") : (project.title ? `${project.title}_merged_output.ifc` : "merged_output.ifc");
-      setMerged({ bytes: r.bytes, name, entities: r.entityCount });
-      say(`IFC final pronto em ${s(performance.now() - t0)} · ${r.entityCount.toLocaleString("pt-BR")} entidades · ${mb(r.bytes.length)}. A vista já mostra o resultado.`, "ok");
-    } catch (e) { say(`O merge falhou: ${e instanceof Error ? e.message : e}`, "err"); }
-    setMerging(false);
-  };
-
-  const download = () => {
-    if (!merged) return;
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([merged.bytes], { type: "application/x-step" }));
-    a.download = merged.name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   };
 
   const cur = models.find((m) => m.id === sel) ?? null;
@@ -670,8 +646,9 @@ export default function App() {
             <button className="ghost-btn" onClick={() => setLookOpen((o) => !o)}>Aparência</button>
             {lookOpen && <AppearanceMenu dark={dark} setDark={setDark} bg={bg} setBg={setBg} grid={grid} setGrid={setGrid} floor={floor} setFloor={setFloor} groundLevel={groundLevel} setGroundLevel={setGroundLevel} groundAuto={groundAuto} say={say} modelsCenter={() => viewer.current?.modelsCenter() ?? [0, 0]} />}
           </div>
-          <button className="primary" disabled={!models.length || busy || merging} onClick={merge}>{merging ? "Gerando…" : models.length === 1 ? "Gerar IFC" : "Iniciar merge"}</button>
-          {merged && <button className="accent" onClick={download}>Baixar IFC</button>}
+          <button className="primary" disabled={!models.length || busy || merging} onClick={() => void exp.merge()}>{merging ? "Gerando…" : models.length === 1 ? "Gerar IFC" : "Iniciar merge"}</button>
+          {merged && <button className="accent" onClick={exp.download}>Baixar IFC</button>}
+          {merged && <button className="ghost-btn" onClick={exp.send} aria-label="Enviar arquivo">📤 Enviar…</button>}
         </div>
       </header>
 
@@ -833,6 +810,7 @@ export default function App() {
             </div>
           </div>
         )}
+        {exp.pkgOpen && <PackageDialog count={exp.extras} onClose={() => exp.setPkgOpen(false)} build={exp.buildPackage} onDownload={exp.onPkgDownload} onSend={exp.onPkgSend} />}
         {cmp.cmpAsk && <CompareDialog onClose={() => cmp.setCmpAsk(false)} onCompare={(a, b) => void cmp.startCompare(a, b, "manual")} models={models.map((i) => ({ id: i.id, name: i.name, ready: !!i.frag, types: [...new Set((i.meta ?? []).map((x) => x.type))] }))} />}
         {picked && selInfo && !cmp.cmpFocus && (
           <SelectionPanel sel={selInfo} props={props} onReference={() => { const b = selInfo.boxLocal; setRefs((r) => ({ ...r, [picked.modelId]: { x: b.center[0]!, y: b.center[1]!, sx: b.max[0]! - b.min[0]!, sy: b.max[1]! - b.min[1]! } })); say(`📌 Referência de encaixe marcada: ${selInfo.type} ${selInfo.name}`); }} onCloud={() => void cloudFromSel()} stacked={picked.stacked?.length ?? 0} onHideStack={() => void hideStack()} onCenter={centerAt} onHide={(all) => void hideSel(all)} onGhost={(all) => void ghostSel(all)} onClose={() => void clearPick()} />
@@ -842,7 +820,8 @@ export default function App() {
           ? <>{snapNote ? <b className="snap">🧲 {snapNote} · </b> : null}Arraste no 3D para mover <b>{models.find((m) => m.id === sel)!.name}</b> na horizontal · <b>Shift</b> ao começar: na vertical · <b>Ctrl+Z</b> desfaz · <b>Esc</b> sai</>
           : <>Escolha na lista de modelos qual mover · <b>Esc</b> sai</>}</div>}
         <div className="card toolbar" onClick={(e) => e.stopPropagation()}>
-          <button onClick={() => { setTab("models"); setSheet(true); }}>Modelos</button>
+          <button className={exp.resultReady && exp.view === "models" ? "on" : ""} onClick={() => { setTab("models"); setSheet(true); exp.setView("models"); }}>Modelos</button>
+          {exp.resultReady && <button className={exp.view === "result" ? "on" : ""} aria-pressed={exp.view === "result"} onClick={() => exp.setView("result")}>Resultado</button>}
           <button onClick={() => viewer.current?.fit()}>Enquadrar</button>
           <button className={section ? "on" : ""} aria-pressed={!!section} onClick={toggleSection}>Caixa de corte</button>
           <button className={moveOn ? "on" : ""} aria-pressed={moveOn} disabled={!models.length} onClick={() => setMoveOn((o) => !o)} title="Arraste um modelo no 3D para reposicioná-lo">Mover modelo</button>
