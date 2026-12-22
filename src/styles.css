@@ -276,3 +276,32 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
 .side.side-hidden .side-hide { right: 6px; }
 @media (max-width: 760px) { .side-grip-wrap { display: none; } .side.side-hidden { width: auto; max-height: none; } .side.side-hidden > :not(.side-grip-wrap) { display: revert; } }
 .side > .seg.tabs { margin-right: 26px; }
+/* Celular (IFC Merger Online): só ícones na barra, painéis embaixo, Log com duas linhas, ponto laranja de Gerar 3D,
+   barra de ferramentas compacta e botão para ampliar a vista. */
+.zen-btn, .log-last { display: none; }
+.help-btn { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
+@media (max-width: 767px) {
+  .top { gap: 6px; }
+  .brand { flex: 1; } .brand .title { width: 100%; max-width: 46vw; font-size: 14px; } .logo { width: 30px; height: 30px; font-size: 12px; }
+  .actions { gap: 2px; } .actions .lbl { display: none; }
+  .actions .ghost-btn, .actions .primary, .actions .accent { height: 36px; min-width: 36px; padding: 0 8px; font-size: 16px; border-radius: 10px; }
+  .side, .side.side-hidden { width: auto; }
+  .side-hide { display: none; }
+  .toolbar { left: 8px; right: 150px; top: 8px; bottom: auto; transform: none; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; border-radius: 14px; padding: 4px; }
+  .toolbar::-webkit-scrollbar { display: none; }
+  .toolbar button { padding: 6px 9px; font-size: 12px; white-space: nowrap; flex: none; }
+  .toolbar .check { white-space: nowrap; font-size: 12px; flex: none; }
+  .zen-btn { display: inline-block; font-size: 16px !important; order: -1; }
+  .log { display: block; left: 8px; right: 150px; top: 52px; bottom: auto; max-width: none; font-size: 11px; }
+  .log .loghead { display: none; } .log.open .loghead { display: block; }
+  .log-last { display: block; padding: 4px 8px; cursor: pointer; } .log-last > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .log-last > div + div { opacity: .6; }
+  .log-grip { display: none; }
+  .handle { position: relative; }
+  .handle.dot::after { content: ""; position: absolute; right: -14px; top: -3px; width: 10px; height: 10px; border-radius: 50%; background: #f97316; box-shadow: 0 0 0 2px var(--card); }
+  .geo-menu, .pop { position: fixed; left: 8px; right: 8px; top: 60px; width: auto; max-height: calc(100vh - 80px); overflow-y: auto; }
+  .geo-fit { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-height: 55%; }
+  .sat-credit { bottom: auto; top: 96px; right: 8px; }
+  body.zen .top, body.zen .side, body.zen .log, body.zen .sat-credit { display: none; }
+  body.zen .toolbar { right: auto; } body.zen .toolbar > :not(.zen-btn) { display: none; }
+}
