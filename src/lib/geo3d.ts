@@ -117,12 +117,18 @@ export class Geo3D {
 
   set(o: Geo3DOpts | null) {
     const on = !!o && !!o.token && (o.terrain || o.buildings || o.photo);
-    const key = on ? [o!.token, o!.lat.toFixed(7), o!.lng.toFixed(7), o!.terrain || o!.buildings, o!.buildings, o!.photo].join("|") : "";
+    // The map re-centring on the models moves its reference point a little: that only re-places the tiles
+    // (a new east/north frame); reloading them all (and hiding them while the ground is searched) is for a new place.
+    const key = on ? [o!.token, o!.terrain || o!.buildings, o!.buildings, o!.photo].join("|") : "";
+    const prev = this.o;
     this.o = on ? o : null;
-    if (key !== this.key) {
+    const far = !!prev && !!o && Math.hypot((o.lat - prev.lat) * 111000, (o.lng - prev.lng) * 111000 * Math.cos(o.lat * D)) > 3000;
+    if (key !== this.key || far) {
       this.key = key;
       this.dispose();
       if (on) this.build(o!);
+    } else if (on && prev && (prev.lat !== o!.lat || prev.lng !== o!.lng)) {
+      new TilesRenderer().ellipsoid.getEastNorthUpFrame(o!.lat * D, o!.lng * D, 0, this.frame); this.frame.invert();
     }
     this.v.minFar = on ? 30000 : 0;
     for (const l of this.layers) this.style(l);
