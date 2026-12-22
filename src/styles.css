@@ -348,3 +348,13 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
 }
 .elev-tip { position: absolute; z-index: 25; pointer-events: none; padding: 4px 8px; border-radius: 6px; background: rgba(15,20,28,.85); color: #fff; font-size: 12px; line-height: 1.35; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
 .elev-tip span { color: #aab3c0; font-size: 11px; }
+.followup { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--rule); border-radius: 8px; padding: 8px; }
+.followup .seg.prio button { font-size: 12px; }
+.fu-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 6px; } .fu-grid input, .followup input { min-width: 0; width: 100%; box-sizing: border-box; } .fu-grid input[readonly] { opacity: .7; }
+@media (max-width: 480px) { .fu-grid { grid-template-columns: 1fr; } }
+.prio-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+.prio-tag { display: inline-block; padding: 1px 8px; border-radius: 999px; color: #fff; font-size: 11px; font-weight: 600; margin-right: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { padding: 3px 9px; border-radius: 999px; border: 1px solid var(--rule); background: var(--card); color: var(--ink); font-size: 12px; }
+.chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.sk-edit { max-height: calc(100% - 96px); overflow-y: auto; }
