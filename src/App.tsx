@@ -5,7 +5,7 @@ import { loadProject, newProjectId, saveProject, storageInfo, type StoredProject
 import ProjectsDialog from "./ProjectsDialog";
 import { useExport } from "./useExport";
 import { useGeo } from "./useGeo";
-import { LogBox, SideGrip, ZenButton } from "./Panels";
+import { HelpOverlay, LogBox, SideGrip, ZenButton } from "./Panels";
 import GeoMenu from "./GeoMenu";
 import GeoFitPanel from "./GeoFitPanel";
 import { parseGeo } from "./lib/geo";
@@ -121,6 +121,7 @@ export default function App() {
   const [project, setProject] = useState<{ id: string; title: string; created?: number; saved?: string }>({ id: newProjectId(), title: "Novo projeto" });
   const [projOpen, setProjOpen] = useState(false);
   const [resume, setResume] = useState<StoredProject | null>(null);
+  const [help, setHelp] = useState(false);
   const [sheet, setSheet] = useState(() => !matchMedia("(max-width: 767px)").matches);
   const queue = useRef<Promise<void>>(Promise.resolve());
 
@@ -677,7 +678,7 @@ export default function App() {
           <button className="primary" disabled={!models.length || busy || merging} onClick={() => void exp.merge()} aria-label="Gerar IFC">⚙<span className="lbl"> {merging ? "Gerando…" : models.length === 1 ? "Gerar IFC" : "Iniciar merge"}</span></button>
           {merged && <button className="accent" onClick={exp.download} aria-label="Baixar IFC">⬇<span className="lbl"> Baixar IFC</span></button>}
           {merged && <button className="ghost-btn" onClick={exp.send} aria-label="Enviar arquivo">📤<span className="lbl"> Enviar…</span></button>}
-          <a className="ghost-btn help-btn" href="?ajuda" target="_blank" rel="noreferrer" aria-label="Ajuda">❔<span className="lbl"> Ajuda</span></a>
+          <button className="ghost-btn help-btn" onClick={() => setHelp(true)} aria-label="Ajuda">❔<span className="lbl"> Ajuda</span></button>
         </div>
       </header>
 
@@ -864,6 +865,7 @@ export default function App() {
         </div>
 
         <LogBox log={log} open={logOpen} setOpen={setLogOpen} />
+        {help && <HelpOverlay onClose={() => setHelp(false)} />}
       </main>
       {projOpen && (
         <ProjectsDialog current={project.id} busy={busy} onClose={() => setProjOpen(false)}
