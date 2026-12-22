@@ -327,7 +327,11 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
 .gf-hint { margin: 0; padding: 6px 8px; border-radius: 6px; background: var(--soft); }
 .height-notice { top: auto; bottom: 72px; } @media (max-width: 767px) { .height-notice { bottom: 136px; } }
 /* Encaixar no mapa → Por pontos: model (3D) and map side by side; on a phone, model on top and map below. */
-.stage.split .canvas { right: 50%; }
+.stage.split .canvas { right: 50%; bottom: 36%; }
+.section-view { position: absolute; left: 0; width: 50%; bottom: 0; height: 36%; z-index: 20; border-top: 2px solid var(--rule); background: #161c24; }
+.section-view .pane-tag { left: 50%; }
+.sv-side { position: absolute; right: 8px; top: 6px; font-size: 11px; padding: 3px 8px; }
+.stage.split .viewcube { right: calc(50% + 12px) !important; } /* the model window keeps its view cube */
 .map-pick { position: absolute; top: 0; right: 0; bottom: 0; width: 50%; z-index: 20; border-left: 2px solid var(--rule); background: #1e2531; touch-action: none; }
 .map-pick.expect { border-left-color: #22d3ee; box-shadow: inset 0 0 0 2px #22d3ee; }
 .map-pick-cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; }
@@ -335,15 +339,17 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
 .map-pick-zoom { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 4px; }
 .map-pick-zoom .icon { background: var(--card); color: var(--ink); border: 1px solid var(--rule); width: 30px; height: 30px; border-radius: 8px; font-size: 16px; }
 .pane-tag { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); padding: 3px 10px; border-radius: 999px; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; pointer-events: none; white-space: nowrap; }
-.stage.split::after { content: "🏢 Modelo"; position: absolute; left: 25%; top: 8px; transform: translateX(-50%); padding: 3px 10px; border-radius: 999px; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; pointer-events: none; z-index: 19; }
-.stage.split.want-model::after { content: "🏢 Modelo — marque aqui o ponto"; background: #c2410c; }
+.stage.split::after { content: "🏢 Planta"; position: absolute; left: calc(25% + 144px); top: 8px; transform: translateX(-50%); padding: 3px 10px; border-radius: 999px; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; pointer-events: none; z-index: 19; }
+.stage.split.want-model::after { content: "🏢 Planta — marque aqui o ponto"; background: #c2410c; }
 .map-pick.expect .pane-tag { background: #0e7490; }
 @media (max-width: 767px), (orientation: portrait) and (max-width: 1024px) {
-  .stage.split .canvas { right: 0; bottom: 50%; }
-  .map-pick { left: 0; width: auto; top: 50%; border-left: 0; border-top: 2px solid var(--rule); }
+  .stage.split .canvas { right: 0; bottom: 60%; }
+  .section-view { width: auto; right: 0; top: 40%; bottom: auto; height: 18%; }
+  .stage.split .viewcube { right: 12px !important; }
+  .map-pick { left: 0; width: auto; top: 58%; border-left: 0; border-top: 2px solid var(--rule); }
   .stage.split::after { left: 50%; top: 62px; }
-  .stage.split .geo-fit { top: auto; bottom: calc(50% + 6px); max-height: 19%; }
-  .stage.split.want-model::after { content: "🏢 Marque no modelo"; }
+  .stage.split .geo-fit { top: auto; bottom: calc(60% + 6px); max-height: 16%; }
+  .stage.split.want-model::after { content: "🏢 Marque na planta"; }
   .stage.split .geo-fit .gf-hint { display: none; } /* the window labels say where to tap */
 }
 .elev-tip { position: absolute; z-index: 25; pointer-events: none; padding: 4px 8px; border-radius: 6px; background: rgba(15,20,28,.85); color: #fff; font-size: 12px; line-height: 1.35; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.3); }

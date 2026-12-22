@@ -5,6 +5,7 @@ import type { Viewer } from "./viewer";
 import type { Model } from "./model";
 import { enToWorld, worldToLatLng, type Geo } from "./lib/geo";
 import MapPickWindow from "./MapPickWindow";
+import SectionView from "./SectionView";
 import { terrainElevation } from "./lib/satellite";
 import { fitRigid, geoFromRigid, isSiteRef, worldToEN, type ScanHit, type XY } from "./lib/geo-fit";
 import type { SatTile } from "./lib/sat-layer";
@@ -83,7 +84,16 @@ export default function GeoFitPanel({ geo, onChange, onUndo, onLog, onClose, tra
     const v = viewer(); if (!split || !v) return;
     const stage = v.renderer.domElement.closest(".stage");
     stage?.classList.add("split"); v.noGround = true; v.request();
-    return () => { stage?.classList.remove("split", "want-model"); v.noGround = false; v.request(); };
+    // The model window shows the plan (from above, fitted to the models); the camera comes back afterwards.
+    const saved = v.camView(), b = v.geoTools.planBox();
+    const t = setTimeout(() => {
+      if (!b) return;
+      const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2, el = v.renderer.domElement;
+      const asp = Math.max(el.clientWidth, 1) / Math.max(el.clientHeight, 1), tan = Math.tan((v.camera.fov * Math.PI) / 360);
+      const d = (Math.max((b.maxY - b.minY) / 2, (b.maxX - b.minX) / 2 / asp) / tan) * 1.2 + 5, ty = Number(saved.target[1]);
+      v.lookFrom([cx, ty + d, -cy + 0.001], [cx, ty, -cy]);
+    }, 80);
+    return () => { clearTimeout(t); stage?.classList.remove("split", "want-model"); v.noGround = false; v.lookFrom(saved.position, saved.target); v.request(); };
   }, [split]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const stage = viewer()?.renderer.domElement.closest(".stage");
@@ -170,17 +180,20 @@ export default function GeoFitPanel({ geo, onChange, onUndo, onLog, onClose, tra
   const zOk = !!zState?.input.trim() && Number.isFinite(zNum);
   const status = picking === "model" ? "Marque no modelo…" : picking === "map" ? "Marque no mapa…" : fit ? `erro ${fmt(fit.rms)} m` : "";
 
-  const mapWin = split && <MapPickWindow tiles={() => viewer()?.satTiles() ?? []} start={mapStart} expect={picking === "map"}
+  const lv = split ? viewer()?.geoTools.h.satY() ?? null : null, org = viewer()?.geoTools.h.origin();
+  const lvLabel = lv !== null && org ? `Terreno locado em Z = ${fmt(lv - org.y)} m${geo.terrain !== undefined ? ` (cota ${fmt(geo.terrain)} m)` : ""}` : "";
+  const secWin = split && <SectionView viewer={viewer} levelY={lv} label={lvLabel} redraw={geo} />;
+  const mapWin = split && <MapPickWindow tiles={() => viewer()?.satTiles() ?? []} site={{ lat: geo.lat, lng: geo.lng }} start={mapStart} expect={picking === "map"}
         marks={pairs.flatMap((p, i) => (p.map ? [{ ...worldToEN(geo, p.map), n: i + 1, color: "#22d3ee" }] : []))}
         onPick={(en) => { const w = enToWorld(geoRef.current, en.x, en.y); addPoint("map", { x: w.x, y: w.y }); }} />;
   if (min) return (<>
-    {mapWin}
+    {mapWin}{secWin}
     <button className="card geo-fit-min" onClick={() => setMin(false)} aria-label="Abrir encaixe no mapa">
       📍 <b>Encaixar no mapa</b>{pairs.length > 0 && <span className="muted"> · {pairs.length} {pairs.length === 1 ? "par" : "pares"}</span>}{status && <span className="muted"> · {status}</span>} ▾
     </button>
   </>);
   return (<>
-    {mapWin}
+    {mapWin}{secWin}
     <div className="card geo-fit" role="dialog" aria-label="Encaixar no mapa" onClick={(e) => e.stopPropagation()}>
       <div className="gf-head">
         <b>Encaixar no mapa</b>
@@ -196,7 +209,7 @@ export default function GeoFitPanel({ geo, onChange, onUndo, onLog, onClose, tra
       {transpOpen && <><Transp label="Modelo" value={transp} onChange={onTransp} /><Transp label="Satélite" value={mapTransp} onChange={onMapTransp} /></>}
       {tab === "pts" ? (
         <>
-          {picking && <p className="gf-hint small">{picking === "model" ? <>① Marque o ponto na janela do <b style={{ color: "#f97316" }}>modelo</b></> : <>② Marque o mesmo ponto na janela do <b style={{ color: "#0891b2" }}>mapa</b></>}. Segure e arraste para ver a lupa; solte para marcar. No mapa, arraste para mover e use a roda ou dois dedos para aproximar.</p>}
+          {picking && <p className="gf-hint small">{picking === "model" ? <>① Marque o ponto na <b style={{ color: "#f97316" }}>planta</b> do modelo</> : <>② Marque o mesmo ponto na janela do <b style={{ color: "#0891b2" }}>mapa</b></>}. Segure e arraste para ver a lupa; solte para marcar. No mapa, arraste para mover e use a roda ou dois dedos para aproximar.</p>}
           {help && <p className="muted small">Clique um ponto no modelo (laranja) e depois o mesmo ponto no satélite (azul). Use 2 ou mais pares, bem afastados, em coisas que já existem no local. O 1º ponto no satélite também define a cota Z.</p>}
           {pairs.length > 0 && (
             <ul className="gf-pairs">
