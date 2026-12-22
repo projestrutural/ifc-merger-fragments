@@ -204,3 +204,16 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
 .accent-text { color: var(--accent); }
 .row-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; } .row-btns .ghost-btn { height: 30px; font-size: 12px; border: 1px solid var(--rule); }
 .move-hint .snap { color: var(--go); }
+
+/* Materiais */
+.bom { display: grid; gap: 8px; } .bom select, .bom input { height: 30px; padding: 0 8px; border: 1px solid var(--rule); border-radius: 6px; font-size: 12px; background: var(--card); color: var(--ink); min-width: 0; }
+.bom .seg button { font-size: 11px; padding: 6px 4px; }
+.bom-items { max-height: 260px; overflow-y: auto; display: grid; gap: 4px; padding: 4px; border: 1px solid var(--rule); border-radius: 8px; }
+.bom-item { display: grid; gap: 3px; padding: 6px; border: 1px solid var(--rule); border-radius: 6px; font-size: 12px; } .bom-item .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tiny { font-size: 10px; } .block { display: block; } .pad { padding: 12px; } .wide { width: 100%; }
+.bom-params { display: grid; gap: 6px; } .bom-params label { display: grid; gap: 2px; } .bom-params p { margin: 0; }
+.bom-result { display: grid; gap: 8px; }
+.bom-table { width: 100%; border-collapse: collapse; font-size: 11px; } .bom-table caption { text-align: left; font-weight: 600; color: var(--accent); padding-bottom: 4px; }
+.bom-table th { text-align: right; color: var(--muted); font-weight: 500; padding: 3px 0 3px 6px; } .bom-table th:first-child { text-align: left; padding-left: 0; }
+.bom-table td { border-top: 1px solid var(--rule); padding: 3px 0; } .bom-table td.num { text-align: right; font-family: ui-monospace, monospace; padding-left: 6px; white-space: nowrap; }
+.bom-table tr.bold td { font-weight: 600; } .bom-table tr.storey td { border-top: 2px solid var(--rule); padding-top: 8px; font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--accent); }
