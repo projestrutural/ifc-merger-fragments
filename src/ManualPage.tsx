@@ -6,13 +6,8 @@ import type { Block, Chapter } from "./lib/manual/types";
 import "./manual.css";
 
 const base = () => new URL(".", location.href).href;
-const cache = new Map<string, Promise<string>>();
-/** Screenshot as a data URL (stored as base64 text). */
-const imageUrl = (id: string) => {
-  let p = cache.get(id);
-  if (!p) { p = fetch(new URL(`manual/${id}.txt`, base())).then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status))))).then((t) => `data:image/webp;base64,${t.trim()}`); cache.set(id, p); }
-  return p;
-};
+/** Screenshot file (public/manual/<id>.webp); a missing one is simply left out. */
+const imageUrl = (id: string) => new URL(`manual/${id}.webp`, base()).href;
 
 function Rich({ text }: { text: string }) {
   return <>{text.split("**").map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part))}</>;
@@ -20,14 +15,13 @@ function Rich({ text }: { text: string }) {
 
 function Shot({ id, caption, onZoom }: { id: string; caption: string; onZoom: (u: string) => void }) {
   const im = MANUAL_IMAGES[id];
-  const [src, setSrc] = useState<string | null>(null);
-  useEffect(() => { let ok = true; if (im) imageUrl(id).then((u) => { if (ok) setSrc(u); }, () => undefined); return () => { ok = false; }; }, [id, im]);
-  if (!im) return null;
-  const cap = im.caption ?? caption;
+  const [missing, setMissing] = useState(false);
+  if (!im || missing) return null;
+  const cap = im.caption ?? caption, src = imageUrl(id);
   return (
     <figure className="m-fig">
-      <button type="button" className="m-shot" style={{ maxWidth: im.w, aspectRatio: `${im.w} / ${im.h}` }} onClick={() => src && onZoom(src)} aria-label={`Ampliar imagem: ${cap}`}>
-        {src && <img src={src} alt={cap} width={im.w} height={im.h} />}
+      <button type="button" className="m-shot" style={{ maxWidth: im.w, aspectRatio: `${im.w} / ${im.h}` }} onClick={() => onZoom(src)} aria-label={`Ampliar imagem: ${cap}`}>
+        <img src={src} alt={cap} width={im.w} height={im.h} loading="lazy" decoding="async" onError={() => setMissing(true)} />
       </button>
       <figcaption>{cap}</figcaption>
     </figure>
@@ -69,13 +63,13 @@ export default function ManualPage() {
   useEffect(() => { document.title = `${MANUAL_TITLE} · ${MANUAL_APP}`; try { document.documentElement.dataset.theme = localStorage.getItem("ifm-theme") === "dark" ? "dark" : "light"; } catch { /* none */ } }, []);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") setZoom(null); }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, []);
   /** PDF: every screenshot is loaded first, then the browser's print dialog (Salvar como PDF). */
-  const print = async () => { setQuery(""); await Promise.all(Object.keys(MANUAL_IMAGES).map((id) => imageUrl(id).catch(() => ""))); setTimeout(() => window.print(), 600); };
+  const print = () => { setQuery(""); document.querySelectorAll<HTMLImageElement>(".m-shot img").forEach((i) => { i.loading = "eager"; }); setTimeout(() => window.print(), 1500); };
   return (
     <div className="manual">
       <header className="m-head">
         <div className="m-brand"><div className="logo">JB</div><div><h1>{MANUAL_TITLE}</h1><p className="muted small mono">{MANUAL_APP} · {MANUAL_DATE}</p></div></div>
         <div className="m-actions">
-          <button className="ghost-btn" onClick={() => void print()} aria-label="Imprimir ou salvar o manual em PDF">⬇ PDF</button>
+          <button className="ghost-btn" onClick={print} aria-label="Imprimir ou salvar o manual em PDF">⬇ PDF</button>
           <a className="primary m-back" href={base()} aria-label="Voltar ao aplicativo">← Aplicativo</a>
         </div>
         <div className="m-search">

@@ -1,5 +1,4 @@
-/** Manual screenshots of this version, stored as base64 WebP text in public/manual/<id>.txt (GitHub tooling here only
- *  pushes text), with fixed sizes so the page never jumps while they load. A caption here replaces the chapter's. */
+/** Manual screenshots of this version, files public/manual/<id>.webp, with fixed sizes so the page never jumps while they load. A caption here replaces the chapter's. */
 export type ManualImage = { w: number; h: number; caption?: string };
 
 export const MANUAL_IMAGES: Record<string, ManualImage> = {
