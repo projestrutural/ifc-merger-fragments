@@ -368,3 +368,13 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
 .chip input[type=checkbox] { margin: 0 3px 0 0; vertical-align: -1px; accent-color: #fff; }
 label.chip { cursor: pointer; }
 @media (max-width: 767px) { .sk-filter { right: auto; left: 0; } }
+.plan-storey { position: absolute; z-index: 21; top: 40px; left: calc(25% + 144px); transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; border-radius: 999px; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; }
+.plan-storey select { height: 26px; border-radius: 999px; border: 0; padding: 0 8px; background: var(--card); color: var(--ink); max-width: 14rem; }
+@media (max-width: 767px), (orientation: portrait) and (max-width: 1024px) { .plan-storey { left: 50%; top: 94px; } }
+.sv-pair { position: absolute; left: 8px; bottom: 8px; display: flex; align-items: flex-end; gap: 6px; padding: 6px 8px; border-radius: 8px; background: rgba(0,0,0,.65); color: #e8ecf2; font-size: 11px; }
+.sv-pair label { display: grid; gap: 2px; } .sv-pair input { width: 5.5rem; height: 26px; padding: 0 6px; border-radius: 6px; border: 1px solid #3a4556; background: #161c24; color: #fff; font-size: 12px; }
+.sv-pair span { padding-bottom: 5px; }
+.gf-coords summary { cursor: pointer; color: var(--muted); }
+.gf-coords table { width: 100%; border-collapse: collapse; font-family: ui-monospace, monospace; font-size: 10.5px; }
+.gf-coords th { text-align: left; font-weight: 600; color: var(--muted); font-family: system-ui, sans-serif; }
+.gf-coords td, .gf-coords th { padding: 2px 3px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
