@@ -1,6 +1,6 @@
 // Projects saved in this browser (IndexedDB): the original IFC (for the merge) and its converted .frag (for the view).
 export interface StoredModel { id: string; name: string; ifc: Blob; frag: Blob; placement: Placement; hiddenCats: string[]; color: string; visible: boolean; opacity?: number; filters?: ElementFilters; ghost?: number[] }
-export interface StoredProject { id: string; title: string; updated: number; models: StoredModel[]; theme?: "light" | "dark"; section?: { box: { min: [number, number, number]; max: [number, number, number] }; show: boolean; fill: boolean; hatch: boolean }; sketches?: import("./sketch").Sketch[] }
+export interface StoredProject { id: string; title: string; updated: number; created?: number; models: StoredModel[]; theme?: "light" | "dark"; section?: { box: { min: [number, number, number]; max: [number, number, number] }; show: boolean; fill: boolean; hatch: boolean }; sketches?: import("./sketch").Sketch[] }
 import type { Placement } from "./ifc-merge";
 import type { ElementFilters } from "./ifc-categories";
 
@@ -34,3 +34,22 @@ export const saveProject = (p: StoredProject) => tx("readwrite", (s) => s.put(p)
 export const loadProject = (id: string) => tx<StoredProject | undefined>("readonly", (s) => s.get(id));
 export const listProjects = () => tx<StoredProject[]>("readonly", (s) => s.getAll());
 export const deleteProject = (id: string) => tx("readwrite", (s) => s.delete(id));
+
+/** What the Projects window lists: no file contents are read. */
+export interface ProjectSummary { id: string; title: string; created: number; updated: number; models: number; bytes: number }
+export async function projectSummaries(): Promise<ProjectSummary[]> {
+  const all = await listProjects();
+  return all.map((p) => ({ id: p.id, title: p.title, created: p.created ?? p.updated, updated: p.updated, models: p.models.length, bytes: p.models.reduce((a, m) => a + m.ifc.size + m.frag.size, 0) }))
+    .sort((a, b) => b.updated - a.updated);
+}
+export async function renameProject(id: string, title: string) {
+  const p = await loadProject(id);
+  if (p) await saveProject({ ...p, title, updated: Date.now() });
+}
+export async function duplicateProject(id: string) {
+  const p = await loadProject(id);
+  if (!p) return;
+  const t = Date.now();
+  await saveProject({ ...p, id: newProjectId(), title: `${p.title} (cópia)`, created: t, updated: t });
+}
+export const newProjectId = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;

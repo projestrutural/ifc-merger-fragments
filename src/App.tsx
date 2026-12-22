@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Viewer, type Background, type Picked } from "./viewer";
 import type { Placement } from "./lib/ifc-merge";
-import { loadProject, saveProject, storageInfo, type StoredProject } from "./lib/store";
+import { loadProject, newProjectId, saveProject, storageInfo, type StoredProject } from "./lib/store";
+import ProjectsDialog from "./ProjectsDialog";
 import type { ConvertJob, ConvertReply } from "./workers/convert.worker";
 import type { MergeJob, MergeReply } from "./workers/merge.worker";
 import ElementsPanel from "./ElementsPanel";
@@ -89,7 +90,8 @@ export default function App() {
   };
   const [merged, setMerged] = useState<{ bytes: Uint8Array; name: string; entities: number } | null>(null);
   const [merging, setMerging] = useState(false);
-  const [project, setProject] = useState<{ id: string; title: string; saved?: string }>({ id: uid(), title: "Novo projeto" });
+  const [project, setProject] = useState<{ id: string; title: string; created?: number; saved?: string }>({ id: newProjectId(), title: "Novo projeto" });
+  const [projOpen, setProjOpen] = useState(false);
   const [resume, setResume] = useState<StoredProject | null>(null);
   const [sheet, setSheet] = useState(true);
   const queue = useRef<Promise<void>>(Promise.resolve());
@@ -120,20 +122,25 @@ export default function App() {
   }, [dark, bg, grid]);
 
   // Autosave a few seconds after the last change; the .frag is saved so reopening skips the conversion.
+  const saveNow = useRef<() => Promise<void>>(async () => {});
   useEffect(() => {
-    if (!models.length || models.some((m) => !m.frag)) return;
-    const h = setTimeout(async () => {
+    if (!models.length || models.some((m) => !m.frag)) { saveNow.current = async () => {}; return; }
+    const run = async () => {
       try {
-        await saveProject({ id: project.id, title: project.title, updated: Date.now(), models: models.map((m) => ({ id: m.id, name: m.name, ifc: m.ifc, frag: m.frag!, placement: m.placement, hiddenCats: m.filters?.types ?? [], filters: m.filters ?? undefined, ghost: m.ghost, color: m.color, visible: m.visible, opacity: m.opacity })), section: section ?? undefined, sketches });
+        await saveProject({ id: project.id, title: project.title, created: project.created ?? Date.now(), updated: Date.now(), models: models.map((m) => ({ id: m.id, name: m.name, ifc: m.ifc, frag: m.frag!, placement: m.placement, hiddenCats: m.filters?.types ?? [], filters: m.filters ?? undefined, ghost: m.ghost, color: m.color, visible: m.visible, opacity: m.opacity })), section: section ?? undefined, sketches });
         localStorage.setItem("ifm-last", JSON.stringify({ id: project.id, title: project.title, n: models.length }));
         setProject((p) => ({ ...p, saved: now() }));
       } catch (e) {
         const st = await storageInfo();
         say(`Não foi possível salvar o projeto neste navegador (${e instanceof Error ? e.message : e}). Espaço usado ${st.usedMB} de ${st.quotaMB} MB. O trabalho continua aberto; só a reabertura rápida fica indisponível.`, "err");
       }
-    }, 2500);
+    };
+    // Kept for switching projects: the pending change is written before the scene is cleared.
+    let pending = true;
+    saveNow.current = async () => { if (pending) { pending = false; clearTimeout(h); await run(); } };
+    const h = setTimeout(() => { pending = false; void run(); }, 2500);
     return () => clearTimeout(h);
-  }, [models, project.id, project.title, say, section, sketches]);
+  }, [models, project.id, project.title, project.created, say, section, sketches]);
 
   // Same rules as IFC Merger Online: what is switched off leaves the view and the merged IFC (spaces only the view).
   const applyFilters = useCallback(async (m: Model, f: ElementFilters, meta = m.meta) => {
@@ -210,7 +217,7 @@ export default function App() {
     setResume(null);
     const p = await loadProject(meta.id);
     if (!p) { say("O projeto salvo não foi encontrado neste navegador.", "err"); return; }
-    setProject({ id: p.id, title: p.title });
+    setProject({ id: p.id, title: p.title, created: p.created ?? p.updated });
     const ms: Model[] = p.models.map((m) => ({ ...m, ghost: m.ghost ?? [], opacity: m.opacity ?? 1, filters: m.filters ?? { ...EMPTY_FILTERS, types: m.hiddenCats }, size: m.ifc.size, excluded: [], out: 0, elements: 0, status: "Abrindo" }));
     setModels(ms);
     setSel(ms[0]?.id ?? null);
@@ -260,6 +267,25 @@ export default function App() {
     setPicked(null);
     setSelInfo(null);
   }, []);
+  // Projects window: the current work is saved first, then the scene is emptied.
+  const clearScene = useCallback(async () => {
+    await saveNow.current();
+    await clearPick();
+    for (const m of modelsRef.current) await viewer.current?.remove(m.id);
+    setModels([]); setSel(null); setSection(null); setSketches([]); setSkSel(null); setMerged(null); setDrawOn(false);
+    setProject({ id: newProjectId(), title: "Novo projeto" });
+  }, [clearPick]);
+  const openProject = async (id: string) => {
+    setProjOpen(false);
+    await clearScene();
+    await reopen({ id } as StoredProject);
+  };
+  const newProject = async () => {
+    setProjOpen(false);
+    await clearScene();
+    say("Novo projeto: adicione arquivos IFC.");
+  };
+
   // Esc clears the selection, as in IFC Merger Online.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") void clearPick(); };
@@ -474,6 +500,7 @@ export default function App() {
           ))}
         </nav>
         <div className="actions">
+          <button className="ghost-btn" onClick={() => setProjOpen(true)} aria-label="Projetos">📂 Projetos</button>
           <div className="pop-wrap">
             <button className="ghost-btn" onClick={() => setLookOpen((o) => !o)}>Aparência</button>
             {lookOpen && (
@@ -604,6 +631,19 @@ export default function App() {
           {logOpen && <div className="logbody">{[...log].reverse().map((l, i) => <div key={i} className={l.kind}>{l.t} · {l.text}</div>)}</div>}
         </div>
       </main>
+      {projOpen && (
+        <ProjectsDialog current={project.id} busy={busy} onClose={() => setProjOpen(false)}
+          onOpen={(id) => void openProject(id)} onNew={() => void newProject()}
+          onRenamed={(id, title) => {
+            if (id === project.id) setProject((p) => ({ ...p, title }));
+            try { const last = JSON.parse(localStorage.getItem("ifm-last") || "null"); if (last?.id === id) localStorage.setItem("ifm-last", JSON.stringify({ ...last, title })); } catch { /* ignore */ }
+            setResume((r) => (r?.id === id ? { ...r, title } : r));
+          }}
+          onDeleted={(id) => {
+            try { const last = JSON.parse(localStorage.getItem("ifm-last") || "null"); if (last?.id === id) localStorage.removeItem("ifm-last"); } catch { /* ignore */ }
+            setResume((r) => (r?.id === id ? null : r));
+          }} />
+      )}
     </div>
   );
 }
