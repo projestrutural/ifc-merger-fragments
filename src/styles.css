@@ -346,3 +346,5 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
   .stage.split.want-model::after { content: "🏢 Marque no modelo"; }
   .stage.split .geo-fit .gf-hint { display: none; } /* the window labels say where to tap */
 }
+.elev-tip { position: absolute; z-index: 25; pointer-events: none; padding: 4px 8px; border-radius: 6px; background: rgba(15,20,28,.85); color: #fff; font-size: 12px; line-height: 1.35; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+.elev-tip span { color: #aab3c0; font-size: 11px; }
