@@ -1,6 +1,6 @@
 // Copied from IFC Merger Online (src/lib/ifc-categories.ts): element facts, filters, groups and profiles.
 /** Per-element facts the viewer reports, used to decide what is shown and merged. */
-export interface ElementMeta { id: number; type: string; storey: string; family: string; name?: string; geom?: boolean }
+export interface ElementMeta { id: number; type: string; storey: string; family: string; name?: string; volume?: number; side?: number; bottom?: number; dims?: [number, number, number]; /** Box centre, IFC axes, model metres. */ center?: [number, number, number]; geom?: boolean; /** Steel members: profile name, shape label, extrusion length (m), section area (m²), material. */ profile?: string; shape?: string; length?: number; section?: number; material?: string }
 export interface ElementFilters { types: string[]; storeys: string[]; families: string[]; ids?: number[]; storeyTypes?: string[] } // switched OFF; storeyTypes = `storey|TYPE`
 export interface FilterProfile { name: string; onlyTypes?: string[]; offTypes?: string[]; offStoreys?: string[]; offFamilies?: string[]; builtin?: boolean }
 
@@ -134,3 +134,8 @@ export function setStoreyType(f: ElementFilters, node: StoreyNode, key: string, 
   }
   return { ...f, storeys, storeyTypes: [...st] };
 }
+
+/** Only these types get volumes/areas computed (bill of materials of structure and masonry). */
+export const STRUCTURAL_TYPES = new Set(["IFCCOLUMN", "IFCBEAM", "IFCSLAB", "IFCFOOTING", "IFCPILE", "IFCMEMBER", "IFCWALL", "IFCWALLSTANDARDCASE", "IFCBUILDINGELEMENTPART", "IFCPLATE"]);
+/** Files above this size open in light loading: types and storeys first, 3D only of what the user keeps. */
+export const LIGHT_MB = 80;
