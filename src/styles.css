@@ -160,4 +160,4 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
 @media (max-width: 767px) { .sk-edit { left: 0; right: 0; bottom: 0; width: auto; max-width: none; border-radius: 16px 16px 0 0; } }
 
 .vc-pad button:hover { background: rgba(51,65,85,.95) !important; }
-.vc-pad button:active { background: #2563eb !important; }
+.vc-pad button:active, .vc-pad button.on { background: #2563eb !important; }

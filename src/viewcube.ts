@@ -116,31 +116,43 @@ export function buildViewCube(go: (dir: [number, number, number]) => void, spin:
   pad.className = "vc-pad";
   pad.style.cssText = `position:absolute;left:${(W - 64) / 2}px;top:${W + 4}px;width:64px;height:64px;display:grid;grid-template-columns:repeat(3,20px);grid-template-rows:repeat(3,20px);gap:2px;`;
   root.appendChild(pad);
-  const arrow = (label: string, txt: string, col: number, row: number, dx: number, dy: number) => {
-    const b = document.createElement("button"); b.type = "button"; b.textContent = txt; b.title = label; b.setAttribute("aria-label", label);
+  const holds: Record<string, { start: () => void; stop: () => void }> = {};
+  const arrow = (key: string, label: string, txt: string, col: number, row: number, dx: number, dy: number) => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = txt; b.title = `${label} (tecla ${txt})`; b.setAttribute("aria-label", label);
     b.style.cssText = `grid-column:${col};grid-row:${row};width:20px;height:20px;border-radius:5px;border:1px solid rgba(148,163,184,.6);background:rgba(30,41,59,.82);color:#e5e7eb;font:700 10px system-ui;line-height:1;cursor:pointer;padding:0;touch-action:none;`;
     let raf = 0, t0 = 0, last = 0;
-    const stop = () => { cancelAnimationFrame(raf); raf = 0; };
+    const stop = () => { cancelAnimationFrame(raf); raf = 0; b.classList.remove("on"); };
     const loop = (t: number) => {
       // after a short pause, keep panning at about 25% of the view per second
       if (t - t0 > 280) pan(dx * 0.25 * (t - last) / 1000, dy * 0.25 * (t - last) / 1000);
       last = t; raf = requestAnimationFrame(loop);
     };
-    b.onpointerdown = (e) => {
-      e.stopPropagation(); if (e.button !== 0) return;
-      b.setPointerCapture(e.pointerId);
+    const start = () => {
+      stop(); b.classList.add("on");
       pan(dx * 0.1, dy * 0.1); // one step: 10% of the view
-      t0 = last = performance.now(); stop(); raf = requestAnimationFrame(loop);
+      t0 = last = performance.now(); raf = requestAnimationFrame(loop);
     };
+    holds[key] = { start, stop };
+    b.onpointerdown = (e) => { e.stopPropagation(); if (e.button !== 0) return; b.setPointerCapture(e.pointerId); start(); };
     b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => stop();
-    b.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pan(dx * 0.1, dy * 0.1); } };
     b.onclick = (e) => e.stopPropagation();
     pad.appendChild(b);
   };
-  arrow("Mover a vista para cima", "▲", 2, 1, 0, 1);
-  arrow("Mover a vista para a esquerda", "◀", 1, 2, -1, 0);
-  arrow("Mover a vista para a direita", "▶", 3, 2, 1, 0);
-  arrow("Mover a vista para baixo", "▼", 2, 3, 0, -1);
+  arrow("ArrowUp", "Mover a vista para cima", "▲", 2, 1, 0, 1);
+  arrow("ArrowLeft", "Mover a vista para a esquerda", "◀", 1, 2, -1, 0);
+  arrow("ArrowRight", "Mover a vista para a direita", "▶", 3, 2, 1, 0);
+  arrow("ArrowDown", "Mover a vista para baixo", "▼", 2, 3, 0, -1);
+  // Keyboard arrows do the same as the pad: press = one step, hold = continuous.
+  // Ignored while typing in a field, so the arrows still move the text cursor there.
+  const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+  window.addEventListener("keydown", (e) => {
+    const h = holds[e.key];
+    if (!h || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || typing(e.target) || !root.isConnected) return;
+    e.preventDefault();
+    if (!e.repeat) h.start();
+  });
+  window.addEventListener("keyup", (e) => { holds[e.key]?.stop(); });
+  window.addEventListener("blur", () => { for (const h of Object.values(holds)) h.stop(); });
   const setNorth = (deg: number) => { compass.style.transform = `rotate(${-deg}deg)`; };
   const turn = (e: ArrayLike<number>) => {
     box.style.transform = `translateZ(-${S}px) matrix3d(${e[0]},${-e[1]!},${e[2]},0,${-e[4]!},${e[5]},${-e[6]!},0,${e[8]},${-e[9]!},${e[10]},0,0,0,0,1)`;
