@@ -8,6 +8,8 @@ import type { Footprint } from "./lib/alignment";
 import type { PlanSeg } from "./lib/plan-match";
 import { planDataOf } from "./lib/plan-data";
 import { measureItems, type Measure } from "./lib/measure";
+import { rotationAxis } from "./lib/axis";
+import { elementMetaOf } from "./lib/element-meta";
 import { buildViewCube } from "./viewcube";
 import type { ElementMeta } from "./lib/ifc-categories";
 import type { CapsReply } from "./workers/section-caps.worker";
@@ -382,6 +384,23 @@ export class Viewer {
     this.request();
   }
 
+  /** A pick for an element by id (its box centre as the clicked point). */
+  async pickById(modelId: string, localId: number): Promise<Picked | null> {
+    const m = this.model(modelId);
+    if (!m) return null;
+    m.object.updateMatrixWorld(true);
+    const b = await m.getMergedBox([localId]);
+    if (b.isEmpty()) return null;
+    return { modelId, localId, point: b.getCenter(new THREE.Vector3()).applyMatrix4(m.object.matrixWorld) };
+  }
+
+  /** Flies to a camera given in scene metres relative to the origin (BCF and review views). */
+  lookFrom(pos: P3, target: P3) {
+    const o = this.origin ?? new THREE.Vector3();
+    this.fly = { t0: performance.now(), fromT: this.controls.target.clone(), toT: new THREE.Vector3(target[0] + o.x, target[1] + o.y, target[2] + o.z), fromC: this.camera.position.clone(), toC: new THREE.Vector3(pos[0] + o.x, pos[1] + o.y, pos[2] + o.z) };
+    this.request();
+  }
+
   /** Lines and circles as overlay lines, texts as fixed-size labels, images as pictures; rebuilt on every change. */
   setSketches(list: Sketch[], selected: string | null) {
     this.sketchList = list;
@@ -680,14 +699,8 @@ export class Viewer {
     if (!pl) return;
     m.object.updateMatrixWorld(true);
     const b = m.box.clone().applyMatrix4(m.object.matrixWorld);
-    const h = Math.max(b.max.y - b.min.y, 0.01), cl = h * 0.05, bottom = b.min.y - cl, top = b.max.y + cl, r = h * 0.012;
     if (g) { this.scene.remove(g); g.traverse((o) => { const x = o as THREE.Mesh; x.geometry?.dispose(); (x.material as THREE.Material | undefined)?.dispose?.(); }); }
-    g = new THREE.Group();
-    const line = new Line2(new LineGeometry().setPositions([0, bottom, 0, 0, top, 0]), new LineMaterial({ color: new THREE.Color(color).getHex(), linewidth: 3, dashed: true, dashSize: h / 35, gapSize: h / 70, depthTest: false, depthWrite: false }));
-    (line.material as LineMaterial).resolution.set(this.renderer.domElement.clientWidth, this.renderer.domElement.clientHeight);
-    line.computeLineDistances(); line.renderOrder = 10; g.add(line);
-    const ring = new THREE.LineBasicMaterial({ color, depthTest: false, depthWrite: false });
-    for (const y of [bottom, top]) g.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 48 }, (_, i) => { const a = (i / 48) * Math.PI * 2; return new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r); })), ring));
+    g = rotationAxis(b.min.y, b.max.y, color, this.renderer.domElement.clientWidth, this.renderer.domElement.clientHeight);
     const o = this.origin ?? new THREE.Vector3();
     g.position.set(o.x + (pl.cx ?? 0) + pl.dx, 0, o.z - ((pl.cy ?? 0) + pl.dy));
     g.traverse((x) => x.layers.set(OVERLAY));
@@ -698,7 +711,36 @@ export class Viewer {
   /** Volume, side/bottom areas and box size of elements (bill of materials). */
   async measure(id: string, ids: number[], onProgress?: (done: number) => void): Promise<Map<number, Measure>> {
     const m = this.model(id);
-    return m ? measureItems(m, ids, onProgress) : new Map();
+    return m ? measureItems(m, ids, onProgress, this.offset.get(id)) : new Map();
+  }
+
+  /** Element colours of the revision comparison (none = the model's own colours). */
+  async setColors(id: string, colors: Map<number, string> | null) {
+    const m = this.model(id);
+    if (!m) return;
+    await m.resetColor(undefined);
+    if (colors) {
+      const by = new Map<string, number[]>();
+      for (const [e, c] of colors) { const l = by.get(c); if (l) l.push(e); else by.set(c, [e]); }
+      for (const [c, ids] of by) await m.setColor(ids, new THREE.Color(c) as never);
+    }
+    await this.fragments.update(true);
+    this.request();
+  }
+
+  /** PNG of the scene seen from a camera (scene metres relative to the origin, three axes); the view is restored. */
+  async snapshot(cam: { position: P3; target: P3 }): Promise<string> {
+    const o = this.origin ?? new THREE.Vector3();
+    const keepP = this.camera.position.clone(), keepT = this.controls.target.clone();
+    this.camera.position.set(cam.position[0] + o.x, cam.position[1] + o.y, cam.position[2] + o.z);
+    this.controls.target.set(cam.target[0] + o.x, cam.target[1] + o.y, cam.target[2] + o.z);
+    this.camera.lookAt(this.controls.target); this.camera.updateMatrixWorld();
+    await this.fragments.update(true);
+    this.draw();
+    const url = this.renderer.domElement.toDataURL("image/png");
+    this.camera.position.copy(keepP); this.controls.target.copy(keepT); this.controls.update();
+    this.request();
+    return url;
   }
 
   /** Metres covered by one screen pixel at the orbit centre (snap distances that feel the same at any zoom). */
@@ -844,42 +886,7 @@ export class Viewer {
   /** Category, storey (parts inherit their whole's) and family (ObjectType, else type name) of every drawn element. */
   async elementMeta(id: string): Promise<ElementMeta[]> {
     const m = this.model(id);
-    if (!m) return [];
-    type Row = Record<string, unknown>;
-    const val = (r: Row | undefined, k: string) => ((r?.[k] as { value?: unknown } | undefined)?.value as string | number | undefined);
-    const ids = await m.getItemsIdsWithGeometry();
-    const rel = { attributes: true, relations: false };
-    const rows = (await m.getItemsData(ids, { attributesDefault: false, attributes: ["Name", "ObjectType"], relations: { IsTypedBy: rel, ContainedInStructure: rel, Decomposes: rel } } as never)) as Row[];
-    const storeyOf = new Map<number, string>(), parentOf = new Map<number, number>();
-    for (const r of rows) {
-      const lid = val(r, "_localId") as number;
-      const c = (r.ContainedInStructure as Row[] | undefined)?.[0];
-      if (c) storeyOf.set(lid, String(val(c, "Name") ?? "Sem pavimento"));
-      const d = (r.Decomposes as Row[] | undefined)?.[0];
-      if (d) parentOf.set(lid, val(d, "_localId") as number);
-    }
-    // Parts (curtain-wall members, stair flights…) take the storey of their whole, up to three levels.
-    for (let level = 0; level < 3; level++) {
-      const need = [...new Set([...parentOf].filter(([c, p]) => !storeyOf.has(c) && !storeyOf.has(p)).map(([, p]) => p))];
-      if (!need.length) break;
-      const ps = (await m.getItemsData(need, { attributesDefault: false, attributes: ["Name"], relations: { ContainedInStructure: rel, Decomposes: rel } } as never)) as Row[];
-      for (const r of ps) {
-        const lid = val(r, "_localId") as number;
-        const c = (r.ContainedInStructure as Row[] | undefined)?.[0];
-        if (c) storeyOf.set(lid, String(val(c, "Name") ?? "Sem pavimento"));
-        const d = (r.Decomposes as Row[] | undefined)?.[0];
-        if (d) parentOf.set(lid, val(d, "_localId") as number);
-      }
-    }
-    const storey = (lid: number): string | undefined => { for (let i = 0, x: number | undefined = lid; i < 5 && x != null; i++, x = parentOf.get(x)) { const s = storeyOf.get(x); if (s) return s; } return undefined; };
-    return rows.map((r) => {
-      const lid = val(r, "_localId") as number;
-      const t = (r.IsTypedBy as Row[] | undefined)?.[0];
-      return {
-        id: lid, type: String(val(r, "_category") ?? "").toUpperCase(), storey: storey(lid) || "Sem pavimento",
-        family: String(val(r, "ObjectType") ?? val(t, "Name") ?? "") || "(sem família)", name: String(val(r, "Name") ?? ""),
-      };
-    });
+    return m ? elementMetaOf(m) : [];
   }
 
   /** Shows the whole model except these items. */
