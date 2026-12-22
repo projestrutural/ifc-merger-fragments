@@ -29,12 +29,15 @@ export function LogBox({ log, open, setOpen }: { log: LogLine[]; open: boolean; 
   const start = useRef(h); start.current = h;
   const base = useRef(h);
   const down = useDrag((_dx, dy) => setH(Math.min(window.innerHeight * 0.7, Math.max(80, base.current - dy))), () => put("ifm-log-h", start.current));
+  // Phone: the Log sits at the top, so its bottom edge is dragged down to grow it.
+  const downBottom = useDrag((_dx, dy) => setH(Math.min(window.innerHeight * 0.75, Math.max(80, base.current + dy))), () => put("ifm-log-h", start.current));
   return (
     <div className={`card log ${open ? "open" : ""}`} onClick={(e) => e.stopPropagation()}>
       {open && <div className="log-grip" role="separator" aria-label="Redimensionar o Log" title="Arraste para mudar a altura do Log" onPointerDown={(e) => { base.current = h; down(e); }} onDoubleClick={() => { setH(220); put("ifm-log-h", 220); }} />}
       <button className="loghead" onClick={() => setOpen((o) => !o)}>{open ? "▾" : "▸"} Log · {log.length} mensagens{!open && log.length ? ` — ${log[log.length - 1]!.text}` : ""}</button>
       {!open && log.length > 0 && <div className="log-last" onClick={() => setOpen(() => true)}>{log.slice(-2).reverse().map((l, i) => <div key={i} className={l.kind}>{l.text}</div>)}</div>}
       {open && <div className="logbody" style={{ maxHeight: h }}>{[...log].reverse().map((l, i) => <div key={i} className={l.kind}>{l.t} · {l.text}</div>)}</div>}
+      {open && <div className="log-grip-bottom" role="separator" aria-label="Redimensionar o Log" title="Arraste para baixo para aumentar o Log" onPointerDown={(e) => { base.current = h; downBottom(e); }} onDoubleClick={() => { setH(220); put("ifm-log-h", 220); }} />}
     </div>
   );
 }

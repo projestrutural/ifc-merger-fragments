@@ -9,3 +9,6 @@ export interface Model {
   light?: boolean; skipTypes?: string[];
 }
 export const fmtN = (n: number) => (Math.round(n * 1000) / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
+
+/** Status of a model in light loading whose 3D waits for "Gerar 3D". */
+export const WAIT3D = "Aguardando Gerar 3D";
