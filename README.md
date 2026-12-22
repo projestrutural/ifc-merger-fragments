@@ -18,6 +18,7 @@ Primeira versão utilizável do novo IFC Merger, feita sobre o formato aberto [F
 - Merge com a mesma lógica do IFC Merger Online (unidades, GUIDs duplicados, posições e filtros) e download do IFC final.
 - Projeto salvo automaticamente no navegador, com os `.frag`: "Continuar" reabre sem reconverter.
 - Chão como no IFC Merger Online (menu Aparência, só na visualização): cinza liso, concreto, grama, xadrez ou imagem própria (arquivo ou Ctrl+V) com largura, rotação e centro em coordenadas do projeto; Mostrar chão; fica guardado neste navegador. O chão e o grid ficam no ponto mais baixo dos modelos de arquitetura ("ARQ"/"ARC" no nome, ou com portas e janelas), para estrutura e fundações enterradas ficarem abaixo; só com estrutura, no topo das fundações (blocos e sapatas, ou estacas); transparência do chão ajustável (os elementos enterrados aparecem esmaecidos por baixo); o nível pode ser ajustado à mão e fica salvo no projeto.
+- Mover modelo (novo, não existe no IFC Merger Online): com o botão ligado, arrastar um modelo no 3D muda DX/DY; segurando Shift ao começar, muda DZ; valores arredondados ao centímetro e iguais aos dos campos de Ajustes do modelo; Esc sai.
 - Janela Projetos igual à do IFC Merger Online: lista os projetos deste navegador (criado, editado, modelos, tamanho), Abrir, Renomear, Duplicar, Apagar, Novo projeto e espaço usado; o trabalho atual é salvo antes de trocar.
 - Tema claro e escuro, fundo do 3D e grid. Layout de computador e celular.
 

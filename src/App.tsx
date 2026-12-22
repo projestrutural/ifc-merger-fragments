@@ -61,6 +61,10 @@ export default function App() {
   const tintRef = useRef(true);
   tintRef.current = tint;
   const [lookOpen, setLookOpen] = useState(false);
+  // Move mode: drag a model in the 3D to change its DX/DY (Shift: DZ), as typing in Ajustes do modelo.
+  const [moveOn, setMoveOn] = useState(false);
+  const dragStart = useRef<Placement | null>(null);
+  const dragHandler = useRef<(id: string, d: { dx: number; dy: number; dz: number }, phase: "start" | "move" | "end") => void>(() => {});
   // Floor (view only, per browser), as in IFC Merger Online's Aparência menu.
   const [floor, setFloor] = useState<{ kind: Floor; show: boolean; img: FloorImage | null; opacity: number }>(() => {
     try { const f = JSON.parse(localStorage.getItem("ifm-floor") || "null"); if (f?.kind) return { kind: f.img || f.kind !== "image" ? f.kind : "plain", show: !!f.show, img: f.img ?? null, opacity: typeof f.opacity === "number" ? f.opacity : 1 }; } catch { /* default */ }
@@ -118,6 +122,7 @@ export default function App() {
     v.onSectionChange = (box) => setSection((s) => (s ? { ...s, box } : s));
     v.onCapsBusy = setCapsBusy;
     v.onGround = setGroundAuto;
+    v.onModelDrag = (id, d, phase) => dragHandler.current(id, d, phase);
     if (new URLSearchParams(location.search).has("debug")) (window as unknown as { viewer: Viewer }).viewer = v; // for automated checks
     // The last project's name is kept apart so "Continuar" shows at once; its files load only when chosen.
     try { const last = JSON.parse(localStorage.getItem("ifm-last") || "null") as { id: string; title: string; n: number } | null; if (last?.n) setResume({ id: last.id, title: last.title, updated: 0, models: Array(last.n) } as StoredProject); } catch { /* no saved project */ }
@@ -300,6 +305,25 @@ export default function App() {
   };
 
   const setPlacement = (m: Model, p: Placement) => { patch(m.id, { placement: p }); viewer.current?.place(m.id, p); setMerged(null); };
+  dragHandler.current = (id, d, phase) => {
+    const m = modelsRef.current.find((x) => x.id === id); if (!m) return;
+    if (phase === "start") { dragStart.current = { ...m.placement }; setSel(id); return; }
+    const p0 = dragStart.current; if (!p0) return;
+    const r = (v: number) => Math.round(v * 100) / 100;
+    const p = { ...p0, dx: r(p0.dx + d.dx), dy: r(p0.dy + d.dy), dz: r((p0.dz ?? 0) + d.dz) };
+    setPlacement(m, p);
+    if (phase === "end") {
+      dragStart.current = null;
+      if (d.dx || d.dy || d.dz) say(`${m.name} movido: DX ${fmtN(p.dx)} · DY ${fmtN(p.dy)} · DZ ${fmtN(p.dz ?? 0)} m.`);
+    }
+  };
+  useEffect(() => {
+    const v = viewer.current; if (!v) return;
+    v.moveMode = moveOn;
+    if (!moveOn) (host.current?.querySelector("canvas") as HTMLCanvasElement | null)?.style.setProperty("cursor", "");
+    if (moveOn) setDrawOn(false);
+  }, [moveOn]);
+  useEffect(() => { if (drawOn) setMoveOn(false); }, [drawOn]);
 
   const toggleTint = async () => {
     const on = !tint;
@@ -336,14 +360,14 @@ export default function App() {
 
   // Esc clears the selection, as in IFC Merger Online.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") void clearPick(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { void clearPick(); setMoveOn(false); } };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [clearPick]);
 
   const onPick = async (e: React.MouseEvent) => {
     const v = viewer.current;
-    if (!v || (e.target as HTMLElement).tagName !== "CANVAS" || !v.isClick(e)) return;
+    if (!v || moveOn || (e.target as HTMLElement).tagName !== "CANVAS" || !v.isClick(e)) return; // moving models: clicks do not select
     // Drawing: clicks place sketch points. Editing (no tool): clicks pick a sketch. Otherwise images and commented sketches open.
     if (drawOn && tool) { const q = await v.sketchPoint(e); if (q) onSketchClick(q.p, q.basis, q.modelId); return; }
     const sid = v.pickSketch(e, drawOn);
@@ -708,10 +732,12 @@ export default function App() {
           <SelectionPanel sel={selInfo} props={props} onCloud={() => void cloudFromSel()} stacked={picked.stacked?.length ?? 0} onHideStack={() => void hideStack()} onCenter={centerAt} onHide={(all) => void hideSel(all)} onGhost={(all) => void ghostSel(all)} onClose={() => void clearPick()} />
         )}
 
+        {moveOn && <div className="card move-hint" onClick={(e) => e.stopPropagation()}>Arraste um modelo para movê-lo na horizontal · segure <b>Shift</b> ao começar para mover na vertical · botão direito e roda continuam navegando · <b>Esc</b> sai</div>}
         <div className="card toolbar" onClick={(e) => e.stopPropagation()}>
           <button onClick={() => { setTab("models"); setSheet(true); }}>Modelos</button>
           <button onClick={() => viewer.current?.fit()}>Enquadrar</button>
           <button className={section ? "on" : ""} aria-pressed={!!section} onClick={toggleSection}>Caixa de corte</button>
+          <button className={moveOn ? "on" : ""} aria-pressed={moveOn} disabled={!models.length} onClick={() => setMoveOn((o) => !o)} title="Arraste um modelo no 3D para reposicioná-lo">Mover modelo</button>
           <button className={drawOn ? "on" : ""} aria-pressed={drawOn} onClick={() => setDrawOn((d) => !d)}>Desenhar</button>
           <label className="check"><input type="checkbox" checked={tint} onChange={toggleTint} /> Cor por modelo</label>
         </div>
