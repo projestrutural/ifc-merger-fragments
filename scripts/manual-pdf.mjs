@@ -2,7 +2,7 @@
 // screenshot in public/manual and page numbers. Runs at the end of `npm run build`; in GitHub Actions it installs
 // Chromium for Playwright first. On any failure it only warns, so the site is still published.
 import { createServer } from "node:http";
-import { readFile, stat } from "node:fs/promises";
+import { readFile, stat, writeFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { execSync } from "node:child_process";
 
@@ -52,5 +52,7 @@ try {
   await browser.close();
   console.log(`Manual em PDF: ${OUT} (${((await stat(OUT)).size / 1024).toFixed(0)} KB)`);
 } catch (e) {
+  // Kept in the published site (manual-pdf.log) because the Actions logs need a GitHub sign-in to read.
+  await writeFile(join(DIST, "manual-pdf.log"), `${new Date().toISOString()} CI=${process.env.CI ?? ""}\n${e instanceof Error ? e.stack : e}\n`).catch(() => undefined);
   console.warn(`Aviso: o manual em PDF não foi gerado (${e instanceof Error ? e.message : e}). O site segue sem ele; o botão PDF usa a impressão do navegador.`);
 } finally { server.close(); }
