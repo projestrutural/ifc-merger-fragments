@@ -1,6 +1,6 @@
 // Port of the sketch toolbar of IFC Merger Online (SketchBar.tsx, CommentViewCard.tsx, ImageViewDialog.tsx).
 import { useEffect, useRef, useState } from "react";
-import { KIND_LABEL, type Sketch, type SketchKind } from "./lib/sketch";
+import { brDate, DISCIPLINES, KIND_LABEL, PRIORITIES, PRIORITY_COLOR, type Sketch, type SketchKind } from "./lib/sketch";
 
 const COLORS = ["#ef4444", "#facc15", "#22c55e", "#38bdf8", "#ffffff"];
 const TOOLS: { k: SketchKind; icon: string; hint: string }[] = [
@@ -75,7 +75,7 @@ export default function SketchBar(p: Props) {
                       {sketches.map((s, i) => (
                         <button key={s.id} role="menuitem" className={s.id === selected ? "on" : ""} onClick={() => { setList(false); onSelect(s.id); }}>
                           {s.image ? <img src={s.image} alt="" /> : <span className="dot" style={{ background: s.color }} />}
-                          <span className="txt1">{i + 1}. {KIND_LABEL[s.kind]}{s.text ? ` "${s.text}"` : ""}{s.comment ? ` — ${s.comment}` : ""}<span className="muted"> · {(s.model && modelName(s.model)) || "solto"}</span></span>
+                          <span className="txt1">{s.priority && <span className="prio-dot" title={s.priority} style={{ background: PRIORITY_COLOR[s.priority] }} />}{i + 1}. {KIND_LABEL[s.kind]}{s.text ? ` "${s.text}"` : ""}{s.comment ? ` — ${s.comment}` : ""}<span className="muted"> · {(s.model && modelName(s.model)) || "solto"}</span></span>
                         </button>
                       ))}
                     </div>
@@ -102,6 +102,7 @@ export default function SketchBar(p: Props) {
           <label className="field">Comentário
             <textarea ref={commentRef} value={sel.comment ?? ""} rows={3} placeholder="Descreva o que precisa ser revisto…" onChange={(e) => onUpdate(sel.id, { comment: e.target.value })} />
           </label>
+          <FollowUp sel={sel} onUpdate={onUpdate} />
           {sel.kind === "text" && (
             <label className="field">Texto<input value={sel.text ?? ""} onChange={(e) => onUpdate(sel.id, { text: e.target.value })} /></label>
           )}
@@ -118,6 +119,50 @@ export default function SketchBar(p: Props) {
   );
 }
 
+const today = () => new Date().toLocaleDateString("pt-BR");
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Disciplines involved: one or several of the list, plus any other typed in "Outra". */
+function Disciplines({ value, onChange }: { value: string[]; onChange: (d: string[]) => void }) {
+  const others = value.filter((d) => !DISCIPLINES.includes(d));
+  const [other, setOther] = useState(others.length > 0);
+  const [text, setText] = useState(others.join(", "));
+  const toggle = (d: string) => onChange(value.includes(d) ? value.filter((x) => x !== d) : [...value, d]);
+  const setOthers = (t: string) => { setText(t); onChange([...value.filter((d) => DISCIPLINES.includes(d)), ...t.split(/[,;]/).map((x) => x.trim()).filter(Boolean)]); };
+  return (
+    <div className="field"><span>Disciplinas envolvidas</span>
+      <div className="chips" role="group" aria-label="Disciplinas envolvidas">
+        {DISCIPLINES.map((d) => <button key={d} type="button" aria-pressed={value.includes(d)} className={value.includes(d) ? "chip on" : "chip"} onClick={() => toggle(d)}>{d}</button>)}
+        <button type="button" aria-pressed={other} className={other ? "chip on" : "chip"} onClick={() => { if (other) setOthers(""); setOther(!other); }}>Outra</button>
+      </div>
+      {other && <input aria-label="Outras disciplinas" placeholder="Ex.: Incêndio, Ar-condicionado (separe por vírgula)" value={text} onChange={(e) => setOthers(e.target.value)} />}
+    </div>
+  );
+}
+
+/** Follow-up fields of a comment: priority, due date, today's date (read only), responsible name and e-mail. */
+function FollowUp({ sel, onUpdate }: { sel: Sketch; onUpdate: (id: string, patch: Partial<Sketch>) => void }) {
+  const set = (patch: Partial<Sketch>) => onUpdate(sel.id, { ...(sel.created ? {} : { created: new Date().toISOString() }), ...patch });
+  const late = !!sel.due && sel.due < new Date().toISOString().slice(0, 10);
+  const badMail = !!sel.ownerEmail && !EMAIL.test(sel.ownerEmail);
+  return (
+    <div className="followup">
+      <div className="field"><span>Grau de prioridade</span>
+        <div className="seg prio" role="radiogroup" aria-label="Grau de prioridade">
+          {PRIORITIES.map((p) => <button key={p} type="button" role="radio" aria-checked={sel.priority === p} className={sel.priority === p ? "on" : ""} style={sel.priority === p ? { background: PRIORITY_COLOR[p], color: "#fff" } : undefined} onClick={() => set({ priority: sel.priority === p ? undefined : p })}>{p}</button>)}
+        </div>
+      </div>
+      <Disciplines value={sel.disciplines ?? []} onChange={(d) => set({ disciplines: d.length ? d : undefined })} />
+      <div className="fu-grid">
+        <label className="field">Data limite para conclusão<input type="date" value={sel.due ?? ""} onChange={(e) => set({ due: e.target.value || undefined })} />{late && <span className="err-text small">Prazo vencido</span>}</label>
+        <label className="field">Data atual<input value={today()} readOnly tabIndex={-1} aria-readonly="true" title={sel.created ? `Registrado em ${brDate(sel.created)}` : undefined} /></label>
+        <label className="field">Nome do responsável<input value={sel.owner ?? ""} autoComplete="name" onChange={(e) => set({ owner: e.target.value || undefined })} /></label>
+        <label className="field">E-mail do responsável<input type="email" inputMode="email" autoComplete="email" value={sel.ownerEmail ?? ""} onChange={(e) => set({ ownerEmail: e.target.value.trim() || undefined })} />{badMail && <span className="err-text small">E-mail inválido</span>}</label>
+      </div>
+      {sel.created && <span className="muted small">Registrado em {brDate(sel.created)}</span>}
+    </div>
+  );
+}
+
 /** Read-only view of a sketch comment opened by clicking it in 3D. */
 export function CommentViewCard({ sketch, modelName, onClose, onGo, onEdit }: { sketch: Sketch | null; modelName: (k?: string) => string | undefined; onClose: () => void; onGo: (id: string) => void; onEdit: (id: string) => void }) {
   if (!sketch) return null;
@@ -127,6 +172,14 @@ export function CommentViewCard({ sketch, modelName, onClose, onGo, onEdit }: { 
       <div className="card modal-box" onClick={(e) => e.stopPropagation()}>
         <h3><span className="dot" style={{ background: sketch.color }} /> {KIND_LABEL[sketch.kind]}{owner && <span className="muted small"> · {owner}</span>}</h3>
         <p className="pre">{sketch.comment}</p>
+        {!!sketch.disciplines?.length && <p className="small">Disciplinas: {sketch.disciplines.join(", ")}</p>}
+        {(sketch.priority || sketch.due || sketch.owner || sketch.ownerEmail) && (
+          <p className="small">
+            {sketch.priority && <span className="prio-tag" style={{ background: PRIORITY_COLOR[sketch.priority] }}>{sketch.priority}</span>}
+            {sketch.due && <> Prazo: <b>{brDate(sketch.due)}</b></>}
+            {(sketch.owner || sketch.ownerEmail) && <> · Responsável: {sketch.owner}{sketch.ownerEmail && <> {sketch.owner ? `<${sketch.ownerEmail}>` : sketch.ownerEmail}</>}</>}
+          </p>
+        )}
         <div className="line end">
           <button className="ghost" onClick={() => { onGo(sketch.id); onClose(); }}>Ir até</button>
           <button className="ghost" onClick={() => onEdit(sketch.id)}>Editar</button>

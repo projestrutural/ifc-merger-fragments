@@ -1,6 +1,6 @@
 // Copied from IFC Merger Online (src/lib/bcf.ts).
 import { strToU8, zipSync } from "fflate";
-import { KIND_LABEL, sketchPath, type P3, type Sketch } from "./sketch";
+import { brDate, DISCIPLINES, KIND_LABEL, PRIORITIES, sketchPath, type P3, type Sketch } from "./sketch";
 
 /** BCF 2.1 export of sketches. Sketches come in world three.js axes (metres); BCF/IFC use (x, -z, y). Built at download time, never stored. */
 export const toIfcAxes = (p: P3): P3 => [p[0], -p[2], p[1]];
@@ -50,17 +50,25 @@ export function buildBcf(topics: BcfTopic[], ifcName: string, projectName: strin
   const now = date.toISOString(), author = "IFC Merger Online";
   const files: Record<string, Uint8Array> = {
     "bcf.version": strToU8(`<?xml version="1.0" encoding="UTF-8"?>\n<Version VersionId="2.1"><DetailedVersion>2.1</DetailedVersion></Version>`),
-    "project.bcfp": strToU8(`<?xml version="1.0" encoding="UTF-8"?>\n<ProjectExtension><Project ProjectId="${uuid(projectName, 0)}"><Name>${esc(projectName)}</Name></Project><ExtensionSchema></ExtensionSchema></ProjectExtension>`),
+    "project.bcfp": strToU8(`<?xml version="1.0" encoding="UTF-8"?>\n<ProjectExtension><Project ProjectId="${uuid(projectName, 0)}"><Name>${esc(projectName)}</Name></Project><ExtensionSchema>extensions.xsd</ExtensionSchema></ProjectExtension>`),
+    // Values offered to BCF tools for the fields above (BCF 2.1 extensions).
+    "extensions.xsd": strToU8(`<?xml version="1.0" encoding="UTF-8"?>\n<schema xmlns="http://www.w3.org/2001/XMLSchema"><redefine schemaLocation="markup.xsd"><simpleType name="Priority"><restriction base="Priority">${PRIORITIES.map((p) => `<enumeration value="${p}"/>`).join("")}</restriction></simpleType><simpleType name="TopicLabel"><restriction base="TopicLabel">${DISCIPLINES.map((p) => `<enumeration value="${p}"/>`).join("")}</restriction></simpleType></redefine></schema>`),
   };
   for (const t of topics) {
     const sk = t.sketch, tg = uuid(sk.id, 1), vg = uuid(sk.id, 2), cg = uuid(sk.id, 3);
     const cam = sketchCamera(sk), pos = toIfcAxes(cam.position), tgt = toIfcAxes(cam.target), up = toIfcAxes(cam.up);
     const dir = norm([tgt[0] - pos[0], tgt[1] - pos[1], tgt[2] - pos[2]]);
-    const text = (sk.comment ?? sk.text ?? "").trim();
+    const base = (sk.comment ?? sk.text ?? "").trim();
+    const who = [sk.owner?.trim(), sk.ownerEmail ? `<${sk.ownerEmail}>` : ""].filter(Boolean).join(" ");
+    const extra = [sk.priority && `Prioridade: ${sk.priority}`, sk.due && `Prazo: ${brDate(sk.due)}`, sk.disciplines?.length && `Disciplinas: ${sk.disciplines.join(", ")}`, who && `Responsável: ${who}`].filter(Boolean).join(" · ");
+    const text = [base, extra].filter(Boolean).join("\n");
+    const created = sk.created ?? now;
+    // BCF 2.1 Topic order: Title, Priority, Labels, CreationDate, CreationAuthor, ModifiedDate, ModifiedAuthor, DueDate, AssignedTo, Description.
+    const follow = `${sk.due ? `<DueDate>${sk.due}T23:59:59</DueDate>` : ""}${sk.ownerEmail || sk.owner ? `<AssignedTo>${esc(sk.ownerEmail || sk.owner!)}</AssignedTo>` : ""}`;
     const doc = t.image ? `<DocumentReference Guid="${uuid(sk.id, 4)}" isExternal="false"><ReferencedDocument>${esc(t.image.name)}</ReferencedDocument><Description>Imagem do rascunho</Description></DocumentReference>` : "";
     files[`${tg}/markup.bcf`] = strToU8(`<?xml version="1.0" encoding="UTF-8"?>
 <Markup><Header><File isExternal="true"><Filename>${esc(ifcName)}</Filename><Date>${now}</Date></File></Header>
-<Topic Guid="${tg}" TopicType="${esc(t.type ?? "Comment")}" TopicStatus="${esc(t.status ?? "Open")}"><Title>${esc(t.title ?? sketchTitle(sk))}</Title><CreationDate>${now}</CreationDate><CreationAuthor>${author}</CreationAuthor>${(t.labels ?? []).map((l) => `<Labels>${esc(l)}</Labels>`).join("")}${text ? `<Description>${esc(text)}</Description>` : ""}${doc}</Topic>
+<Topic Guid="${tg}" TopicType="${esc(t.type ?? "Comment")}" TopicStatus="${esc(t.status ?? "Open")}"><Title>${esc(t.title ?? sketchTitle(sk))}</Title>${sk.priority ? `<Priority>${esc(sk.priority)}</Priority>` : ""}${[...(t.labels ?? []), ...(sk.disciplines ?? [])].map((l) => `<Labels>${esc(l)}</Labels>`).join("")}<CreationDate>${created}</CreationDate><CreationAuthor>${author}</CreationAuthor><ModifiedDate>${now}</ModifiedDate><ModifiedAuthor>${author}</ModifiedAuthor>${follow}${text ? `<Description>${esc(text)}</Description>` : ""}${doc}</Topic>
 ${text ? `<Comment Guid="${cg}"><Date>${now}</Date><Author>${author}</Author><Comment>${esc(text)}</Comment><Viewpoint Guid="${vg}"/></Comment>` : ""}
 <Viewpoints Guid="${vg}"><Viewpoint>viewpoint.bcfv</Viewpoint>${t.snapshot ? "<Snapshot>snapshot.png</Snapshot>" : ""}</Viewpoints></Markup>`);
     const segs = sketchSegments(sk);

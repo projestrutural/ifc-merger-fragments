@@ -6,7 +6,15 @@ export type P3 = [number, number, number];
 export type SketchKind = "line" | "arrow" | "rect" | "circle" | "text" | "cloud" | "image";
 /** Camera right/up at the moment of drawing: a cloud stands in that view plane. */
 export interface Basis { right: P3; up: P3 }
-export interface Sketch { id: string; kind: SketchKind; points: P3[]; color: string; text?: string; comment?: string; basis?: Basis; plane?: CirclePlane; /** Image sketch: data URL and width/height. */ image?: string; aspect?: number; /** Element outlined by "Nuvem neste elemento" (STEP id in the owner model). */ ref?: number; /** Owner model (item id or sha256); points/basis are then in that model's local frame. */ model?: string; /** Precomputed world path (view only, never stored). */ path?: P3[] }
+export interface Sketch { id: string; kind: SketchKind; points: P3[]; color: string; text?: string; comment?: string; basis?: Basis; plane?: CirclePlane; /** Image sketch: data URL and width/height. */ image?: string; aspect?: number; /** Element outlined by "Nuvem neste elemento" (STEP id in the owner model). */ ref?: number; /** Owner model (item id or sha256); points/basis are then in that model's local frame. */ model?: string; /** Precomputed world path (view only, never stored). */ path?: P3[];
+  /** Follow-up of the comment (exported to BCF): priority, due date (YYYY-MM-DD), when it was recorded (ISO), who answers for it. */
+  priority?: Priority; due?: string; created?: string; owner?: string; ownerEmail?: string; /** Disciplines involved (the list below, or any other typed). */ disciplines?: string[] }
+export type Priority = "Aviso" | "Importante" | "Crítico";
+export const PRIORITIES: Priority[] = ["Aviso", "Importante", "Crítico"];
+export const DISCIPLINES = ["Arquitetura", "Estrutura", "Hidráulica", "Elétrica", "Luminotécnico", "Sistemas", "Topografia"];
+export const PRIORITY_COLOR: Record<Priority, string> = { Aviso: "#0ea5e9", Importante: "#f59e0b", "Crítico": "#ef4444" };
+/** dd/mm/aaaa from an ISO date or a YYYY-MM-DD day. */
+export const brDate = (d: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d); return m ? `${m[3]}/${m[2]}/${m[1]}` : d; };
 /** IFC principal plane of a circle (IFC XY = three plane normal to y). */
 export type CirclePlane = "xy" | "xz" | "yz";
 export interface CameraView { position: P3; target: P3; /** Viewport width/height and vertical fov (deg) of who sent it. */ aspect?: number; fov?: number }
@@ -29,6 +37,10 @@ export const withIds = (l: (Omit<Sketch, "id"> & { id?: string })[]): Sketch[] =
 
 /** A finished sketch once enough clicks were collected; null while more are needed. */
 export function sketchFrom(kind: SketchKind, points: P3[], color: string, text?: string, basis?: Basis, img?: { data: string; aspect: number }): Sketch | null {
+  const s = sketchBase(kind, points, color, text, basis, img);
+  return s && { ...s, created: new Date().toISOString() };
+}
+function sketchBase(kind: SketchKind, points: P3[], color: string, text?: string, basis?: Basis, img?: { data: string; aspect: number }): Sketch | null {
   if (points.length < clicksNeeded(kind)) return null;
   const id = newSketchId();
   if (kind === "image") return basis && img ? { id, kind, points: [points[0]!, imageCorner(points[0]!, points[1]!, basis, img.aspect)], color, basis, image: img.data, aspect: img.aspect } : null;
