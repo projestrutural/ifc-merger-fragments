@@ -71,7 +71,7 @@ function isPlaceholder(im: HTMLImageElement): boolean {
   } catch { return false; }
 }
 /** The tile's image; where that zoom has none, the matching quarter of a coarser tile (up to 4 levels up). */
-async function tileImage(src: TileSource, z: number, x: number, y: number): Promise<{ img: HTMLImageElement | HTMLCanvasElement; up: boolean }> {
+export async function tileImage(src: TileSource, z: number, x: number, y: number): Promise<{ img: HTMLImageElement | HTMLCanvasElement; up: boolean }> {
   for (let k = 0; k <= 4 && z - k >= 1; k++) {
     const zz = z - k, xx = x >> k, yy = y >> k, im = await loadImg(src.url(zz, xx, yy));
     if (src.name !== "Esri" || !isPlaceholder(im)) {

@@ -2,7 +2,9 @@
 // only the model). Drag pans, the wheel or two fingers zoom, a click or tap marks the point. A press held still for a
 // moment shows a magnifier and lets the aim be dragged to the exact spot before releasing.
 import { useEffect, useRef } from "react";
-import type { SatTile } from "./lib/sat-layer";
+import { tileImage, type SatTile } from "./lib/sat-layer";
+import { tileSource, type TileSource } from "./lib/satellite";
+import { toLocalEN } from "./lib/geo";
 import type { XY } from "./lib/geo-fit";
 
 export interface MapMark extends XY { n: number; color: string }
@@ -10,8 +12,15 @@ interface View { cx: number; cy: number; s: number } // centre (east/north metre
 
 const LOUPE = 140, ZOOM = 4, HOLD = 280, SLOP = 6;
 
-export default function MapPickWindow({ tiles, start, marks, expect, onPick }: {
-  tiles: () => SatTile[]; start: { cx: number; cy: number; half: number }; marks: MapMark[];
+// Web-Mercator tile maths (the map fetches its own tiles for whatever it shows, so it fills the window at any zoom).
+const R_EARTH = 6378137, LAT_MAX = 85.0511;
+const tx = (lng: number, z: number) => ((lng + 180) / 360) * 2 ** z;
+const ty = (lat: number, z: number) => { const r = (Math.max(-LAT_MAX, Math.min(LAT_MAX, lat)) * Math.PI) / 180; return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z; };
+const lngOf = (x: number, z: number) => (x / 2 ** z) * 360 - 180;
+const latOf = (y: number, z: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 2 ** z))) * 180) / Math.PI;
+
+export default function MapPickWindow({ tiles, start, marks, expect, onPick, site }: {
+  tiles: () => SatTile[]; start: { cx: number; cy: number; half: number }; marks: MapMark[]; site: { lat: number; lng: number };
   expect: boolean; onPick: (en: XY) => void;
 }) {
   const box = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null), lp = useRef<HTMLCanvasElement>(null);
@@ -24,13 +33,35 @@ export default function MapPickWindow({ tiles, start, marks, expect, onPick }: {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const toPx = (v: View, e: number, n: number) => ({ x: el.clientWidth / 2 + (e - v.cx) * v.s, y: el.clientHeight / 2 - (n - v.cy) * v.s });
     const toEN = (v: View, x: number, y: number) => ({ x: v.cx + (x - el.clientWidth / 2) / v.s, y: v.cy - (y - el.clientHeight / 2) / v.s });
-    const paint = (c: CanvasRenderingContext2D, v: View, w: number, h: number) => {
+    // Own tiles: z/x/y → image (null while loading or failed); coarser tiles already in hand cover the gaps.
+    const cache = new Map<string, CanvasImageSource | null>(); let src: TileSource | null = null;
+    void tileSource().then((t) => { src = t; draw(); }, () => {});
+    const latLngOf = (e: number, n: number) => { const k = Math.PI / 180; const lat = site.lat + n / (R_EARTH * k); return { lat, lng: site.lng + e / (R_EARTH * k * Math.cos(site.lat * k)) }; };
+    const tileRect = (z: number, x: number, y: number) => { const a = toLocalEN(site, latOf(y, z), lngOf(x, z)), b = toLocalEN(site, latOf(y + 1, z), lngOf(x + 1, z)); return { e0: a.e, n1: a.n, e1: b.e, n0: b.n }; };
+    const want = (z: number, x: number, y: number) => {
+      const k = `${z}/${x}/${y}`; if (cache.has(k) || !src) return;
+      cache.set(k, null);
+      void tileImage(src, z, x, y).then(({ img }) => { cache.set(k, img); if (cache.size > 600) cache.delete(cache.keys().next().value!); draw(); }, () => {});
+    };
+    const paint = (c: CanvasRenderingContext2D, v: View, w: number, h: number, fetch = true) => {
       c.fillStyle = "#1e2531"; c.fillRect(0, 0, w, h);
       c.imageSmoothingQuality = "high";
+      // The viewer's own satellite first (already loaded), then the map's tiles over the whole window.
       for (const t of tiles()) {
         const a = toPx(v, t.en.e0, t.en.n1), b = toPx(v, t.en.e1, t.en.n0);
         if (b.x < 0 || a.x > w || b.y < 0 || a.y > h) continue;
         try { c.drawImage(t.img, a.x, a.y, b.x - a.x, b.y - a.y); } catch { /* image not ready */ }
+      }
+      const tl = toEN(v, 0, 0), br = toEN(v, w, h), p0 = latLngOf(tl.x, tl.y), p1 = latLngOf(br.x, br.y);
+      const mpp = 1 / (v.s * dpr), zWant = Math.max(1, Math.min(19, Math.ceil(Math.log2((156543.03 * Math.cos((site.lat * Math.PI) / 180)) / mpp))));
+      for (let z = Math.max(1, zWant - 3); z <= zWant; z++) {
+        const x0 = Math.floor(tx(p0.lng, z)), x1 = Math.floor(tx(p1.lng, z)), y0 = Math.floor(ty(p0.lat, z)), y1 = Math.floor(ty(p1.lat, z));
+        if ((x1 - x0 + 1) * (y1 - y0 + 1) > 120) continue;
+        for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+          const im = cache.get(`${z}/${x}/${y}`);
+          if (im) { const r = tileRect(z, x, y), a = toPx(v, r.e0, r.n1), b = toPx(v, r.e1, r.n0); try { c.drawImage(im, a.x, a.y, b.x - a.x + 0.5, b.y - a.y + 0.5); } catch { /* not ready */ } }
+          else if (fetch && z === zWant) want(z, x, y);
+        }
       }
     };
     const draw = () => {
@@ -39,7 +70,7 @@ export default function MapPickWindow({ tiles, start, marks, expect, onPick }: {
       if (el.width !== Math.round(w * dpr) || el.height !== Math.round(h * dpr)) { el.width = Math.round(w * dpr); el.height = Math.round(h * dpr); }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       paint(ctx, v, w, h);
-      if (!tiles().length) {
+      if (!tiles().length && !cache.size) {
         ctx.fillStyle = "#e8ecf2"; ctx.font = "13px system-ui, sans-serif"; ctx.textAlign = "center";
         ctx.fillText("As imagens de satélite ainda não carregaram.", w / 2, h / 2);
         ctx.fillText("Confira se \"Mostrar satélite\" está ligado no menu Mapa.", w / 2, h / 2 + 18);
@@ -79,7 +110,7 @@ export default function MapPickWindow({ tiles, start, marks, expect, onPick }: {
       const p = toEN(v, x, y), lv: View = { cx: p.x, cy: p.y, s: v.s * ZOOM };
       const sx = el.clientWidth, sy = el.clientHeight;
       // paint() centres on the canvas size: shift so the aim lands in the middle of the loupe.
-      lctx.save(); lctx.translate(LOUPE / 2 - sx / 2, LOUPE / 2 - sy / 2); paint(lctx, lv, sx, sy); lctx.restore();
+      lctx.save(); lctx.translate(LOUPE / 2 - sx / 2, LOUPE / 2 - sy / 2); paint(lctx, lv, sx, sy, false); lctx.restore();
       lctx.strokeStyle = "#22d3ee"; lctx.lineWidth = 2;
       lctx.beginPath(); lctx.moveTo(LOUPE / 2, LOUPE / 2 - 14); lctx.lineTo(LOUPE / 2, LOUPE / 2 + 14); lctx.moveTo(LOUPE / 2 - 14, LOUPE / 2); lctx.lineTo(LOUPE / 2 + 14, LOUPE / 2); lctx.stroke();
       c.style.left = `${Math.min(Math.max(x - LOUPE / 2, 4), sx - LOUPE - 4)}px`;
