@@ -526,3 +526,4 @@ label.chip { cursor: pointer; }
 .pm-bg .sw { flex: none; display: block; border-radius: 6px; }
 .geo-menu .row-btns { flex-wrap: nowrap; align-items: center; } .geo-menu .row-btns input { flex: 1; min-width: 0; }
 .geo-menu .grid6 .ghost-btn, .pm-sec > .ghost-btn.full { border: 1px solid var(--rule); }
+.tg-src { margin-bottom: 2px; } .tg-src button { font-size: 12px; }
