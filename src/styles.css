@@ -407,3 +407,39 @@ label.chip { cursor: pointer; }
   .toolbar.open .zen-btn { order: 0; align-self: flex-start; }
   body.zen .toolbar .dock-btn { display: none; }
 }
+/* Phone layout of the map fit (proposal A): one view at a time, full screen, crosshair in the middle,
+   tabs on top and a short sheet below. The 3D canvas keeps one size so nothing reloads when switching. */
+.stage.phone-fit { --pf-top: 56px; --pf-bot: 150px; }
+.stage.phone-fit .canvas, .stage.phone-fit .map-pick, .stage.phone-fit .section-view { top: var(--pf-top); bottom: var(--pf-bot); left: 0; right: 0; width: auto; height: auto; border: 0; box-shadow: none; }
+.stage.phone-fit .canvas { right: 0; }
+.stage.phone-fit.pv-plan .map-pick, .stage.phone-fit.pv-plan .section-view, .stage.phone-fit.pv-map .section-view, .stage.phone-fit.pv-cut .map-pick { display: none; }
+.stage.phone-fit::after, .stage.phone-fit .map-pick .pane-tag, .stage.phone-fit .geo-fit, .stage.phone-fit .geo-fit-min, .stage.phone-fit .toolbar, .stage.phone-fit .log { display: none !important; }
+.stage.phone-fit .plan-storey { top: calc(var(--pf-top) + 8px); left: 50%; transform: translateX(-50%); }
+.stage.phone-fit .viewcube { top: calc(var(--pf-top) + 52px) !important; right: 8px !important; transform: scale(.8); transform-origin: top right; }
+.stage.phone-fit .map-pick-zoom { top: 52px; }
+.pf-top { position: absolute; top: 0; left: 0; right: 0; height: var(--pf-top); z-index: 30; display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--card); border-bottom: 1px solid var(--rule); }
+.pf-tabs { flex: 1; } .pf-tabs button { flex: 1; padding: 9px 6px; font-size: 14px; }
+.pf-close { width: 38px; height: 38px; font-size: 16px; }
+.pf-cross { position: absolute; z-index: 25; left: 50%; top: calc(var(--pf-top) + (100% - var(--pf-top) - var(--pf-bot)) / 2); width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; border: 2px solid #f97316; background: rgba(249,115,22,.08); pointer-events: none; display: grid; place-items: center; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+.pf-cross.map { border-color: #22d3ee; background: rgba(34,211,238,.08); }
+.pf-cross span { width: 8px; height: 8px; border-radius: 50%; background: currentColor; color: #f97316; box-shadow: 0 0 0 2px #fff; }
+.pf-cross.map span { color: #22d3ee; }
+.pf-hint { position: absolute; z-index: 25; top: calc(var(--pf-top) + 8px); left: 50%; transform: translateX(-50%); max-width: calc(100% - 140px); padding: 6px 10px; border-radius: 8px; background: rgba(0,0,0,.65); color: #fff; font-size: 12px; text-align: center; pointer-events: none; }
+.stage.phone-fit.pv-plan .pf-hint { top: calc(var(--pf-top) + 48px); }
+.pf-thumb { position: absolute; z-index: 26; left: 10px; top: calc(var(--pf-top) + 10px); width: 108px; height: 108px; padding: 0; border-radius: 10px; overflow: hidden; border: 2px solid #f97316; background: #0f141c; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+.pf-thumb.map { border-color: #22d3ee; }
+.stage.phone-fit.pv-plan .pf-thumb { top: calc(var(--pf-top) + 48px); }
+.pf-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pf-sheet { position: absolute; z-index: 30; left: 0; right: 0; bottom: 0; height: var(--pf-bot); display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--rule); border-radius: 16px 16px 0 0; box-sizing: border-box; }
+.pf-pairs { display: flex; align-items: center; gap: 6px; overflow-x: auto; }
+.pf-pair { flex: none; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--rule); font-size: 13px; font-weight: 600; color: var(--muted); }
+.pf-pair.ok { border-color: #16a34a; color: #16a34a; background: rgba(22,163,74,.12); }
+.pf-pair.now { border-color: #0891b2; color: #0891b2; background: rgba(8,145,178,.12); }
+.pf-info { color: var(--muted); white-space: nowrap; margin-left: 4px; }
+.pf-actions { display: flex; gap: 8px; } .pf-actions button { height: 46px; font-size: 15px; border-radius: 10px; }
+.pf-actions .pf-mark { flex: 1; } .pf-actions .pf-mark.plan { background: #ea580c; } .pf-actions .pf-mark.map { background: #0e7490; }
+.pf-actions .ghost-btn { padding: 0 14px; }
+.stage.phone-fit .sv-pair { bottom: 8px; }
+.pf-hint { left: 128px; right: 56px; transform: none; max-width: none; }
+.stage.phone-fit .section-view .pane-tag { display: none; }
+.stage.phone-fit.pv-plan .pf-hint { top: calc(var(--pf-top) + 48px); right: 120px; }
