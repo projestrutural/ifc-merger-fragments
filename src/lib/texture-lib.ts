@@ -38,6 +38,21 @@ export const TEXTURES: LibTex[] = [
     draw: (c, n) => noise(c, n, [142, 72, 38], 60, n * n / 3, 2.5) },
   { key: "vidro", label: "Vidro", size: 2, types: ["IFCWINDOW", "IFCCURTAINWALL", "IFCPLATE"], words: /vidro|glass|glazing|temperad|laminad/i,
     draw: (c, n) => { const g = c.createLinearGradient(0, 0, n, n); g.addColorStop(0, "#9fc4d6"); g.addColorStop(0.5, "#d4e8f0"); g.addColorStop(1, "#86b1c6"); c.fillStyle = g; c.fillRect(0, 0, n, n); } },
+  { key: "agua", label: "Água (piscina, lago)", size: 2, types: ["IFCSLAB", "IFCFLOWSTORAGEDEVICE", "IFCGEOGRAPHICELEMENT", "IFCBUILDINGELEMENTPROXY", "IFCCOVERING"], words: /[aá]gua|water|piscina|pool|lago|lake|lagoa|reservat|espelho d|tanque|fonte|rio\b|river/i,
+    draw: (c, n) => {
+      const g = c.createLinearGradient(0, 0, 0, n); g.addColorStop(0, "#2f7fa8"); g.addColorStop(0.5, "#3c93bd"); g.addColorStop(1, "#2a7399"); c.fillStyle = g; c.fillRect(0, 0, n, n);
+      for (let i = 0; i < 70; i++) { // soft ripples, tiling across the edges
+        const x = rnd() * n, y = rnd() * n, w = n * (0.08 + rnd() * 0.18), h = n * (0.015 + rnd() * 0.025);
+        for (const dx of [-n, 0, n]) for (const dy of [-n, 0, n]) { c.strokeStyle = `rgba(255,255,255,${0.12 + rnd() * 0.18})`; c.lineWidth = 1 + rnd() * 1.5; c.beginPath(); c.ellipse(x + dx, y + dy, w, h, 0, Math.PI * 1.05, Math.PI * 1.95); c.stroke(); }
+      }
+      for (let i = 0; i < n * 3; i++) { c.fillStyle = `rgba(200,235,250,${rnd() * 0.25})`; c.fillRect(rnd() * n, rnd() * n, 1 + rnd() * 2, 1); }
+    } },
+  { key: "agua-azulejo", label: "Piscina com azulejo", size: 1, types: ["IFCSLAB", "IFCCOVERING"], words: /piscina|pool|azulejo/i,
+    draw: (c, n) => {
+      rows(c, n, 8, 8, "#e6f2f6", shade([60, 170, 205], 18), n / 128, false);
+      c.fillStyle = "rgba(20,110,160,.35)"; c.fillRect(0, 0, n, n);
+      for (let i = 0; i < 40; i++) { const x = rnd() * n, y = rnd() * n; c.strokeStyle = `rgba(255,255,255,${0.2 + rnd() * 0.3})`; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x, y); c.bezierCurveTo(x + 20, y - 8, x + 40, y + 8, x + 60, y); c.stroke(); }
+    } },
   { key: "granito", label: "Granito / pedra", size: 0.8, types: ["IFCSLAB", "IFCCOVERING", "IFCSTAIR"], words: /granit|pedra|stone|m[aá]rmore|marble|ard[oó]sia/i,
     draw: (c, n) => { noise(c, n, [120, 118, 116], 90, n * n / 2, 2); noise3(c, n); } },
   { key: "asfalto", label: "Asfalto", size: 2, types: ["IFCSLAB", "IFCPAVEMENT", "IFCCOURSE"], words: /asfalt|asphalt|cbuq|pavimenta/i,

@@ -9,7 +9,7 @@ export const phThumb = (slug: string) => `https://cdn.polyhaven.com/asset_img/th
 export const PH_GROUPS: [string, RegExp][] = [
   ["Concreto", /concrete|cement/], ["Tijolo", /brick/], ["Reboco e pintura", /plaster|stucco|painted|wall_paint/], ["Piso e cerâmica", /tile|tiles|floor|parquet|terrazzo/],
   ["Madeira", /wood|plank|timber|bark/], ["Pedra", /rock|stone|cobble|marble|granite|slate/], ["Asfalto", /asphalt|road|tarmac/], ["Grama", /grass|lawn|moss/],
-  ["Terra", /dirt|soil|mud|ground|forest|leaves/], ["Areia e brita", /sand|gravel|pebble/], ["Metal", /metal|rust|steel|iron|corrugated/],
+  ["Terra", /dirt|soil|mud|ground|forest|leaves/], ["Areia e brita", /sand|gravel|pebble/], ["Metal", /metal|rust|steel|iron|corrugated/], ["Água", /water|ocean|sea|pool|lake|river|puddle/],
 ];
 
 let cat: Promise<PhTex[]> | null = null;

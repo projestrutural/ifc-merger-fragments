@@ -8,7 +8,7 @@ export const acgPage = (id: string) => `https://ambientcg.com/view?id=${id}`;
 /** Words AmbientCG understands for each gallery group. */
 export const ACG_Q: Record<string, string> = {
   "Concreto": "concrete", "Tijolo": "bricks", "Reboco e pintura": "plaster", "Piso e cerâmica": "tiles", "Madeira": "wood", "Pedra": "rock",
-  "Asfalto": "asphalt", "Grama": "grass", "Terra": "ground", "Areia e brita": "gravel", "Metal": "metal",
+  "Asfalto": "asphalt", "Grama": "grass", "Terra": "ground", "Areia e brita": "gravel", "Metal": "metal", "Água": "water",
 };
 type Asset = { id: string; title?: string; tags?: string[]; dimensions?: { width?: number }; thumbnails?: Record<string, string> };
 const cache = new Map<string, Promise<PhTex[]>>();

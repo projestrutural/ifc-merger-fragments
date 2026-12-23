@@ -15,7 +15,7 @@ const fmtV = (v: readonly number[] | null) => (v ? v.map(f3).join("; ") : "calcu
 
 interface Props {
   sel: SelInfo; props: [string, string][];
-  onCenter: (p: V3) => void; onHide: (all: boolean) => void; onGhost: (all: boolean) => void; onClose: () => void;
+  onCenter: (p: V3) => void; onHide: (all: boolean | 2) => void; onGhost: (all: boolean | 2) => void; onClose: () => void;
   stacked: number; onHideStack: () => void; onCloud: () => void; onReference: () => void;
   /** Project X/Y → latitude/longitude when the site location is set. */
   latLng?: ((x: number, y: number) => { lat: number; lng: number }) | null;
@@ -88,6 +88,7 @@ export default function SelectionPanel({ sel, props, onCenter, onHide, onGhost, 
         <span className="muted">Ocultar</span>
         <button className="ghost" onClick={() => onHide(false)}>Só este elemento</button>
         <button className="ghost" onClick={() => onHide(true)}>Todos do mesmo tipo</button>
+        <button className="ghost" onClick={() => onHide(2)}>Todos do mesmo tipo no mesmo pavimento</button>
         {stacked > 0 && (
           <p className="stack-note">
             Há mais {stacked} elemento(s) logo atrás deste ponto. Ao ocultar só este, o de trás pode parecer o mesmo.{" "}
@@ -97,6 +98,7 @@ export default function SelectionPanel({ sel, props, onCenter, onHide, onGhost, 
         <span className="muted">Transparente</span>
         <button className="ghost" aria-label="Transparente: só este elemento" onClick={() => onGhost(false)}>Só este elemento</button>
         <button className="ghost" aria-label="Transparente: todos do mesmo tipo" onClick={() => onGhost(true)}>Todos do mesmo tipo</button>
+        <button className="ghost" aria-label="Transparente: mesmo tipo neste pavimento" onClick={() => onGhost(2)}>Todos do mesmo tipo no mesmo pavimento</button>
       </div>
       <TextureRow model={sel.model} id={sel.id} props={props} />
       {props.length > 0 && (
