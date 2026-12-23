@@ -5,6 +5,7 @@ import { groundZOf, mapsLink, parseLatLngText, readSiteLatLng, validLatLng, type
 import { googleKey, setGoogleKey } from "./lib/satellite";
 import type { View3D } from "./useGeo";
 import AddressSearch from "./AddressSearch";
+import SatSource, { SatBadge, SatDate } from "./SatSource";
 
 export const MAP_MARGINS = [[10, "Justa"], [30, "Pequena"], [80, "Média"], [200, "Ampla"]] as const;
 export interface GeoModel { id: string; name: string; bytes: () => Promise<Uint8Array>; origin: { x: number; y: number } }
@@ -25,7 +26,7 @@ export interface GeoMenuProps {
   mapTransp: number; onMapTransp: (v: number) => void; margin: number; onMargin: (m: number) => void; quality: MapQuality; onQuality: (q: MapQuality) => void;
   transp: number; onTransp: (v: number) => void; onRecenter: () => void; onFit: () => void; writeProps: boolean; onWriteProps: (v: boolean) => void;
   onClose: () => void; onKey: () => void;
-  cesium: { token: string; setToken: (t: string) => void; v3d: View3D; setV3d: (p: Partial<View3D>) => void; height3d: number | null; refit: () => void };
+  cesium: { token: string; setToken: (t: string) => void; v3d: View3D; setV3d: (p: Partial<View3D>) => void; height3d: number | null };
 }
 
 export default function GeoMenu(p: GeoMenuProps) {
@@ -105,6 +106,7 @@ export default function GeoMenu(p: GeoMenuProps) {
         ) : (
           <button className="primary full" disabled={!ok} onClick={() => { onChange({ ...draft, show: true }); setTab("fit"); onLog(`🌎 Satélite ligado em ${draft.lat.toFixed(6)}, ${draft.lng.toFixed(6)}.`); }}>🛰️ Mostrar satélite</button>
         )}
+        {value && <SatBadge onGo={() => setTab("opt")} />}
         <p className="muted small">Vai junto no projeto salvo. As imagens de satélite podem ter alguns anos.</p>
       </>}
 
@@ -160,6 +162,8 @@ export default function GeoMenu(p: GeoMenuProps) {
         </section>
         {!v3.terrain && !v3.photo && (
         <section className="pm-sec">
+          <SatBadge onGo={() => setTab("opt")} />
+          <SatDate onChange={p.onKey} />
           <h4>Mapa plano · qualidade</h4>
           <div className="seg" role="group" aria-label="Qualidade do mapa">
             {([["low", "Leve"], ["medium", "Média"], ["high", "Alta"]] as const).map(([k, l]) => <button key={k} className={p.quality === k ? "on" : ""} aria-pressed={p.quality === k} onClick={() => p.onQuality(k)}>{l}</button>)}
@@ -180,7 +184,6 @@ export default function GeoMenu(p: GeoMenuProps) {
                 <button className="ghost-btn" onClick={() => c3.setV3d({ dz: +(v3.dz - 0.5).toFixed(2) })}>−0,5</button>
                 <input type="number" step={0.1} aria-label="Ajuste da altura do 3D (m)" value={v3.dz} onChange={(e) => { const z = parseFloat(e.target.value); if (Number.isFinite(z)) c3.setV3d({ dz: z }); }} />
                 <button className="ghost-btn" onClick={() => c3.setV3d({ dz: +(v3.dz + 0.5).toFixed(2) })}>+0,5</button>
-                <button className="ghost-btn" title="Esquece a altura encaixada desta vista e mede o terreno de novo" onClick={c3.refit}>Automático</button>
               </span>
             </label>
             <p className="muted small">{c3.height3d !== null ? `O terreno do 3D no ponto do mapa (${c3.height3d.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} m no elipsoide) foi posto na cota do satélite.` : "Procurando a altura do terreno no ponto do mapa…"} Os prédios do 3D podem incluir construções que a obra substitui.</p>
@@ -190,11 +193,15 @@ export default function GeoMenu(p: GeoMenuProps) {
 
       {cur === "opt" && <>
         <section className="pm-sec">
+          <h4>Imagens de satélite</h4>
+          <SatSource onChange={p.onKey} />
+        </section>
+        <section className="pm-sec">
           <h4>Chave do Google (opcional)</h4>
           <p className="muted small">Usada no satélite do Google e nas sugestões de endereço (ative Map Tiles API e Places API (New) na chave).</p>
           <span className="row-btns">
             <input type="password" autoComplete="off" aria-label="Chave do Google Maps" placeholder="Sem chave: satélite da Esri" value={key} onChange={(e) => setKey(e.target.value)} />
-            <button className="ghost-btn" onClick={() => { setGoogleKey(key); p.onKey(); onLog(key.trim() ? "🗺️ Chave do Google salva: o satélite passa a vir do Google." : "🗺️ Sem chave do Google: satélite da Esri."); }}>Salvar</button>
+            <button className="ghost-btn" onClick={() => { setGoogleKey(key); p.onKey(); onLog(key.trim() ? "🗺️ Chave do Google salva: tentando o satélite do Google (veja a fonte em Mapa › Chaves)." : "🗺️ Sem chave do Google: satélite da Esri."); }}>Salvar</button>
           </span>
         </section>
         <section className="pm-sec">

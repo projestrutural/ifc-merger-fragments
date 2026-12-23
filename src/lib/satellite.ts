@@ -1,10 +1,24 @@
 // Satellite imagery and terrain height for the site floor. IFC Merger Online uses Google with a key tied to its own
 // domain; here the default is Esri World Imagery (no key) and a Google Maps key pasted by the user switches to Google.
 const GKEY = "ifm-google-key";
+/** Changes whenever the imagery source, key or date changes, so the map reloads. */
+let rev = 0; export const satRev = () => rev;
 export const googleKey = () => { try { return localStorage.getItem(GKEY) ?? ""; } catch { return ""; } };
-export const setGoogleKey = (k: string) => { try { if (k.trim()) localStorage.setItem(GKEY, k.trim()); else localStorage.removeItem(GKEY); } catch { /* private mode */ } session = null; };
+export const setGoogleKey = (k: string) => { try { if (k.trim()) localStorage.setItem(GKEY, k.trim()); else localStorage.removeItem(GKEY); } catch { /* private mode */ } session = null; rev++; };
 export type Provider = "esri" | "google";
-export const provider = (): Provider => (googleKey() ? "google" : "esri");
+/** The user's choice of imagery (Mapa › Chaves); Google also needs a key. */
+const SKEY = "ifm-sat-src";
+export const wantedSource = (): Provider => { try { return localStorage.getItem(SKEY) === "esri" ? "esri" : "google"; } catch { return "google"; } };
+export const setWantedSource = (p: Provider) => { try { localStorage.setItem(SKEY, p); } catch { /* private mode */ } session = null; rev++; };
+export const provider = (): Provider => (googleKey() && wantedSource() === "google" ? "google" : "esri");
+
+/** Which imagery is really in use and why (shown in the Mapa menu and on the map windows). */
+export interface SatStatus { using: Provider; why: string; error?: string }
+let status: SatStatus = { using: "esri", why: "sem chave do Google" };
+const subs = new Set<(s: SatStatus) => void>();
+export const satStatus = () => status;
+export const onSatStatus = (f: (s: SatStatus) => void) => { subs.add(f); return () => { subs.delete(f); }; };
+const setStatus = (s: SatStatus) => { status = s; subs.forEach((f) => f(s)); };
 
 let session: Promise<string> | null = null;
 /** One Google Map Tiles session per page (valid ~2 weeks); tiles reuse it. */
@@ -30,8 +44,9 @@ export async function tileSource(): Promise<TileSource> {
   if (provider() === "google") {
     let s: string;
     try { s = await googleSession(); }
-    catch (e) { return { ...esri(), note: `⚠️ ${e instanceof Error ? e.message : "Google recusou a chave."} Usei as imagens da Esri no lugar; apague a chave do Google para não ver mais este aviso.` }; }
+    catch (e) { setStatus({ using: "esri", why: "o Google recusou a chave" + (satRelease() ? ` · imagem de ${brDate(satRelease()!.date)}` : ""), error: e instanceof Error ? e.message : String(e) }); return { ...esri(), note: `⚠️ ${e instanceof Error ? e.message : "Google recusou a chave."} Usei as imagens da Esri no lugar (veja Mapa › Chaves).` }; }
     const key = googleKey();
+    setStatus({ using: "google", why: "chave do Google aceita" });
     return {
       name: "Google",
       url: (z, x, y) => `https://tile.googleapis.com/v1/2dtiles/${z}/${x}/${y}?session=${encodeURIComponent(s)}&key=${encodeURIComponent(key)}`,
@@ -43,9 +58,36 @@ export async function tileSource(): Promise<TileSource> {
       },
     };
   }
+  const r = satRelease(), when = r ? ` · imagem de ${brDate(r.date)}` : "";
+  setStatus({ using: "esri", why: (googleKey() && wantedSource() === "google" ? "o Google recusou a chave" : googleKey() ? "Esri escolhida em Mapa › Chaves" : "sem chave do Google") + when });
   return esri();
 }
+/** Past Esri imagery (World Imagery Wayback): one entry per release, newest first. */
+export interface Release { num: number; date: string; url: string }
+let rel: Promise<Release[]> | null = null;
+export function waybackReleases(): Promise<Release[]> {
+  if (rel) return rel;
+  rel = fetch("https://s3-us-west-2.amazonaws.com/config.maptiles.arcgis.com/waybackconfig.json").then(async (r) => {
+    if (!r.ok) throw new Error(`Wayback respondeu ${r.status}`);
+    const j = (await r.json()) as Record<string, { itemTitle?: string; itemURL?: string }>;
+    return Object.entries(j).flatMap(([k, v]) => { const d = /(\d{4}-\d{2}-\d{2})/.exec(v.itemTitle ?? "")?.[1]; return d && v.itemURL ? [{ num: Number(k), date: d, url: v.itemURL }] : []; }).sort((a, b) => b.date.localeCompare(a.date));
+  });
+  rel.catch(() => { rel = null; });
+  return rel;
+}
+const DKEY = "ifm-sat-date";
+/** Chosen Esri release (Wayback), or null for the current imagery. */
+export const satRelease = (): Release | null => { try { return JSON.parse(localStorage.getItem(DKEY) ?? "null") as Release | null; } catch { return null; } };
+export const setSatRelease = (r: Release | null) => { try { if (r) localStorage.setItem(DKEY, JSON.stringify(r)); else localStorage.removeItem(DKEY); } catch { /* private mode */ } rev++; };
+export const brDate = (d: string) => d.split("-").reverse().join("/");
+
 function esri(): TileSource {
+  const r = satRelease();
+  if (r) return {
+    name: "Esri",
+    url: (z, x, y) => r.url.replace("{level}", String(z)).replace("{row}", String(y)).replace("{col}", String(x)),
+    credit: async () => `Imagens © Esri World Imagery Wayback (${brDate(r.date)}), Maxar e colaboradores`,
+  };
   return {
     name: "Esri",
     url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,

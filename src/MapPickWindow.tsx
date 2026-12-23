@@ -1,6 +1,7 @@
 // Map window of "Encaixar no mapa → Por pontos": the satellite on its own, north up, beside the 3D (which then shows
 // only the model). Drag pans, the wheel or two fingers zoom, a click or tap marks the point. A press held still for a
 // moment shows a magnifier and lets the aim be dragged to the exact spot before releasing.
+import { useSatStatus } from "./SatSource";
 import { useEffect, useRef } from "react";
 import { tileImage, type SatTile } from "./lib/sat-layer";
 import { tileSource, type TileSource } from "./lib/satellite";
@@ -179,12 +180,14 @@ export default function MapPickWindow({ tiles, start, marks, expect, onPick, sit
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => drawRef.current(), [marks]);
 
+  const src3 = useSatStatus().using;
   const zoom = (k: number) => { const v = view.current; if (v) { view.current = { ...v, s: Math.min(Math.max(v.s * k, 0.02), 80) }; drawRef.current(); } };
   return (
     <div ref={box} className={`map-pick${expect ? " expect" : ""}`} onClick={(e) => e.stopPropagation()}>
       <canvas ref={cv} className="map-pick-cv" />
       <canvas ref={lp} className="map-pick-loupe" style={{ width: LOUPE, height: LOUPE }} />
       <div className="pane-tag">🛰️ Mapa{expect ? " — marque aqui o mesmo ponto" : ""}</div>
+      <div className="map-pick-src" title="Fonte das imagens: troque em Mapa › Chaves">{src3 === "google" ? "Imagens ©Google" : "Imagens © Esri, Maxar, Earthstar Geographics"} · trocar em Mapa › Chaves</div>
       <div className="map-pick-zoom">
         <button className="icon sm" aria-label="Aproximar" onClick={() => zoom(1.5)}>+</button>
         <button className="icon sm" aria-label="Afastar" onClick={() => zoom(1 / 1.5)}>−</button>
