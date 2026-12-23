@@ -1,3 +1,4 @@
+import type React from "react";
 // Phone layout of "Encaixar no mapa → Por pontos" (proposal A): one view at a time, full screen, chosen by tabs
 // (Planta | Mapa | Corte). A fixed crosshair sits in the middle and "Marcar aqui" marks under it, so the finger never
 // hides the point. A thumbnail shows the other view's point of the pair in progress; tapping it swaps the views.
@@ -37,7 +38,8 @@ export function dot(ctx: CanvasRenderingContext2D, x: number, y: number, color: 
   ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 }
 
-export default function PhoneFit({ view, setView, pairs, current, thumb, canApply, onMark, onUndoPoint, onApply, onStop, onClose, rms }: {
+export default function PhoneFit({ view, setView, pairs, current, thumb, canApply, onMark, onUndoPoint, onApply, onStop, onClose, rms, coord }: {
+  /** Box to give the map point as "lat, lng". */ coord?: React.ReactNode;
   view: PhoneView; setView: (v: PhoneView) => void; pairs: PairLite[]; /** Index of the pair in progress. */ current: number;
   /** The other view's point of the pair in progress, as a picture. */ thumb: string | null; canApply: boolean; rms: string | null;
   onMark: () => void; onUndoPoint: () => void; onApply: () => void; onStop: () => void; onClose: () => void;
@@ -69,6 +71,7 @@ export default function PhoneFit({ view, setView, pairs, current, thumb, canAppl
           {current >= pairs.length && <span className="pf-pair now">{pairs.length + 1}</span>}
           <span className="pf-info small">{done >= 2 ? `${done} pares${rms ? ` · erro ${rms} m` : ""}` : "Use 2 ou mais pares, bem afastados"}</span>
         </div>
+        {coord}
         {view === "cut" ? (
           <div className="pf-actions">
             <button className="ghost-btn" onClick={() => setView("plan")}>Voltar aos pontos</button>

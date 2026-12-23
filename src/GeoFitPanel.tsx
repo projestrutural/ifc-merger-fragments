@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Viewer } from "./viewer";
 import type { Model } from "./model";
-import { enToWorld, groundZOf, worldToLatLng, type Geo } from "./lib/geo";
+import { enToWorld, groundZOf, parseLatLngText, toLocalEN, worldToLatLng, type Geo } from "./lib/geo";
 import MapPickWindow from "./MapPickWindow";
 import SectionView from "./SectionView";
 import { parseStoreys } from "./lib/z-match";
@@ -165,6 +165,28 @@ export default function GeoFitPanel({ run, geo, onChange, onUndo, onLog, onClose
   };
   // Phone (proposal A): one view at a time with a fixed crosshair; see PhoneFit.
   const phone = usePhone(); const phoneRef = useRef(phone); phoneRef.current = phone;
+  // A map point can also be given as "lat, lng" (copied from Google Maps): typed, pasted in the box or Ctrl+V while marking the map.
+  const [coordTxt, setCoordTxt] = useState("");
+  const markLatLng = (t: string): boolean => {
+    const ll = parseLatLngText(t), g = geoRef.current; if (!ll || !g) return false;
+    const q = toLocalEN(g, ll.lat, ll.lng), en = { x: q.e, y: q.n }, w = enToWorld(g, en.x, en.y);
+    addPoint("map", { x: w.x, y: w.y }, phoneRef.current ? snapRef.current?.(en) : null);
+    onLog(`📍 Ponto no mapa pela coordenada ${ll.lat.toFixed(7)}, ${ll.lng.toFixed(7)}.`);
+    setCoordTxt(""); return true;
+  };
+  useEffect(() => {
+    if (picking !== "map") return;
+    const onPaste = (e: ClipboardEvent) => { const t = e.target as HTMLElement | null; if (t?.closest("input, textarea")) return; if (markLatLng(e.clipboardData?.getData("text") ?? "")) e.preventDefault(); };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [picking]); // eslint-disable-line react-hooks/exhaustive-deps
+  const coordBox = (
+    <form className="gf-coord" onSubmit={(e) => { e.preventDefault(); if (!markLatLng(coordTxt)) onLog("⚠️ Não reconheci a coordenada: use \"latitude, longitude\", por exemplo -22.4795571, -48.5233459."); }}>
+      <input type="text" inputMode="decimal" placeholder="Ou cole a coordenada: -22.4795571, -48.5233459" aria-label="Coordenada do ponto no mapa (latitude, longitude)" value={coordTxt}
+        onChange={(e) => setCoordTxt(e.target.value)} onPaste={(e) => { const t = e.clipboardData.getData("text"); if (markLatLng(t)) e.preventDefault(); }} />
+      <button className="ghost-btn" type="submit" disabled={!parseLatLngText(coordTxt)}>Marcar</button>
+    </form>
+  );
   const dg = useDraggable("geo-fit", !phone);
   const [pv, setPv] = useState<PhoneView>("plan");
   const centerRef = useRef<(() => XY | null) | null>(null), snapRef = useRef<((en: XY) => string | null) | null>(null);
@@ -307,7 +329,7 @@ export default function GeoFitPanel({ run, geo, onChange, onUndo, onLog, onClose
       {mapWin}{secWin}{pv === "plan" && floorSel}
       <PhoneFit view={pv} setView={(k) => { setPv(k); if (k !== "cut") setPicking(k === "map" ? "map" : "model"); }} pairs={pairs} current={current}
         thumb={pv === "map" ? p?.tm ?? null : pv === "plan" ? p?.tp ?? null : null} canApply={!!fit} rms={fit ? fmt(fit.rms) : null}
-        onMark={() => void markHere()} onUndoPoint={undoPoint} onApply={apply} onStop={() => setPicking(null)} onClose={onClose} />
+        onMark={() => void markHere()} onUndoPoint={undoPoint} onApply={apply} onStop={() => setPicking(null)} onClose={onClose} coord={pv === "map" ? coordBox : null} />
     </>);
   }
   if (min) return (<>
@@ -334,6 +356,7 @@ export default function GeoFitPanel({ run, geo, onChange, onUndo, onLog, onClose
       {tab === "pts" ? (
         <>
           {picking && <p className="gf-hint small">{picking === "model" ? <>① Marque o ponto na <b style={{ color: "#f97316" }}>planta</b> do modelo</> : <>② Marque o mesmo ponto na janela do <b style={{ color: "#0891b2" }}>mapa</b></>}. Segure e arraste para ver a lupa; solte para marcar. No mapa, arraste para mover e use a roda ou dois dedos para aproximar.</p>}
+          {picking === "map" && coordBox}
           {help && <p className="muted small">Clique um ponto no modelo (laranja) e depois o mesmo ponto no satélite (azul). Use 2 ou mais pares, bem afastados, em coisas que já existem no local. O 1º ponto no satélite também define a cota Z.</p>}
           {pairs.length > 0 && (
             <ul className="gf-pairs">
