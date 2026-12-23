@@ -481,6 +481,16 @@ label.chip { cursor: pointer; }
 .toolbar button { padding: 8px 11px; }
 @media (min-width: 768px) and (max-width: 1799px) { .log { bottom: 74px; } }
 /* Textura no cartão do elemento */
-.tex-row { display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px; align-items: center; margin-top: 6px; font-size: 12px; }
-.tex-size { grid-column: 2 / 4; display: flex; align-items: center; gap: 6px; } .tex-size input { width: 4rem; }
-.tex-on { grid-column: 1 / 4; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 6px; background: var(--soft); }
+.tex-row { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; font-size: 12px; }
+.tex-head { display: flex; align-items: center; gap: 8px; } .tex-scope { flex: 1; } .tex-scope button { font-size: 12px; }
+.tex-why { margin: 0; }
+.tex-sug { display: flex; flex-wrap: wrap; gap: 6px; }
+.tex-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px 3px 3px; border: 1px solid var(--rule); border-radius: 8px; background: var(--card); color: var(--ink); font-size: 12px; cursor: pointer; }
+.tex-chip:hover { border-color: var(--accent); } .tex-chip.more { padding: 6px 10px; }
+.tex-thumb { width: 28px; height: 28px; border-radius: 5px; display: block; }
+.tex-fields { display: flex; flex-wrap: wrap; gap: 10px; } .tex-f { display: flex; align-items: center; gap: 4px; } .tex-f input { width: 3.6rem; }
+.tex-on { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 6px; background: var(--soft); }
+.tree-hint { margin: 2px 4px 4px; }
+/* The tool bar grew (Medir, Tour virtual, Interferências): the log sits above it on screens where they would meet. */
+.toolbar button { padding: 8px 11px; }
+@media (min-width: 768px) and (max-width: 1799px) { .log { bottom: 74px; } }
