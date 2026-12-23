@@ -13,6 +13,7 @@ import { fitRigid, geoFromRigid, isSiteRef, worldToEN, type ScanHit, type XY } f
 import type { SatTile } from "./lib/sat-layer";
 import { Transp } from "./GeoMenu";
 import { attachPointPicker } from "./lib/loupe";
+import { useDraggable } from "./lib/drag";
 import PhoneFit, { snapCanvas, usePhone, type PhoneView } from "./PhoneFit";
 
 interface Pair { model?: XY; map?: XY; /** Phone thumbnails of each side's point. */ tm?: string; tp?: string }
@@ -163,6 +164,7 @@ export default function GeoFitPanel({ run, geo, onChange, onUndo, onLog, onClose
   };
   // Phone (proposal A): one view at a time with a fixed crosshair; see PhoneFit.
   const phone = usePhone(); const phoneRef = useRef(phone); phoneRef.current = phone;
+  const dg = useDraggable("geo-fit", !phone);
   const [pv, setPv] = useState<PhoneView>("plan");
   const centerRef = useRef<(() => XY | null) | null>(null), snapRef = useRef<((en: XY) => string | null) | null>(null);
   useEffect(() => { if (split) setPv(picking === "map" ? "map" : "plan"); }, [split]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -309,14 +311,14 @@ export default function GeoFitPanel({ run, geo, onChange, onUndo, onLog, onClose
   }
   if (min) return (<>
     {mapWin}{secWin}{floorSel}
-    <button className="card geo-fit-min" onClick={() => setMin(false)} aria-label="Abrir encaixe no mapa">
+    <button ref={dg.ref} style={dg.style} className="card geo-fit-min" onClick={() => setMin(false)} aria-label="Abrir encaixe no mapa">
       📍 <b>Encaixar no mapa</b>{pairs.length > 0 && <span className="muted"> · {pairs.length} {pairs.length === 1 ? "par" : "pares"}</span>}{status && <span className="muted"> · {status}</span>} ▾
     </button>
   </>);
   return (<>
     {mapWin}{secWin}{floorSel}
-    <div className="card geo-fit" role="dialog" aria-label="Encaixar no mapa" onClick={(e) => e.stopPropagation()}>
-      <div className="gf-head">
+    <div ref={dg.ref} style={dg.style} className="card geo-fit" role="dialog" aria-label="Encaixar no mapa" onClick={(e) => e.stopPropagation()}>
+      <div className="gf-head" {...dg.handle}>
         <b>Encaixar no mapa</b>
         <button className="icon sm" aria-label="Ajuda" aria-pressed={help} onClick={() => setHelp((h) => !h)}>?</button>
         <button className="icon sm" aria-label="Minimizar" onClick={() => setMin(true)}>–</button>
