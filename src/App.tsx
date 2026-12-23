@@ -84,7 +84,6 @@ export default function App() {
   const tintRef = useRef(true);
   tintRef.current = tint;
   const [lookOpen, setLookOpen] = useState(false);
-  const pressed = useRef({ x: 0, y: 0 });
   // Move mode: drag a model in the 3D to change its DX/DY (Shift: DZ), as typing in Ajustes do modelo.
   const [moveOn, setMoveOn] = useState(false);
   const dragHandler = useRef<(id: string, d: { dx: number; dy: number; dz: number }, phase: "start" | "move" | "end") => void>(() => {});
@@ -103,7 +102,7 @@ export default function App() {
   // Section box (view only), as in IFC Merger Online: the toolbar button turns it on fitted to the models.
   const [section, setSection] = useState<SectionState | null>(null);
   const [capsBusy, setCapsBusy] = useState(false);
-  // Sketches (markup), as in IFC Merger Online: view only, never merged; a sketch drawn on a model follows it.
+  // Sketches: view only, never merged; a sketch on a model follows it.
   const [sketches, setSketches] = useState<Sketch[]>([]);
   const [drawOn, setDrawOn] = useState(false);
   const [tool, setTool] = useState<SketchKind | null>("line");
@@ -155,7 +154,7 @@ export default function App() {
   const [measureOn, setMeasureOn] = useState(false);
   const geoPick = useRef<((e: { clientX: number; clientY: number }) => Promise<boolean>) | null>(null);
   const exp = useExport({ viewer, models, modelsRef, say, title: project.title, getSketches: () => worldSketchesRef.current, reviews: cmp.reviews, reviewTopics: cmp.reviewTopics, wasm: new URL("wasm/", base()).href, mergeGeo: geoS.mergeGeo });
-  // Models dim while the map menu or fit panel is open, so the satellite shows through (as in IFC Merger Online).
+  // Models dim while the map menu or fit panel is open.
   useEffect(() => { for (const m of modelsRef.current) if (m.frag) void viewer.current?.setOpacity(m.id, Math.min(m.opacity, geoS.dim)); }, [geoS.dim]); // eslint-disable-line react-hooks/exhaustive-deps
   const { merged, merging } = exp;
   const setMerged = exp.setMerged;
@@ -228,7 +227,7 @@ export default function App() {
     return () => clearTimeout(h);
   }, [models, project.id, project.title, project.created, say, section, sketches, groundLevel, cmp.reviews, geoS.geo]);
 
-  // Same rules as IFC Merger Online: what is switched off leaves the view and the merged IFC (spaces only the view).
+  // What is switched off leaves the view and the merged IFC (spaces: only the view).
   const applyFilters = useCallback(async (m: Model, f: ElementFilters, meta = m.meta) => {
     if (!meta) return;
     const out = excludedIds(meta, f);
@@ -457,11 +456,6 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [clearPick]);
 
-  /** With Mapa or Aparência open, a click on the model only closes the menu; dragging still turns the view. */
-  const closeMenus = (e: React.MouseEvent) => {
-    if ((!lookOpen && !geoS.menu) || !(e.target instanceof HTMLCanvasElement) || Math.hypot(e.clientX - pressed.current.x, e.clientY - pressed.current.y) > 5) return;
-    e.stopPropagation(); setLookOpen(false); geoS.setMenu(false);
-  };
   const onPick = async (e: React.MouseEvent) => {
     const v = viewer.current;
     if (!v || moveOn || (e.target as HTMLElement).tagName !== "CANVAS" || !v.isClick(e)) return; // moving models: clicks do not select
@@ -530,26 +524,26 @@ export default function App() {
     setPlacement(m, { ...m.placement, cx: r(q[0]), cy: r(q[1]) });
     say(`🎯 Centro de rotação definido em (${fmtN(q[0])}, ${fmtN(q[1])})`);
   };
-  const sameFamily = (m: Model, id: number) => {
+  const sameFamily = (m: Model, id: number, st?: boolean) => {
     const me = m.meta?.find((x) => x.id === id);
-    return me ? { key: `${me.type}|${me.family}`, ids: m.meta!.filter((x) => x.type === me.type && x.family === me.family).map((x) => x.id) } : null;
+    return me ? { key: `${me.type}|${me.family}`, ids: m.meta!.filter((x) => x.type === me.type && x.family === me.family && (!st || x.storey === me.storey)).map((x) => x.id) } : null;
   };
-  const hideSel = async (all: boolean) => {
+  const hideSel = async (all: boolean | 2) => { // 2: same type, same storey
     const p = pickedRef.current, m = modelsRef.current.find((x) => x.id === p?.modelId);
     if (!p || !m) return;
-    const f = m.filters ?? EMPTY_FILTERS, fam = all ? sameFamily(m, p.localId) : null;
-    const nf = fam ? { ...f, families: [...new Set([...f.families, fam.key])] } : { ...f, ids: [...new Set([...(f.ids ?? []), p.localId])] };
+    const f = m.filters ?? EMPTY_FILTERS, fam = all ? sameFamily(m, p.localId, all === 2) : null;
+    const nf = fam && all !== 2 ? { ...f, families: [...new Set([...f.families, fam.key])] } : { ...f, ids: [...new Set([...(f.ids ?? []), ...(fam?.ids ?? [p.localId])])] };
     await clearPick();
     await applyFilters(m, nf);
     const left = (p.stacked ?? []).filter((x) => !(m.meta ? excludedIds(m.meta, nf).has(x) : false));
     if (left.length) say(`   ↳ Ainda há ${left.length} elemento(s) sobreposto(s) neste ponto, que podem parecer o mesmo. Clique de novo para selecionar o próximo ou use "Ocultar tudo neste ponto".`);
-    say(all ? `🙈 Ocultados: todos do tipo ${selInfo?.type ?? ""} ${selInfo?.name ?? ""}` : `🙈 Ocultado: ${selInfo?.type ?? ""} ${selInfo?.name ?? ""}`);
+    say(all ? `🙈 Ocultados: todos do tipo ${selInfo?.type ?? ""} ${selInfo?.name ?? ""}${all === 2 ? " no pavimento" : ""}` : `🙈 Ocultado: ${selInfo?.type ?? ""} ${selInfo?.name ?? ""}`);
   };
   const setGhost = (m: Model, ids: number[]) => { patch(m.id, { ghost: ids }); void viewer.current?.setGhost(m.id, ids); };
-  const ghostSel = async (all: boolean) => {
+  const ghostSel = async (all: boolean | 2) => {
     const p = pickedRef.current, m = modelsRef.current.find((x) => x.id === p?.modelId);
     if (!p || !m) return;
-    const ids = all ? (sameFamily(m, p.localId)?.ids ?? [p.localId]) : [p.localId];
+    const ids = all ? (sameFamily(m, p.localId, all === 2)?.ids ?? [p.localId]) : [p.localId];
     await clearPick();
     setGhost(m, [...new Set([...m.ghost, ...ids])]);
   };
@@ -621,7 +615,7 @@ export default function App() {
 
   const cur = models.find((m) => m.id === sel) ?? null;
   const step = merged ? 3 : models.length ? 2 : 1;
-  // Materiais: volumes, areas and sizes from the 3D (structure types), steel profiles read from the IFC (web-ifc).
+  // Materiais: volumes and sizes from the 3D, steel profiles from the IFC.
   const [measuring, setMeasuring] = useState<string | null>(null);
   const measureModel = useCallback(async (id: string) => {
     const m = modelsRef.current.find((x) => x.id === id), v = viewer.current;
@@ -688,7 +682,7 @@ export default function App() {
               models={models.filter((m) => m.status !== "Falhou").map((m) => { const o = placementOrigin(m.placement); return { id: m.id, name: m.name, bytes: async () => new Uint8Array(await m.ifc.arrayBuffer()), origin: { x: o.x, y: o.y } }; })}
               mapTransp={geoS.mapTransp} onMapTransp={geoS.setMapTransp} margin={geoS.margin} onMargin={geoS.setMargin} quality={geoS.quality} onQuality={geoS.setQuality}
               transp={geoS.transp} onTransp={geoS.setTransp} onRecenter={() => geoS.recenter()} onFit={geoS.startFit} writeProps={geoS.writeProps} onWriteProps={geoS.setWriteProps}
-              onClose={() => geoS.setMenu(false)} onKey={geoS.keyChanged} cesium={{ ...geoS, refit: geoS.refit3d }} />}
+              onClose={() => geoS.setMenu(false)} onKey={geoS.keyChanged} cesium={geoS} />}
           </div>
           <button className="primary" disabled={!models.length || busy || merging} onClick={() => void exp.merge()} aria-label="Gerar IFC">⚙<span className="lbl"> {merging ? "Gerando…" : models.length === 1 ? "Gerar IFC" : "Iniciar merge"}</span></button>
           {merged && <button className="accent" onClick={exp.download} aria-label="Baixar IFC">⬇<span className="lbl"> Baixar IFC</span></button>}
@@ -697,7 +691,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="stage" onClick={onPick} onPointerDownCapture={(e) => { pressed.current = { x: e.clientX, y: e.clientY }; }} onClickCapture={closeMenus}>
+      <main className="stage" onClick={onPick}>
         <div ref={host} className="canvas" />
         {geoS.credit && <div className="sat-credit">{geoS.credit}</div>}
         {geoS.fit && geoS.geo?.show && <GeoFitPanel run={geoS.fitRun} geo={geoS.geo} onChange={(g) => { geoS.setGeoTurn(g); geoS.recenter(); }} onUndo={geoS.undoFit} onLog={say} onClose={() => geoS.setFit(false)}
@@ -877,7 +871,7 @@ export default function App() {
           <button className={moveOn ? "on" : ""} aria-pressed={moveOn} disabled={!models.length} onClick={() => setMoveOn((o) => !o)} title="Arraste um modelo no 3D para reposicioná-lo">Mover modelo</button>
           <button className={drawOn ? "on" : ""} aria-pressed={drawOn} onClick={() => setDrawOn((d) => !d)}>Desenhar</button>
           <button className={measureOn ? "on" : ""} aria-pressed={measureOn} disabled={!models.length} onClick={() => setMeasureOn((o) => !o)}>Medir</button>
-          <TourButton models={models} site={geoS.tourSite} project={project.title} say={say} />
+          <TourButton models={models} geo={geoS.geo} project={project.title} say={say} />
           <Textures viewer={() => viewer.current} models={models} />
           <ClashTool viewer={() => viewer.current} models={models} tint={tint} say={say} onSave={(l) => setSketches((x) => [...x, ...l])} />
           <label className="check"><input type="checkbox" checked={tint} onChange={toggleTint} /> Cor por modelo</label>
