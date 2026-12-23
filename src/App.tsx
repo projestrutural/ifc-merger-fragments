@@ -84,6 +84,7 @@ export default function App() {
   const tintRef = useRef(true);
   tintRef.current = tint;
   const [lookOpen, setLookOpen] = useState(false);
+  const pressed = useRef({ x: 0, y: 0 });
   // Move mode: drag a model in the 3D to change its DX/DY (Shift: DZ), as typing in Ajustes do modelo.
   const [moveOn, setMoveOn] = useState(false);
   const dragHandler = useRef<(id: string, d: { dx: number; dy: number; dz: number }, phase: "start" | "move" | "end") => void>(() => {});
@@ -456,6 +457,11 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [clearPick]);
 
+  /** With Mapa or Aparência open, a click on the model only closes the menu; dragging still turns the view. */
+  const closeMenus = (e: React.MouseEvent) => {
+    if ((!lookOpen && !geoS.menu) || !(e.target instanceof HTMLCanvasElement) || Math.hypot(e.clientX - pressed.current.x, e.clientY - pressed.current.y) > 5) return;
+    e.stopPropagation(); setLookOpen(false); geoS.setMenu(false);
+  };
   const onPick = async (e: React.MouseEvent) => {
     const v = viewer.current;
     if (!v || moveOn || (e.target as HTMLElement).tagName !== "CANVAS" || !v.isClick(e)) return; // moving models: clicks do not select
@@ -682,7 +688,7 @@ export default function App() {
               models={models.filter((m) => m.status !== "Falhou").map((m) => { const o = placementOrigin(m.placement); return { id: m.id, name: m.name, bytes: async () => new Uint8Array(await m.ifc.arrayBuffer()), origin: { x: o.x, y: o.y } }; })}
               mapTransp={geoS.mapTransp} onMapTransp={geoS.setMapTransp} margin={geoS.margin} onMargin={geoS.setMargin} quality={geoS.quality} onQuality={geoS.setQuality}
               transp={geoS.transp} onTransp={geoS.setTransp} onRecenter={() => geoS.recenter()} onFit={geoS.startFit} writeProps={geoS.writeProps} onWriteProps={geoS.setWriteProps}
-              onClose={() => geoS.setMenu(false)} onKey={geoS.keyChanged} cesium={geoS} />}
+              onClose={() => geoS.setMenu(false)} onKey={geoS.keyChanged} cesium={{ ...geoS, refit: geoS.refit3d }} />}
           </div>
           <button className="primary" disabled={!models.length || busy || merging} onClick={() => void exp.merge()} aria-label="Gerar IFC">⚙<span className="lbl"> {merging ? "Gerando…" : models.length === 1 ? "Gerar IFC" : "Iniciar merge"}</span></button>
           {merged && <button className="accent" onClick={exp.download} aria-label="Baixar IFC">⬇<span className="lbl"> Baixar IFC</span></button>}
@@ -691,7 +697,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="stage" onClick={onPick}>
+      <main className="stage" onClick={onPick} onPointerDownCapture={(e) => { pressed.current = { x: e.clientX, y: e.clientY }; }} onClickCapture={closeMenus}>
         <div ref={host} className="canvas" />
         {geoS.credit && <div className="sat-credit">{geoS.credit}</div>}
         {geoS.fit && geoS.geo?.show && <GeoFitPanel run={geoS.fitRun} geo={geoS.geo} onChange={(g) => { geoS.setGeoTurn(g); geoS.recenter(); }} onUndo={geoS.undoFit} onLog={say} onClose={() => geoS.setFit(false)}
@@ -871,7 +877,7 @@ export default function App() {
           <button className={moveOn ? "on" : ""} aria-pressed={moveOn} disabled={!models.length} onClick={() => setMoveOn((o) => !o)} title="Arraste um modelo no 3D para reposicioná-lo">Mover modelo</button>
           <button className={drawOn ? "on" : ""} aria-pressed={drawOn} onClick={() => setDrawOn((d) => !d)}>Desenhar</button>
           <button className={measureOn ? "on" : ""} aria-pressed={measureOn} disabled={!models.length} onClick={() => setMeasureOn((o) => !o)}>Medir</button>
-          <TourButton models={models} geo={geoS.geo} project={project.title} say={say} />
+          <TourButton models={models} site={geoS.tourSite} project={project.title} say={say} />
           <Textures viewer={() => viewer.current} models={models} />
           <ClashTool viewer={() => viewer.current} models={models} tint={tint} say={say} onSave={(l) => setSketches((x) => [...x, ...l])} />
           <label className="check"><input type="checkbox" checked={tint} onChange={toggleTint} /> Cor por modelo</label>
