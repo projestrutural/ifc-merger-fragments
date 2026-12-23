@@ -3,6 +3,7 @@
 import { groundZOf, type Geo, type MapQuality } from "./lib/geo";
 import { GeoTools } from "./lib/geo-tools";
 import { buildSatellite, disposeGroup, setGroupOpacity, type SatTile } from "./lib/sat-layer";
+import { satRev } from "./lib/satellite";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { FragmentsModels, RenderedFaces, type FragmentsModel } from "@thatopen/fragments";
@@ -824,7 +825,7 @@ export class Viewer {
 
   /** Satellite tiles around the site (view only); null removes them. */
   setSatellite(geo: Geo | null, quality: MapQuality, opacity: number) {
-    const key = geo?.show ? `${geo.lat},${geo.lng},${geo.x},${geo.y},${geo.north},${geo.radius},${geo.rx},${geo.ry},${quality}` : "";
+    const key = geo?.show ? `${geo.lat},${geo.lng},${geo.x},${geo.y},${geo.north},${geo.radius},${geo.rx},${geo.ry},${quality},${satRev()}` : "";
     this.satZ = geo ? groundZOf(geo) : null;
     if (key !== this.satKey) {
       this.satKey = key;
