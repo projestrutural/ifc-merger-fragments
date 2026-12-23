@@ -10,6 +10,7 @@ import { HelpOverlay, LogBox, SideGrip, ToolDock, ZenButton } from "./Panels";
 import GeoMenu from "./GeoMenu";
 import GeoFitPanel from "./GeoFitPanel";
 import MeasurePanel from "./MeasurePanel";
+import TourButton from "./TourButton";
 import { parseGeo } from "./lib/geo";
 import { placementOrigin } from "./lib/ifc-merge";
 import PackageDialog from "./Package";
@@ -867,6 +868,7 @@ export default function App() {
           <button className={moveOn ? "on" : ""} aria-pressed={moveOn} disabled={!models.length} onClick={() => setMoveOn((o) => !o)} title="Arraste um modelo no 3D para reposicioná-lo">Mover modelo</button>
           <button className={drawOn ? "on" : ""} aria-pressed={drawOn} onClick={() => setDrawOn((d) => !d)}>Desenhar</button>
           <button className={measureOn ? "on" : ""} aria-pressed={measureOn} disabled={!models.length} onClick={() => setMeasureOn((o) => !o)}>Medir</button>
+          <TourButton models={models} geo={geoS.geo} project={project.title} say={say} />
           <label className="check"><input type="checkbox" checked={tint} onChange={toggleTint} /> Cor por modelo</label>
           <ZenButton />
         </ToolDock>
