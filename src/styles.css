@@ -494,3 +494,35 @@ label.chip { cursor: pointer; }
 /* The tool bar grew (Medir, Tour virtual, Interferências): the log sits above it on screens where they would meet. */
 .toolbar button { padding: 8px 11px; }
 @media (min-width: 768px) and (max-width: 1799px) { .log { bottom: 74px; } }
+/* Menus Aparência e Mapa, com abas */
+.app-menu { width: 24rem; max-width: calc(100vw - 1rem); max-height: calc(100vh - 6rem); overflow-y: auto; gap: 8px; }
+.pm-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.pm-head b { font-size: 15px; }
+.pm-tabs { position: sticky; top: -14px; z-index: 2; background: var(--card); padding: 4px 0; }
+.pm-tabs button { font-size: 12px; white-space: nowrap; } .pm-tabs button:disabled { opacity: .45; cursor: not-allowed; }
+.gm-tabs { display: grid; grid-template-columns: repeat(5, 1fr); } .gm-tabs button { padding-left: 2px; padding-right: 2px; font-size: 11.5px; }
+.pm-sec { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--rule); border-radius: 10px; }
+.pm-sec h4 { margin: 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.pm-sec p { margin: 0; }
+.pm-inline { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.pm-inline .opacity { flex: 1; min-width: 12rem; }
+.pm-row { display: flex; align-items: center; gap: 6px; } .pm-row input { width: 5rem; }
+.pm-bg { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.pm-bg button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 2px; border: 1px solid var(--rule); border-radius: 8px; background: none; color: var(--ink); cursor: pointer; }
+.pm-bg button.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.pm-bg .sw { width: 28px; height: 28px; pointer-events: none; }
+.gm-switch { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--soft); cursor: pointer; }
+.gm-foot { justify-content: space-between; }
+.fl-texture { background: linear-gradient(135deg, #8d8a82, #b8b3a8); }
+/* Galeria de texturas realistas */
+.tg { display: flex; flex-direction: column; gap: 6px; }
+.tg-chips { display: flex; flex-wrap: wrap; gap: 4px; } .tg-chips .chip { font-size: 11px; padding: 2px 8px; }
+.tg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; max-height: 18rem; overflow-y: auto; }
+.tg-item { display: flex; flex-direction: column; gap: 2px; padding: 3px; border: 1px solid var(--rule); border-radius: 8px; background: var(--card); color: var(--ink); cursor: pointer; text-align: left; }
+.tg-item img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 5px; background: var(--soft); }
+.tg-item span { font-size: 10.5px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tg-item small { font-size: 10px; color: var(--muted); }
+.tg-item:hover, .tg-item.on { border-color: var(--accent); } .tg-item.on { box-shadow: 0 0 0 1px var(--accent) inset; }
+.tex-chip.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.pm-bg .sw { flex: none; display: block; border-radius: 6px; }
+.geo-menu .row-btns { flex-wrap: nowrap; align-items: center; } .geo-menu .row-btns input { flex: 1; min-width: 0; }
+.geo-menu .grid6 .ghost-btn, .pm-sec > .ghost-btn.full { border: 1px solid var(--rule); }
