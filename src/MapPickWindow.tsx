@@ -19,8 +19,10 @@ const ty = (lat: number, z: number) => { const r = (Math.max(-LAT_MAX, Math.min(
 const lngOf = (x: number, z: number) => (x / 2 ** z) * 360 - 180;
 const latOf = (y: number, z: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 2 ** z))) * 180) / Math.PI;
 
-export default function MapPickWindow({ tiles, start, marks, expect, onPick, site }: {
+export default function MapPickWindow({ tiles, start, marks, expect, onPick, site, centerRef, snapRef }: {
   tiles: () => SatTile[]; start: { cx: number; cy: number; half: number }; marks: MapMark[]; site: { lat: number; lng: number };
+  /** Phone: the point under the fixed crosshair (window centre), and a picture of the map around a point. */
+  centerRef?: { current: (() => XY | null) | null }; snapRef?: { current: ((en: XY) => string | null) | null };
   expect: boolean; onPick: (en: XY) => void;
 }) {
   const box = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null), lp = useRef<HTMLCanvasElement>(null);
@@ -155,6 +157,17 @@ export default function MapPickWindow({ tiles, start, marks, expect, onPick, sit
     el.addEventListener("pointerdown", onDown); el.addEventListener("pointermove", onMove);
     el.addEventListener("pointerup", onUp); el.addEventListener("pointercancel", onCancel); el.addEventListener("contextmenu", noMenu);
     (host as HTMLDivElement & { fitMap?: () => void }).fitMap = fit;
+    if (centerRef) centerRef.current = () => (view.current ? toEN(view.current, el.clientWidth / 2, el.clientHeight / 2) : null);
+    if (snapRef) snapRef.current = (en) => {
+      try {
+        const v = view.current; if (!v) return null;
+        const S = 160, c = document.createElement("canvas"); c.width = c.height = S; const x = c.getContext("2d")!;
+        const sx = el.clientWidth, sy = el.clientHeight;
+        x.translate(S / 2 - sx / 2, S / 2 - sy / 2); paint(x, { cx: en.x, cy: en.y, s: v.s * 1.3 }, sx, sy, false); x.setTransform(1, 0, 0, 1, 0, 0);
+        x.lineWidth = 3; x.strokeStyle = "#fff"; x.fillStyle = "#22d3ee"; x.beginPath(); x.arc(S / 2, S / 2, 8, 0, Math.PI * 2); x.fill(); x.stroke();
+        return c.toDataURL("image/jpeg", 0.8);
+      } catch { return null; }
+    };
     return () => {
       ro.disconnect(); clearInterval(poll); clearTimeout(hold);
       el.removeEventListener("wheel", onWheel); el.removeEventListener("pointerdown", onDown); el.removeEventListener("pointermove", onMove);
