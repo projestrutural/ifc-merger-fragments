@@ -37,6 +37,8 @@ export default function GeoMenu(p: GeoMenuProps) {
   const c3 = p.cesium, v3 = c3.v3d;
   const [tok, setTok] = useState(c3.token);
   const currentZ = value ? groundZOf(value) : null;
+  // The extruded neighbour blocks (OpenStreetMap) are no longer offered: switch them off if an older setting has them.
+  useEffect(() => { if (v3.buildings) c3.setV3d({ buildings: false }); }, [v3.buildings]); // eslint-disable-line react-hooks/exhaustive-deps
   const [mapZText, setMapZText] = useState(String(currentZ ?? 0));
   useEffect(() => { setMapZText(String(currentZ ?? 0)); }, [currentZ]);
   useEffect(() => { if (value) setDraft(value); }, [value]);
@@ -61,7 +63,7 @@ export default function GeoMenu(p: GeoMenuProps) {
   const [tab, setTab0] = useState<Tab>(() => (localStorage.getItem("ifm-geo-tab") as Tab | null) ?? "local");
   const setTab = (t: Tab) => { setTab0(t); try { localStorage.setItem("ifm-geo-tab", t); } catch { /* private */ } };
   const cur: Tab = value ? tab : tab === "opt" ? "opt" : "local";
-  const TABS: [Tab, string, boolean][] = [["local", "📍 Local", true], ["fit", "🧭 Encaixe", !!value], ["view", "👁 Exibição", !!value], ["3d", "🏙️ 3D", !!value], ["opt", "⚙️ Chaves", true]];
+  const TABS: [Tab, string, boolean][] = [["local", "📍 Local", true], ["fit", "🧭 Encaixe", !!value], ["view", "👁 Exibição", !!value], ["3d", "⛰️ Relevo", !!value], ["opt", "⚙️ Chaves", true]];
   return (
     <div className="card pop geo-menu" role="dialog" aria-label="Mapa e localização da obra">
       <div className="pm-head"><b>Mapa</b>
@@ -153,13 +155,20 @@ export default function GeoMenu(p: GeoMenuProps) {
 
       {cur === "3d" && value && <>
         <section className="pm-sec">
-          <h4>Relevo e vizinhança (Cesium)</h4>
-          {!c3.token && <p className="small warn">Precisa de um token do Cesium ion (conta gratuita em cesium.com/ion): cole na aba ⚙️ Chaves.</p>}
-          <label className="check"><input type="checkbox" disabled={!c3.token || v3.photo} checked={v3.terrain && !v3.photo} onChange={(e) => c3.setV3d({ terrain: e.target.checked })} /> Relevo do terreno com imagem aérea</label>
-          <label className="check"><input type="checkbox" disabled={!c3.token || v3.photo} checked={v3.buildings && !v3.photo} onChange={(e) => c3.setV3d({ buildings: e.target.checked })} /> Edifícios vizinhos (OpenStreetMap)</label>
-          <label className="check"><input type="checkbox" disabled={!c3.token} checked={v3.photo} onChange={(e) => c3.setV3d({ photo: e.target.checked })} /> Cidade fotorrealista (Google 3D, no lugar dos dois acima)</label>
+          <h4>Tipo de mapa</h4>
+          {([["flat", "Mapa plano", "Só a imagem de satélite no chão."], ["terrain", "Mapa com relevo", "Terreno 3D com a imagem aérea por cima."], ["photo", "Mapa com relevo fotorrealista e edificações vizinhas tridimensionais", "Cidade 3D fotorrealista do Google (relevo e prédios com textura)."]] as const).map(([k, l, d]) => {
+            const curMode = v3.photo ? "photo" : v3.terrain ? "terrain" : "flat";
+            return (
+              <label key={k} className={`gm-mode${curMode === k ? " on" : ""}`}>
+                <input type="radio" name="gm-mode" checked={curMode === k} disabled={k !== "flat" && !c3.token}
+                  onChange={() => c3.setV3d({ terrain: k === "terrain", buildings: false, photo: k === "photo" })} />
+                <span><b>{l}</b><small className="muted">{d}</small></span>
+              </label>
+            );
+          })}
+          {!c3.token && <p className="small warn">Relevo e cidade 3D precisam de um token do Cesium ion (conta gratuita em cesium.com/ion): cole na aba ⚙️ Chaves.</p>}
         </section>
-        {(v3.terrain || v3.buildings || v3.photo) && c3.token && (
+        {(v3.terrain || v3.photo) && c3.token && (
           <section className="pm-sec">
             <h4>Ajustes do 3D</h4>
             <Transp label="Transparência do 3D" value={v3.transp} onChange={(t) => c3.setV3d({ transp: t })} />

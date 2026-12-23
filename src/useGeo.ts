@@ -44,7 +44,7 @@ export function useGeo(a: { viewer: MutableRefObject<Viewer | null>; models: Mod
   useEffect(() => {
     const v = viewer.current; if (!v) return;
     if (!g3.current) { g3.current = new Geo3D(v); g3.current.onCredit = setCredit3d; g3.current.onNote = say; g3.current.onHeight = setHeight3d; }
-    g3.current.set(geo && token ? { token, lat: geo.lat, lng: geo.lng, x: geo.x, y: geo.y, terrain: v3d.terrain, buildings: v3d.buildings, photo: v3d.photo, opacity: 1 - v3d.transp / 100, groundOpacity: 1 - mapTransp / 100, dz: v3d.dz, ...cotaOf(geo) } : null);
+    g3.current.set(geo && token ? { token, lat: geo.lat, lng: geo.lng, x: geo.x, y: geo.y, terrain: v3d.terrain, buildings: false, photo: v3d.photo, opacity: 1 - v3d.transp / 100, groundOpacity: 1 - mapTransp / 100, dz: v3d.dz, ...cotaOf(geo) } : null);
   }, [geo, token, v3d, mapTransp]); // eslint-disable-line react-hooks/exhaustive-deps
   // Height check: when the map (satellite and 3D terrain) has its own Z, the models' ground may not sit on it.
   // The user is told and chooses whether the models move (DZ of every model), as asked.
@@ -56,7 +56,7 @@ export function useGeo(a: { viewer: MutableRefObject<Viewer | null>; models: Mod
   const [hDismissed, setHDismissed] = useState("");
   const [hMoved, setHMoved] = useState<{ dz: number; before: Record<string, Placement> } | null>(null);
   const mapZ = geo ? groundZOf(geo) : null;
-  const on3d = !!token && (v3d.terrain || v3d.buildings || v3d.photo);
+  const on3d = !!token && (v3d.terrain || v3d.photo);
   const delta = geo && (geo.show || on3d) && mapZ !== null && ground !== null ? Math.round((mapZ - ground) * 100) / 100 : null;
   const height = delta !== null && Math.abs(delta) >= 0.15 && hDismissed !== delta.toFixed(2) ? delta : null;
   const moveToTerrain = () => {
