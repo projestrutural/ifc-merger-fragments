@@ -5,7 +5,7 @@ import { groundZOf, mapsLink, parseLatLngText, readSiteLatLng, validLatLng, type
 import { googleKey, setGoogleKey } from "./lib/satellite";
 import type { View3D } from "./useGeo";
 import AddressSearch from "./AddressSearch";
-import SatSource, { SatBadge, SatDate } from "./SatSource";
+import SatSource, { SatBadge } from "./SatSource";
 
 export const MAP_MARGINS = [[10, "Justa"], [30, "Pequena"], [80, "Média"], [200, "Ampla"]] as const;
 export interface GeoModel { id: string; name: string; bytes: () => Promise<Uint8Array>; origin: { x: number; y: number } }
@@ -83,7 +83,7 @@ export default function GeoMenu(p: GeoMenuProps) {
             <input type="text" placeholder="https://www.google.com/maps/@-23.55,-46.63,17z" value={text} onChange={(e) => fromText(e.target.value)} />
           </label>
           {text && !parseLatLngText(text) && <p className="err-text small">Não encontrei coordenadas nesse texto. Abra o local no Google Maps e copie o endereço da barra do navegador.</p>}
-          <div className="grid2">
+          <div className="grid2" onPaste={(e) => { const ll = parseLatLngText(e.clipboardData.getData("text")); if (ll) { e.preventDefault(); set({ lat: ll.lat, lng: ll.lng }); } }} title="Pode colar aqui &quot;latitude, longitude&quot;">
             <Num label="Latitude (°)" value={draft.lat} onChange={(lat) => set({ lat })} step={0.0001} />
             <Num label="Longitude (°)" value={draft.lng} onChange={(lng) => set({ lng })} step={0.0001} />
           </div>
@@ -106,7 +106,7 @@ export default function GeoMenu(p: GeoMenuProps) {
         ) : (
           <button className="primary full" disabled={!ok} onClick={() => { onChange({ ...draft, show: true }); setTab("fit"); onLog(`🌎 Satélite ligado em ${draft.lat.toFixed(6)}, ${draft.lng.toFixed(6)}.`); }}>🛰️ Mostrar satélite</button>
         )}
-        {value && <SatBadge onGo={() => setTab("opt")} />}
+        {value && <SatBadge onGo={() => setTab("3d")} />}
         <p className="muted small">Vai junto no projeto salvo. As imagens de satélite podem ter alguns anos.</p>
       </>}
 
@@ -148,23 +148,31 @@ export default function GeoMenu(p: GeoMenuProps) {
       {cur === "3d" && value && <>
         <section className="pm-sec">
           <h4>Tipo de mapa</h4>
-          {([["flat", "Mapa plano", "Só a imagem de satélite no chão."], ["terrain", "Mapa com relevo", "Terreno 3D com a imagem aérea por cima."], ["photo", "Mapa com relevo fotorrealista e edificações vizinhas tridimensionais", "Cidade 3D fotorrealista do Google (relevo e prédios com textura)."]] as const).map(([k, l, d]) => {
-            const curMode = v3.photo ? "photo" : v3.terrain ? "terrain" : "flat";
+          {([["flat", "Mapa plano", "Só a imagem de satélite no chão."], ["open", "Mapa com relevo (aberto, sem token)", "O mapa plano (Google, Esri ou Bing, abaixo) dobrado sobre o terreno de dados abertos (AWS Terrain Tiles, ~30 m). Não precisa de conta."], ["terrain", "Mapa com relevo detalhado (Cesium)", "Cesium World Terrain, mais fino em muitas cidades; precisa do token do Cesium ion."], ["photo", "Mapa com relevo fotorrealista e edificações vizinhas tridimensionais", "Cidade 3D fotorrealista do Google (relevo e prédios com textura); precisa do token do Cesium ion."]] as const).map(([k, l, d]) => {
+            const curMode = v3.open ? "open" : v3.photo ? "photo" : v3.terrain ? "terrain" : "flat";
             return (
               <label key={k} className={`gm-mode${curMode === k ? " on" : ""}`}>
-                <input type="radio" name="gm-mode" checked={curMode === k} disabled={k !== "flat" && !c3.token}
-                  onChange={() => c3.setV3d({ terrain: k === "terrain", buildings: false, photo: k === "photo" })} />
+                <input type="radio" name="gm-mode" checked={curMode === k} disabled={(k === "terrain" || k === "photo") && !c3.token}
+                  onChange={() => c3.setV3d({ terrain: k === "terrain", buildings: false, photo: k === "photo", open: k === "open" })} />
                 <span><b>{l}</b><small className="muted">{d}</small></span>
               </label>
             );
           })}
-          {!c3.token && <p className="small warn">Relevo e cidade 3D precisam de um token do Cesium ion (conta gratuita em cesium.com/ion): cole na aba ⚙️ Chaves.</p>}
+          {v3.terrain && !v3.photo && !v3.open && (
+            <label className="f">Imagem sobre o relevo
+              <div className="seg" role="radiogroup" aria-label="Imagem sobre o relevo">
+                <button role="radio" aria-checked={(v3.imagery ?? "esri") === "esri"} className={(v3.imagery ?? "esri") === "esri" ? "on" : ""} onClick={() => c3.setV3d({ imagery: "esri" })}>Esri</button>
+                <button role="radio" aria-checked={v3.imagery === "bing"} className={v3.imagery === "bing" ? "on" : ""} disabled={!c3.token} title={c3.token ? "Bing Maps Aerial, servido pelo Cesium ion" : "Precisa do token do Cesium ion"} onClick={() => c3.setV3d({ imagery: "bing" })}>Bing (via Cesium ion)</button>
+              </div>
+            </label>
+          )}
+          {!c3.token && <p className="small warn">O relevo detalhado, a imagem do Bing e a cidade 3D precisam de um token do Cesium ion (conta gratuita em cesium.com/ion): cole na aba ⚙️ Chaves. O relevo aberto funciona sem token.</p>}
         </section>
         {!v3.terrain && !v3.photo && (
         <section className="pm-sec">
-          <SatBadge onGo={() => setTab("opt")} />
-          <SatDate onChange={p.onKey} />
-          <h4>Mapa plano · qualidade</h4>
+          <h4>Fonte do mapa plano</h4>
+          <SatSource onChange={p.onKey} at={{ lat: value.lat, lng: value.lng }} cesium={!!c3.token} />
+          <h4>Qualidade</h4>
           <div className="seg" role="group" aria-label="Qualidade do mapa">
             {([["low", "Leve"], ["medium", "Média"], ["high", "Alta"]] as const).map(([k, l]) => <button key={k} className={p.quality === k ? "on" : ""} aria-pressed={p.quality === k} onClick={() => p.onQuality(k)}>{l}</button>)}
           </div>
@@ -175,7 +183,7 @@ export default function GeoMenu(p: GeoMenuProps) {
           <p className="muted small">Menos área e qualidade Leve deixam a câmera mais fluida.</p>
         </section>
         )}
-        {(v3.terrain || v3.photo) && c3.token && (
+        {!v3.open && (v3.terrain || v3.photo) && c3.token && (
           <section className="pm-sec">
             <h4>Ajustes do 3D</h4>
             <Transp label="Transparência do 3D" value={v3.transp} onChange={(t) => c3.setV3d({ transp: t })} />
@@ -192,10 +200,6 @@ export default function GeoMenu(p: GeoMenuProps) {
       </>}
 
       {cur === "opt" && <>
-        <section className="pm-sec">
-          <h4>Imagens de satélite</h4>
-          <SatSource onChange={p.onKey} />
-        </section>
         <section className="pm-sec">
           <h4>Chave do Google (opcional)</h4>
           <p className="muted small">Usada no satélite do Google e nas sugestões de endereço (ative Map Tiles API e Places API (New) na chave).</p>
