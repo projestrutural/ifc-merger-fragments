@@ -480,3 +480,7 @@ label.chip { cursor: pointer; }
 /* The tool bar grew (Medir, Tour virtual, Interferências): the log sits above it on screens where they would meet. */
 .toolbar button { padding: 8px 11px; }
 @media (min-width: 768px) and (max-width: 1799px) { .log { bottom: 74px; } }
+/* Textura no cartão do elemento */
+.tex-row { display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px; align-items: center; margin-top: 6px; font-size: 12px; }
+.tex-size { grid-column: 2 / 4; display: flex; align-items: center; gap: 6px; } .tex-size input { width: 4rem; }
+.tex-on { grid-column: 1 / 4; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 6px; background: var(--soft); }
