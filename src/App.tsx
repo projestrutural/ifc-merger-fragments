@@ -6,7 +6,7 @@ import ProjectsDialog from "./ProjectsDialog";
 import { useExport } from "./useExport";
 import { useGeo } from "./useGeo";
 import ViewNotices, { HeightNotice } from "./Notices";
-import { HelpOverlay, LogBox, SideGrip, ZenButton } from "./Panels";
+import { HelpOverlay, LogBox, SideGrip, ToolDock, ZenButton } from "./Panels";
 import GeoMenu from "./GeoMenu";
 import GeoFitPanel from "./GeoFitPanel";
 import MeasurePanel from "./MeasurePanel";
@@ -859,7 +859,7 @@ export default function App() {
         {moveOn && <div className="card move-hint" onClick={(e) => e.stopPropagation()}>{models.find((m) => m.id === sel)
           ? <>{snapNote ? <b className="snap">🧲 {snapNote} · </b> : null}Arraste no 3D para mover <b>{models.find((m) => m.id === sel)!.name}</b> na horizontal · <b>Shift</b> ao começar: na vertical · <b>Ctrl+Z</b> desfaz · <b>Esc</b> sai</>
           : <>Escolha na lista de modelos qual mover · <b>Esc</b> sai</>}</div>}
-        <div className="card toolbar" onClick={(e) => e.stopPropagation()}>
+        <ToolDock>
           <button className={exp.resultReady && exp.view === "models" ? "on" : ""} onClick={() => { setTab("models"); setSheet(true); exp.setView("models"); }}>Modelos</button>
           {exp.resultReady && <button className={exp.view === "result" ? "on" : ""} aria-pressed={exp.view === "result"} onClick={() => exp.setView("result")}>Resultado</button>}
           <button onClick={() => viewer.current?.fit()}>Enquadrar</button>
@@ -869,7 +869,7 @@ export default function App() {
           <button className={measureOn ? "on" : ""} aria-pressed={measureOn} disabled={!models.length} onClick={() => setMeasureOn((o) => !o)}>Medir</button>
           <label className="check"><input type="checkbox" checked={tint} onChange={toggleTint} /> Cor por modelo</label>
           <ZenButton />
-        </div>
+        </ToolDock>
 
         {measureOn && <MeasurePanel viewer={() => viewer.current} setPick={(f) => { geoPick.current = f; }} onClose={() => setMeasureOn(false)} onSave={(l) => { setSketches((x) => [...x, ...l.map((k) => ownSketch({ ...k, model: undefined }, k.model ?? null))]); say(`📏 ${l.length} medida(s) salva(s) como comentário.`); }} />}
         <LogBox log={log} open={logOpen} setOpen={setLogOpen} />
