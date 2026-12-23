@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import type { SectionBox, Viewer } from "./viewer";
+import { useDraggable } from "./lib/drag";
 
 export default function SectionView({ viewer, levelY, label, redraw, onLevel, terrain, onPair, liftCut }: {
   /** The plan shows one storey through a cut: lift it while drawing the whole building. */ liftCut: boolean;
@@ -10,6 +11,7 @@ export default function SectionView({ viewer, levelY, label, redraw, onLevel, te
   viewer: () => Viewer | null; /** World Y of the terrain plane, or null when the map has no Z yet. */ levelY: number | null;
   label: string; redraw: unknown; /** The terrain line was dragged to this world Y. */ onLevel: (y: number) => void;
 }) {
+  const dg = useDraggable("sv-pair", typeof matchMedia === "undefined" || !matchMedia("(max-width: 767px)").matches);
   const map = useRef<{ k: number; cy: number; h: number; base: ImageData | null; dpr: number } | null>(null);
   const dragY = useRef<number | null>(null);
   const onLevelRef = useRef(onLevel); onLevelRef.current = onLevel;
@@ -145,7 +147,8 @@ export default function SectionView({ viewer, levelY, label, redraw, onLevel, te
         <button className="icon sm" aria-label="Enquadrar o corte" onClick={() => { vw.current = { zoom: 1, offX: 0, offY: 0 }; drawRef.current(); }}>⌂</button>
       </div>
       <div className="pane-tag">✂️ Corte · roda/dois dedos: zoom · arraste: mover · linha: nível</div>
-      <form className="sv-pair" onSubmit={(e) => { e.preventDefault(); if (ok) onPair(num(zIn), num(cIn)); }}>
+      <form ref={dg.ref} style={dg.style} className="sv-pair" onSubmit={(e) => { e.preventDefault(); if (ok) onPair(num(zIn), num(cIn)); }}>
+        <b className="sv-grip" {...dg.handle} aria-hidden>⠿</b>
         <label title="Cota Z do modelo (m) que deve ficar na elevação do mapa">Z do modelo<input inputMode="decimal" value={zIn} placeholder="ex.: 0" onChange={(e) => setZIn(e.target.value)} /></label>
         <span>=</span>
         <label title="Elevação do mapa (m) onde esse Z deve ficar">Elevação do mapa<input inputMode="decimal" value={cIn} placeholder="ex.: 760" onChange={(e) => setCIn(e.target.value)} /></label>

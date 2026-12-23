@@ -1,13 +1,14 @@
 // Port of the Elements tab of IFC Merger Online (ElementsPanel.tsx + HiddenGroups.tsx), without the AI helper.
 import { useMemo, useState } from "react";
+import ModelTree from "./ModelTree";
 import {
   applyProfile, EMPTY_FILTERS, excludedIds, familyKey, groupBy, restoreIds, setStorey, setStoreyType, storeyTree,
   type ElementFilters, type ElementMeta, type FilterProfile,
 } from "./lib/ifc-categories";
 
-type Mode = "type" | "storey" | "family";
-const FIELD: Record<Mode, "types" | "storeys" | "families"> = { type: "types", storey: "storeys", family: "families" };
-const MODES: [Mode, string][] = [["storey", "Pavimento"], ["type", "Categoria"], ["family", "Família/tipo"]];
+type Mode = "tree" | "type" | "storey" | "family";
+const FIELD: Record<Mode, "types" | "storeys" | "families"> = { tree: "storeys", type: "types", storey: "storeys", family: "families" };
+const MODES: [Mode, string][] = [["tree", "Árvore"], ["storey", "Pavimento"], ["type", "Categoria"], ["family", "Família"]];
 
 interface Props {
   models: { id: string; name: string; meta?: ElementMeta[]; filters: ElementFilters; ghost: number[] }[];
@@ -18,14 +19,16 @@ interface Props {
   onChange: (id: string, f: ElementFilters) => void;
   onSaveProfile: (p: FilterProfile) => void;
   onDeleteProfile: (name: string) => void;
+  onSelect: (model: string, id: number) => void;
+  selected: { modelId: string; localId: number } | null;
 }
 
 const Switch = ({ on, label, onChange }: { on: boolean; label: string; onChange: (on: boolean) => void }) => (
   <input type="checkbox" role="switch" className="switch" aria-label={label} checked={on} onChange={(e) => onChange(e.target.checked)} />
 );
 
-export default function ElementsPanel({ models, picked, onPick, onGhost, profiles, onChange, onSaveProfile, onDeleteProfile }: Props) {
-  const [mode, setMode] = useState<Mode>("storey");
+export default function ElementsPanel({ models, picked, onPick, onGhost, profiles, onChange, onSaveProfile, onDeleteProfile, onSelect, selected }: Props) {
+  const [mode, setMode] = useState<Mode>("tree");
   const [q, setQ] = useState("");
   const [profileName, setProfileName] = useState("");
   const [open, setOpen] = useState<Set<string> | null>(null);
@@ -33,7 +36,7 @@ export default function ElementsPanel({ models, picked, onPick, onGhost, profile
   const id = cur?.id ?? "";
   const list = cur?.meta;
   const f = cur?.filters ?? EMPTY_FILTERS;
-  const groups = useMemo(() => (list ? groupBy(list, mode) : []), [list, mode]);
+  const groups = useMemo(() => (list && mode !== "tree" ? groupBy(list, mode) : []), [list, mode]);
   const ql = q.toLowerCase();
   const shown = groups.filter((g) => `${g.label} ${g.sub}`.toLowerCase().includes(ql));
   const off = new Set(f[FIELD[mode]]);
@@ -56,11 +59,12 @@ export default function ElementsPanel({ models, picked, onPick, onGhost, profile
   const badge = (g: { sub: string; noGeom?: boolean }) => g.noGeom && <span className="chip">{g.sub === "IFCOPENINGELEMENT" ? "vazio · sem volume" : "sem geometria"}</span>;
   return (
     <div className="elements">
-      <select aria-label="Modelo" value={id} onChange={(e) => onPick(e.target.value)}>
+      {mode !== "tree" && <select aria-label="Modelo" value={id} onChange={(e) => onPick(e.target.value)}>
         {models.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-      </select>
+      </select>}
       <div className="seg">{MODES.map(([k, l]) => <button key={k} className={mode === k ? "on" : ""} onClick={() => setMode(k)}>{l}</button>)}</div>
-      <input className="search" aria-label="Buscar" placeholder="Buscar…" value={q} onChange={(e) => setQ(e.target.value)} />
+      <input className="search" aria-label="Buscar" placeholder={mode === "tree" ? "Buscar elemento (nome, categoria, id)…" : "Buscar…"} value={q} onChange={(e) => setQ(e.target.value)} />
+      {mode === "tree" ? <ModelTree models={models} onChange={onChange} onSelect={onSelect} selected={selected} q={q} /> : <>
       <div className="line">
         <button className="ghost" onClick={allOn}>Ligar tudo</button>
         <button className="ghost" onClick={allOff}>Desligar tudo</button>
@@ -113,6 +117,7 @@ export default function ElementsPanel({ models, picked, onPick, onGhost, profile
           </label>
         ))}
       </div>
+      </>}
       <div className="profiles">
         <p className="mono muted caps">Perfis de filtro</p>
         <div className="line">
