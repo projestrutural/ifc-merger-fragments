@@ -371,6 +371,7 @@ export default function App() {
   };
 
   const remove = async (m: Model) => {
+    if (!window.confirm(`Excluir o modelo ${m.name} do projeto?\nO arquivo IFC no seu computador não é apagado.`)) return;
     const mine = sketches.filter((x) => x.model === m.id);
     if (mine.length) {
       const del = window.confirm(`${mine.length} rascunho(s) estão presos a ${m.name}. OK apaga os rascunhos; Cancelar mantém soltos na posição atual.`);
@@ -735,7 +736,7 @@ export default function App() {
                       {i === 0 && <span className="tag">BASE</span>}
                       <button className="icon sm" title={m.visible ? "Ocultar" : "Mostrar"} onClick={(e) => { e.stopPropagation(); patch(m.id, { visible: !m.visible }); viewer.current?.setVisible(m.id, !m.visible); }}>{m.visible ? "👁" : "◌"}</button>
                       <button className="icon sm" title="Ver só este" aria-label="Ver só este" onClick={(e) => { e.stopPropagation(); soloModel(m); }}>◎</button>
-                      <button className="icon sm" title="Remover" onClick={(e) => { e.stopPropagation(); remove(m); }}>✕</button>
+                      <button className="icon sm" title="Excluir modelo" onClick={(e) => { e.stopPropagation(); void remove(m); }}>✕</button>
                     </div>
                     <div className="muted small">{mb(m.size)} · {m.status && m.status !== WAIT3D ? `${m.status}${m.pct != null ? ` ${m.pct}%` : "…"}` : `${m.elements.toLocaleString("pt-BR")} elementos${m.out ? ` · ${m.out.toLocaleString("pt-BR")} fora` : ""}`}</div>
                     {m.status === WAIT3D && (
