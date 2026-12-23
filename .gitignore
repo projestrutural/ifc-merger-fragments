@@ -6,3 +6,4 @@ public/fragments-worker.mjs
 *.IFC
 *.frag
 preview.log
+public/acg

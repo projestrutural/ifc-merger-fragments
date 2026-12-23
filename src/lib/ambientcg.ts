@@ -1,5 +1,5 @@
-// Realistic textures from AmbientCG (ambientcg.com, all CC0). Searched with its public API (v3); the colour map comes
-// from the 1K-JPG zip of the material, unpacked in the browser.
+// Realistic textures from AmbientCG (ambientcg.com, all CC0). A selection is copied with the site at build time
+// (public/acg); the live API (v3) is the fallback, for browsers or hosts that can reach it.
 import { unzipSync } from "fflate";
 import type { PhTex } from "./polyhaven";
 
@@ -8,12 +8,30 @@ export const acgPage = (id: string) => `https://ambientcg.com/view?id=${id}`;
 /** Words AmbientCG understands for each gallery group. */
 export const ACG_Q: Record<string, string> = {
   "Concreto": "concrete", "Tijolo": "bricks", "Reboco e pintura": "plaster", "Piso e cerâmica": "tiles", "Madeira": "wood", "Pedra": "rock",
-  "Asfalto": "asphalt", "Grama": "grass", "Terra": "ground", "Areia e brita": "gravel", "Metal": "metal",
+  "Asfalto": "asphalt", "Grama": "grass", "Terra": "ground", "Areia e brita": "gravel", "Metal": "metal", "Água": "water",
 };
 type Asset = { id: string; title?: string; tags?: string[]; dimensions?: { width?: number }; thumbnails?: Record<string, string> };
 const cache = new Map<string, Promise<PhTex[]>>();
 const thumbs = new Map<string, string>();
 export const acgThumb = (id: string) => thumbs.get(id) ?? "";
+
+/** The copy made with the site (scripts/acg-mirror.mjs): AmbientCG itself cannot be read from this page (no CORS). */
+type Local = PhTex & { groups: string[] };
+let local: Promise<Local[] | null> | null = null;
+const BASE = `${import.meta.env.BASE_URL}acg/`;
+function localCatalog() {
+  return (local ??= fetch(`${BASE}catalog.json`).then(async (r) => (r.ok ? ((await r.json()) as { items: Local[] }).items : null)).catch(() => null));
+}
+/** Materials of a gallery group, or matching a search (English). */
+export async function acgFind(group: string, search: string): Promise<PhTex[]> {
+  const l = await localCatalog();
+  if (l?.length) {
+    l.forEach((t) => thumbs.set(t.slug, `${BASE}${t.slug}.jpg`));
+    const s = search.trim().toLowerCase();
+    return l.filter((t) => (s ? t.text.includes(s) : t.groups.includes(group)));
+  }
+  return acgSearch(search.trim() || ACG_Q[group] || "");
+}
 
 export function acgSearch(q: string): Promise<PhTex[]> {
   const k = q.trim().toLowerCase(); const hit = cache.get(k); if (hit) return hit;
@@ -34,6 +52,7 @@ export function acgSearch(q: string): Promise<PhTex[]> {
 
 /** Colour map (1K JPG) of a material. */
 export async function acgColor(id: string): Promise<Blob> {
+  if ((await localCatalog())?.some((t) => t.slug === id)) { const r = await fetch(`${BASE}${id}.jpg`); if (r.ok) return r.blob(); }
   const r = await fetch(`${API}?id=${encodeURIComponent(id)}&include=downloads`); if (!r.ok) throw new Error(`AmbientCG respondeu ${r.status}`);
   const a = ((await r.json()) as { assets?: { downloads?: { attributes: string; url: string }[] }[] }).assets?.[0];
   const d = a?.downloads?.find((x) => x.attributes === "1K-JPG") ?? a?.downloads?.find((x) => /JPG/.test(x.attributes)); if (!d) throw new Error("material sem download em JPG");

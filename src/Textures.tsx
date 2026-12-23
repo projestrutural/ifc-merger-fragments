@@ -159,7 +159,7 @@ export default function Textures({ viewer, models }: { viewer: () => Viewer | nu
   return null;
 }
 
-const GROUP_OF: Record<string, string> = { concreto: "Concreto", "concreto-aparente": "Concreto", bloco: "Concreto", tijolo: "Tijolo", reboco: "Reboco e pintura", porcelanato: "Piso e cerâmica", madeira: "Madeira", aco: "Metal", corten: "Metal", granito: "Pedra", asfalto: "Asfalto", grama: "Grama", terra: "Terra" };
+const GROUP_OF: Record<string, string> = { concreto: "Concreto", "concreto-aparente": "Concreto", bloco: "Concreto", tijolo: "Tijolo", reboco: "Reboco e pintura", porcelanato: "Piso e cerâmica", madeira: "Madeira", aco: "Metal", corten: "Metal", granito: "Pedra", asfalto: "Asfalto", grama: "Grama", terra: "Terra", agua: "Água", "agua-azulejo": "Água" };
 const num = (s: string, d: number) => { const v = Number(s.replace(",", ".")); return Number.isFinite(v) ? v : d; };
 const fmtN = (v: number) => String(Math.round(v * 1000) / 1000).replace(".", ",");
 function Thumb({ t }: { t: LibTex }) {
@@ -171,7 +171,7 @@ function Thumb({ t }: { t: LibTex }) {
 /** "Textura" row of the selection card: suggestions for the element's class and material, or a file of the user's. */
 export function TextureRow({ model, id, props = [] }: { model: string; id: number; props?: [string, string][] }) {
   const [, tick] = useState(0);
-  const [all, setAll] = useState(false), [more, setMore] = useState(false), [mat, setMat] = useState<string[]>([]);
+  const [all, setAll] = useState<0 | 1 | 2>(0), [more, setMore] = useState(false), [mat, setMat] = useState<string[]>([]);
   const [real, setReal] = useState(false), [dl, setDl] = useState<string | null>(null);
   const [size, setSize] = useState(""), [scale, setScale] = useState("1"), [rot, setRot] = useState("0");
   const inp = useRef<HTMLInputElement>(null);
@@ -189,8 +189,8 @@ export function TextureRow({ model, id, props = [] }: { model: string; id: numbe
   const cur = mine[mine.length - 1];
   const apply = (image: Blob, label: string, defSize: number, lib?: string) => {
     if (!bus) return;
-    const ids = all && e && mod.meta ? mod.meta.filter((x) => familyKey(x) === familyKey(e)).map((x) => x.id) : [id], set = new Set(ids);
-    const where = all && e ? `${typeLabel(e.type)} · ${e.family || "mesmo tipo"} (${ids.length})` : `${e?.name || `#${id}`}`;
+    const ids = all && e && mod.meta ? mod.meta.filter((x) => familyKey(x) === familyKey(e) && (all !== 2 || x.storey === e.storey)).map((x) => x.id) : [id], set = new Set(ids);
+    const where = all && e ? `${typeLabel(e.type)} · ${e.family || "mesmo tipo"}${all === 2 ? ` · ${e.storey || "sem pavimento"}` : ""} (${ids.length})` : `${e?.name || `#${id}`}`;
     const rest = rules.map((r) => ({ ...r, ids: r.ids.filter((x) => !set.has(x)) })).filter((r) => r.ids.length); // the newest wins on the same elements
     bus.set(file, [...rest, { id: Math.random().toString(36).slice(2, 9), file, ids, label: `${label} → ${where}`, size: Math.max(0.01, num(size, defSize) || defSize), scale: Math.max(0.01, num(scale, 1) || 1), rot: num(rot, 0), lib, image }]);
   };
@@ -202,7 +202,8 @@ export function TextureRow({ model, id, props = [] }: { model: string; id: numbe
   return (
     <div className="tex-row">
       <div className="tex-head"><span className="muted">Textura</span>
-        <div className="seg tex-scope"><button className={!all ? "on" : ""} onClick={() => setAll(false)}>Só este elemento</button><button className={all ? "on" : ""} onClick={() => setAll(true)}>Todos do mesmo tipo</button></div></div>
+        </div>
+      <div className="seg tex-scope"><button className={all === 0 ? "on" : ""} onClick={() => setAll(0)}>Só este elemento</button><button className={all === 1 ? "on" : ""} onClick={() => setAll(1)}>Todos do mesmo tipo</button><button className={all === 2 ? "on" : ""} onClick={() => setAll(2)}>Todos do mesmo tipo no mesmo pavimento</button></div>
       <p className="small muted tex-why">{sug.length ? "Sugeridas" : "Texturas"} para {e ? typeLabel(e.type) : "o elemento"}{material ? ` · material: ${material.slice(0, 80)}` : " (sem material nas propriedades)"}</p>
       <div className="tex-sug">
         {list.map((t) => <button key={t.key} className="tex-chip" title={`${t.label} · repete a cada ${fmtN(t.size)} m`} onClick={() => void texBlob(t).then((b) => apply(b, t.label, t.size, t.key))}><Thumb t={t} /><span>{t.label}</span></button>)}

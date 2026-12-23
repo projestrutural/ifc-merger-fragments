@@ -82,7 +82,7 @@ export default function AppearanceMenu({ dark, setDark, bg, setBg, grid, setGrid
         <section className="pm-sec">
           <h4>Simples</h4>
           <div className="floors" role="group" aria-label="Chão">
-            {([["plain", "Liso", "Cinza liso"], ["concrete", "Concreto", "Concreto"], ["grass", "Grama", "Grama"], ["checker", "Xadrez", "Xadrez claro"], ["image", "Imagem", "Imagem sua (planta, foto aérea…)"]] as [Floor, string, string][]).map(([k, short, name]) => (
+            {([["plain", "Liso", "Cinza liso"], ["concrete", "Concreto", "Concreto"], ["grass", "Grama", "Grama"], ["checker", "Xadrez", "Xadrez claro"], ["water", "Água", "Água (lago, represa)"], ["image", "Imagem", "Imagem sua (planta, foto aérea…)"]] as [Floor, string, string][]).map(([k, short, name]) => (
               <button key={k} className={floor.kind === k ? "on" : ""} aria-pressed={floor.kind === k} aria-label={name} title={name}
                 onClick={() => { if (k === "image" && !floor.img) floorFile.current?.click(); else setFloor((f) => ({ ...f, kind: k, show: true })); }}>
                 <span className={`fl fl-${k}`}>{k === "image" && (floor.img ? <img src={floor.img.data} alt="" /> : "＋")}</span>

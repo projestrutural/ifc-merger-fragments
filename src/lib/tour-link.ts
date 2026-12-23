@@ -55,8 +55,15 @@ export async function leaveNotes(project: string, put: Sketch[], del: string[]):
   }).finally(() => d.close());
 }
 export const readNotes = (project: string) => tx("readonly", (s) => s.get(box(project)) as IDBRequest<NotesBack | undefined>);
-/** After the project was saved with them. Anything that came later stays. */
-export async function clearNotes(project: string, rev: number) { const n = await readNotes(project); if (n && n.rev === rev) await tx("readwrite", (s) => s.delete(box(project))); }
+/** After the project was saved with them. Anything that came later stays: looking and deleting are one single step. */
+export async function clearNotes(project: string, rev: number) {
+  const d = await db();
+  return new Promise<void>((ok, fail) => {
+    const t = d.transaction("tours", "readwrite"), s = t.objectStore("tours"), g = s.get(box(project));
+    g.onsuccess = () => { if ((g.result as NotesBack | undefined)?.rev === rev) s.delete(box(project)); };
+    t.oncomplete = () => ok(); t.onabort = t.onerror = () => fail(t.error ?? new Error("gravação cancelada"));
+  }).finally(() => d.close());
+}
 /** The whole list as the visit has it, so that reloading its page loses nothing. */
 export const keepOwn = (key: string, list: Sketch[]) => tx("readwrite", (s) => s.put({ id: `own:${key}`, list }));
 export const readOwn = async (key: string) => (await tx("readonly", (s) => s.get(`own:${key}`) as IDBRequest<{ list: Sketch[] } | undefined>))?.list;

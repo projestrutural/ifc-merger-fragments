@@ -1,8 +1,9 @@
 // Floor patterns and ground types of the viewer (translated from IFC Merger Online's IfcViewer).
 import * as THREE from "three";
+import { texCanvas, TEXTURES } from "./texture-lib";
 /** Automatic ground level (project Z, m) and what set it. */
 export interface GroundInfo { z: number; from: "arch" | "foundation" | "models" }
-export type Floor = "plain" | "concrete" | "grass" | "checker" | "image" | "texture";
+export type Floor = "plain" | "concrete" | "grass" | "checker" | "water" | "image" | "texture";
 /** Realistic floor (lib/floor-tex): supplies the texture for the "texture" kind. */
 let customFloor: (() => THREE.Texture) | null = null;
 export const setCustomFloor = (f: () => THREE.Texture) => { customFloor = f; };
@@ -12,6 +13,11 @@ export const FLOOR_TILE = 4; // metres covered by one floor texture tile
 /** Floor pattern drawn in the browser (same as IFC Merger Online), tiled every FLOOR_TILE metres. */
 export function floorTexture(kind: Floor): THREE.Texture {
   if (kind === "texture" && customFloor) return customFloor();
+  if (kind === "water") { // 2 m ripples, drawn twice across the 4 m floor tile
+    const w = TEXTURES.find((t) => t.key === "agua")!, src = texCanvas(w, 256), c2 = document.createElement("canvas"); c2.width = c2.height = 512;
+    const g = c2.getContext("2d")!; for (const a of [0, 256]) for (const b of [0, 256]) g.drawImage(src, a, b);
+    const t = new THREE.CanvasTexture(c2); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  }
   const c = document.createElement("canvas");
   c.width = c.height = 128;
   const x = c.getContext("2d");

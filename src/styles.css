@@ -551,3 +551,8 @@ label.chip { cursor: pointer; }
 .sv-f { display: grid; grid-template-columns: 7.5rem auto 4rem auto 1.5rem; align-items: center; gap: 4px; font-size: 12px; } .sv-f input { width: 100%; text-align: center; } .sv-f .ghost-btn { padding: 2px 8px; }
 .sv-r { display: grid; grid-template-columns: 9rem 1fr 2.5rem; align-items: center; gap: 6px; }
 @media (max-width: 767px) { .street-panel { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-width: none; max-height: 50%; border-radius: 16px 16px 0 0; } }
+.sel-grid { grid-template-columns: auto 1fr 1fr 1fr; } .sel-grid .ghost { font-size: 11.5px; line-height: 1.2; padding: 5px 6px; }
+.tex-scope { display: grid; grid-template-columns: 1fr 1fr 1fr; } .tex-scope button { font-size: 11.5px; line-height: 1.2; white-space: normal; }
+.sel-grid .ghost, .tex-scope button { height: auto; min-height: 32px; white-space: normal; overflow: visible; }
+.fl-water { background: linear-gradient(160deg, #2f7fa8, #4aa3cc 55%, #2a7399); }
+.app-menu .floors { grid-template-columns: repeat(6, 1fr); }

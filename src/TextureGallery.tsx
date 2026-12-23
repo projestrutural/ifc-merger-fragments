@@ -1,7 +1,7 @@
 // Gallery of realistic textures from Poly Haven or AmbientCG (both CC0): source, group chips, search and thumbnails with real size.
 import { useEffect, useMemo, useState } from "react";
 import { phCatalog, phThumb, PH_GROUPS, type PhTex } from "./lib/polyhaven";
-import { acgSearch, acgThumb, ACG_Q } from "./lib/ambientcg";
+import { acgFind, acgThumb } from "./lib/ambientcg";
 import { SRC_NAME, texPage, type TexSrc } from "./lib/tex-sources";
 
 const fmt = (v: number) => String(v).replace(".", ",");
@@ -16,7 +16,7 @@ export default function TextureGallery({ group: g0 = "Concreto", selected, onPic
   useEffect(() => {
     setList(null); setErr(null);
     const fail = (e: unknown) => setErr(e instanceof Error ? e.message : String(e));
-    if (src === "ph") phCatalog().then(setList, fail); else acgSearch(aq.trim() || ACG_Q[group] || "").then(setList, fail);
+    if (src === "ph") phCatalog().then(setList, fail); else acgFind(group, aq).then(setList, fail);
   }, [src, group, aq]);
   useEffect(() => { setLim(24); }, [group, q]);
   const shown = useMemo(() => {
