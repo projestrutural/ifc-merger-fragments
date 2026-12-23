@@ -395,3 +395,15 @@ label.chip { cursor: pointer; }
 .measure-label.below { transform: translate(-50%, 35%); font-weight: 500; }
 .measure-label.left { transform: translate(-110%, -50%); font-weight: 500; }
 .measure-label.right { transform: translate(12%, -50%); font-weight: 500; }
+/* Tool bar: on desktop the "☰ Ferramentas" button does not exist; on a phone the bar folds into it and opens downwards as a column. */
+.dock-btn { display: none; }
+@media (max-width: 767px) {
+  .toolbar .dock-btn { display: block; font-weight: 600; }
+  .toolbar { right: auto; overflow: visible; }
+  .toolbar:not(.open) > :not(.dock-btn):not(.zen-btn) { display: none; }
+  .toolbar.open { flex-direction: column; align-items: stretch; gap: 2px; padding: 6px; max-height: calc(100vh - 140px); overflow-y: auto; z-index: 30; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+  .toolbar.open button { text-align: left; padding: 10px 14px; font-size: 14px; border-radius: 10px; }
+  .toolbar.open .check { border-left: 0; border-top: 1px solid var(--rule); padding: 10px 14px; font-size: 14px; }
+  .toolbar.open .zen-btn { order: 0; align-self: flex-start; }
+  body.zen .toolbar .dock-btn { display: none; }
+}

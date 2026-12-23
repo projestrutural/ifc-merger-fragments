@@ -1,6 +1,6 @@
 // Resizable Log and side panel (IFC Merger Online: the Log grows by dragging its top edge; the side panel can be
 // hidden and its width dragged). Sizes stay in this browser.
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 
 const Manual = lazy(() => import("./ManualPage"));
 /** Ajuda inside the app, over the 3D: the models stay loaded and "Aplicativo" closes it. */
@@ -54,6 +54,22 @@ export function SideGrip() {
     <div ref={ref} className="side-grip-wrap">
       {!hidden && <div className="side-grip" role="separator" aria-label="Redimensionar o painel" title="Arraste para mudar a largura" onPointerDown={(e) => { base.current = w.current; down(e); }} />}
       <button className="side-hide" aria-label={hidden ? "Mostrar painel" : "Ocultar painel"} title={hidden ? "Mostrar painel" : "Ocultar painel"} onClick={() => setHidden((v) => !v)}>{hidden ? "»" : "«"}</button>
+    </div>
+  );
+}
+
+/** Tool bar. On a phone it folds into one "☰ Ferramentas" button that opens a vertical list; picking a tool
+ *  folds it again so the 3D stays free (the "Cor por modelo" box keeps it open). */
+export function ToolDock({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={`card toolbar${open ? " open" : ""}`} onClick={(e) => {
+      e.stopPropagation();
+      const b = (e.target as HTMLElement).closest("button");
+      if (b && !b.classList.contains("dock-btn") && !b.classList.contains("zen-btn")) setOpen(false);
+    }}>
+      <button className="dock-btn" aria-expanded={open} aria-label={open ? "Recolher ferramentas" : "Abrir ferramentas"} onClick={() => setOpen((o) => !o)}>{open ? "✕ Fechar" : "☰ Ferramentas"}</button>
+      {children}
     </div>
   );
 }
