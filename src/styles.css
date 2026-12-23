@@ -500,7 +500,7 @@ label.chip { cursor: pointer; }
 .pm-head b { font-size: 15px; }
 .pm-tabs { position: sticky; top: -14px; z-index: 2; background: var(--card); padding: 4px 0; }
 .pm-tabs button { font-size: 12px; white-space: nowrap; } .pm-tabs button:disabled { opacity: .45; cursor: not-allowed; }
-.gm-tabs { display: grid; grid-template-columns: repeat(5, 1fr); } .gm-tabs button { padding-left: 2px; padding-right: 2px; font-size: 11.5px; }
+.gm-tabs { display: grid; grid-template-columns: repeat(6, 1fr); } .gm-tabs button { padding-left: 1px; padding-right: 1px; font-size: 11px; }
 .pm-sec { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--rule); border-radius: 10px; }
 .pm-sec h4 { margin: 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .pm-sec p { margin: 0; }
@@ -543,3 +543,11 @@ label.chip { cursor: pointer; }
 .sat-3 { display: grid; grid-template-columns: repeat(3, 1fr); } .sat-3 button { font-size: 12px; }
 .gf-coord { display: flex; gap: 6px; margin: 4px 0; } .gf-coord input { flex: 1; min-width: 0; font-size: 12px; }
 .pf-sheet .gf-coord { margin: 0 0 6px; }
+/* Vista da rua */
+.street-panel { position: absolute; left: 16px; top: 16px; z-index: 8; width: 22rem; max-width: calc(100vw - 32px); max-height: calc(100% - 32px); overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.street-panel p { margin: 0; }
+.sv-links { display: flex; flex-wrap: wrap; gap: 4px; }
+.sv-grid { display: flex; flex-direction: column; gap: 4px; }
+.sv-f { display: grid; grid-template-columns: 7.5rem auto 4rem auto 1.5rem; align-items: center; gap: 4px; font-size: 12px; } .sv-f input { width: 100%; text-align: center; } .sv-f .ghost-btn { padding: 2px 8px; }
+.sv-r { display: grid; grid-template-columns: 9rem 1fr 2.5rem; align-items: center; gap: 6px; }
+@media (max-width: 767px) { .street-panel { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-width: none; max-height: 50%; border-radius: 16px 16px 0 0; } }
