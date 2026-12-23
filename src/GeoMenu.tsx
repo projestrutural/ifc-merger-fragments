@@ -5,6 +5,7 @@ import { groundZOf, mapsLink, parseLatLngText, readSiteLatLng, validLatLng, type
 import { googleKey, setGoogleKey } from "./lib/satellite";
 import type { View3D } from "./useGeo";
 import AddressSearch from "./AddressSearch";
+import { openStreetView } from "./StreetView";
 import SatSource, { SatBadge } from "./SatSource";
 
 export const MAP_MARGINS = [[10, "Justa"], [30, "Pequena"], [80, "Média"], [200, "Ampla"]] as const;
@@ -60,11 +61,11 @@ export default function GeoMenu(p: GeoMenuProps) {
     onLog("⚠️ Nenhum modelo traz latitude e longitude no terreno (IfcSite). Cole um link do Google Maps ou digite as coordenadas.");
   };
   const fromText = (t: string) => { setText(t); const r = parseLatLngText(t); if (r) set(r); };
-  type Tab = "local" | "fit" | "view" | "3d" | "opt";
+  type Tab = "local" | "fit" | "view" | "3d" | "street" | "opt";
   const [tab, setTab0] = useState<Tab>(() => (localStorage.getItem("ifm-geo-tab") as Tab | null) ?? "local");
   const setTab = (t: Tab) => { setTab0(t); try { localStorage.setItem("ifm-geo-tab", t); } catch { /* private */ } };
   const cur: Tab = value ? tab : tab === "opt" ? "opt" : "local";
-  const TABS: [Tab, string, boolean][] = [["local", "📍 Local", true], ["fit", "🧭 Encaixe", !!value], ["view", "👁 Exibição", !!value], ["3d", "⛰️ Relevo", !!value], ["opt", "⚙️ Chaves", true]];
+  const TABS: [Tab, string, boolean][] = [["local", "📍 Local", true], ["fit", "🧭 Encaixe", !!value], ["view", "👁 Exibição", !!value], ["3d", "⛰️ Relevo", !!value], ["street", "🚶 Rua", !!value], ["opt", "⚙️ Chaves", true]];
   return (
     <div className="card pop geo-menu" role="dialog" aria-label="Mapa e localização da obra">
       <div className="pm-head"><b>Mapa</b>
@@ -197,6 +198,17 @@ export default function GeoMenu(p: GeoMenuProps) {
             <p className="muted small">{c3.height3d !== null ? `O terreno do 3D no ponto do mapa (${c3.height3d.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} m no elipsoide) foi posto na cota do satélite.` : "Procurando a altura do terreno no ponto do mapa…"} Os prédios do 3D podem incluir construções que a obra substitui.</p>
           </section>
         )}
+      </>}
+
+      {cur === "street" && value && <>
+        <section className="pm-sec">
+          <h4>Vista da rua (Google Street View)</h4>
+          <p className="small">Veja o modelo a partir de uma foto 360° do Street View, na posição e na direção em que ela foi tirada. Encaixe o modelo no mapa antes, para ele aparecer no lugar certo da foto.</p>
+          {!googleKey() && <p className="small warn">Precisa da chave do Google com a Map Tiles API ativa (aba ⚙️ Chaves).</p>}
+          <button className="primary full" disabled={!googleKey()} onClick={() => { p.onClose(); openStreetView({ geo: value, transp: p.transp, onTransp: p.onTransp, onLog }); }}>📍 Escolher o ponto na vista</button>
+          <button className="ghost-btn full" disabled={!googleKey()} onClick={() => { p.onClose(); openStreetView({ geo: value, transp: p.transp, onTransp: p.onTransp, onLog, start: { lat: value.lat, lng: value.lng } }); }}>Panorama mais perto do ponto do mapa</button>
+          <p className="muted small">Dentro da vista: arraste para olhar em volta, use as setas para andar até o próximo panorama e corrija altura, giro e posição se a foto não casar com o modelo.</p>
+        </section>
       </>}
 
       {cur === "opt" && <>
