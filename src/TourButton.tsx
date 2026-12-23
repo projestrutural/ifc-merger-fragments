@@ -3,13 +3,14 @@
 // the package goes into IndexedDB (format in lib/tour-link.ts, the same file as in the visit) and the visit opens with
 // ?tour=<id>. Nothing is uploaded, and each app keeps working on its own.
 import type { Model } from "./model";
+import type { Sketch } from "./lib/sketch";
 import { dropOtherTours, putTour, TOUR_VERSION, type Tour, type TourModel } from "./lib/tour-link";
 import { ifcHints } from "./lib/door-hints";
 import { defaultFilters, EMPTY_FILTERS } from "./lib/ifc-categories";
 
 const VISIT = "https://projestrutural.github.io/ifc-visita-3d/";
 
-export default function TourButton({ models, site, project, say }: { models: Model[]; site: () => Tour["site"]; project: string; say: (t: string, k?: "ok" | "warn" | "err") => void }) {
+export default function TourButton({ models, site, project, projectId, sketches, say }: { models: Model[]; site: () => Tour["site"]; project: string; projectId: string; sketches: Sketch[]; say: (t: string, k?: "ok" | "warn" | "err") => void }) {
   const shown = models.filter((m) => m.visible && m.frag);
   const go = async () => {
     if (!shown.length) return;
@@ -20,7 +21,7 @@ export default function TourButton({ models, site, project, say }: { models: Mod
     const base: Omit<Tour, "models" | "state"> = {
       v: TOUR_VERSION, id, made: Date.now(), title: project, back: here.href,
       theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light",
-      site: site(),
+      site: site(), project: projectId, sketches,
     };
     const url = new URL("../ifc-visita-3d/", here); url.searchParams.set("tour", id);
     try {
@@ -31,7 +32,7 @@ export default function TourButton({ models, site, project, say }: { models: Mod
       say(`🚶 Preparando o Tour virtual com ${shown.length} ${shown.length === 1 ? "modelo" : "modelos"}…`);
       const list: TourModel[] = [];
       for (const m of shown) list.push({
-        name: m.name, size: m.size, frag: m.frag!, placement: m.placement,
+        key: m.id, name: m.name, size: m.size, frag: m.frag!, placement: m.placement,
         filters: m.filters ?? (m.meta ? defaultFilters(m.meta).filters : EMPTY_FILTERS),
         hints: await ifcHints(m.ifc),
       });

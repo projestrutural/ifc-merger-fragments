@@ -11,6 +11,7 @@ import GeoMenu from "./GeoMenu";
 import GeoFitPanel from "./GeoFitPanel";
 import MeasurePanel from "./MeasurePanel";
 import TourButton from "./TourButton";
+import { useTourNotes } from "./useTourNotes";
 import ClashTool from "./ClashTool";
 import Textures from "./Textures";
 import { parseGeo } from "./lib/geo";
@@ -207,15 +208,20 @@ export default function App() {
     v.setGround(archKey ? archKey.split(",") : [], groundLevel, foundations);
   }, [archKey, groundKey, groundLevel, foundations]);
 
+  // Sketches and measures made in the Tour virtual join this project's list.
+  const [opening, setOpening] = useState(false);
+  const { mark: tourMark, saved: tourSaved } = useTourNotes({ project: project.id, ready: !opening && models.length > 0, setSketches, say });
   // Autosave a few seconds after the last change; the .frag is saved so reopening skips the conversion.
   const saveNow = useRef<() => Promise<void>>(async () => {});
   useEffect(() => {
     if (!models.length || models.some((m) => !m.frag)) { saveNow.current = async () => {}; return; }
+    const fromTour = tourMark();
     const run = async () => {
       try {
         await saveProject({ id: project.id, title: project.title, created: project.created ?? Date.now(), updated: Date.now(), models: models.map((m) => ({ id: m.id, name: m.name, ifc: m.ifc, frag: m.frag!, placement: m.placement, hiddenCats: m.filters?.types ?? [], filters: m.filters ?? undefined, ghost: m.ghost, color: m.color, visible: m.visible, opacity: m.opacity, ...(m.light ? { light: true, skipTypes: m.skipTypes, meta: m.meta } : {}) })), section: section ?? undefined, sketches, groundLevel, reviews: cmp.reviews, geo: geoS.geo ?? undefined });
         localStorage.setItem("ifm-last", JSON.stringify({ id: project.id, title: project.title, n: models.length }));
         setProject((p) => ({ ...p, saved: now() }));
+        void tourSaved(fromTour);
       } catch (e) {
         const st = await storageInfo();
         say(`Não foi possível salvar o projeto neste navegador (${e instanceof Error ? e.message : e}). Espaço usado ${st.usedMB} de ${st.quotaMB} MB. O trabalho continua aberto; só a reabertura rápida fica indisponível.`, "err");
@@ -347,6 +353,7 @@ export default function App() {
     setResume(null);
     const p = await loadProject(meta.id);
     if (!p) { say("O projeto salvo não foi encontrado neste navegador.", "err"); return; }
+    setOpening(true);
     setProject({ id: p.id, title: p.title, created: p.created ?? p.updated });
     const ms: Model[] = p.models.map((m) => ({ ...m, ghost: m.ghost ?? [], opacity: m.opacity ?? 1, filters: m.filters ?? { ...EMPTY_FILTERS, types: m.hiddenCats }, size: m.ifc.size, excluded: [], out: 0, elements: 0, status: "Abrindo" }));
     setModels(ms);
@@ -355,6 +362,7 @@ export default function App() {
     for (const [i, m] of ms.entries()) { const frag = new Uint8Array(await m.frag!.arrayBuffer()); await show(m, frag, i === 0); }
     setSection(p.section ?? null);
     setSketches(p.sketches ?? []);
+    setOpening(false);
     setGroundLevel(p.groundLevel ?? null);
     geoS.setGeo(parseGeo(p.geo));
     cmp.setReviews(parseReviews(p.reviews));
@@ -877,7 +885,7 @@ export default function App() {
           <button className={moveOn ? "on" : ""} aria-pressed={moveOn} disabled={!models.length} onClick={() => setMoveOn((o) => !o)} title="Arraste um modelo no 3D para reposicioná-lo">Mover modelo</button>
           <button className={drawOn ? "on" : ""} aria-pressed={drawOn} onClick={() => setDrawOn((d) => !d)}>Desenhar</button>
           <button className={measureOn ? "on" : ""} aria-pressed={measureOn} disabled={!models.length} onClick={() => setMeasureOn((o) => !o)}>Medir</button>
-          <TourButton models={models} site={geoS.tourSite} project={project.title} say={say} />
+          <TourButton models={models} site={geoS.tourSite} project={project.title} projectId={project.id} sketches={sketches} say={say} />
           <Textures viewer={() => viewer.current} models={models} />
           <ClashTool viewer={() => viewer.current} models={models} tint={tint} say={say} onSave={(l) => setSketches((x) => [...x, ...l])} />
           <label className="check"><input type="checkbox" checked={tint} onChange={toggleTint} /> Cor por modelo</label>

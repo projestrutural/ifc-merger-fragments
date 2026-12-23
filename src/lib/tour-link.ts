@@ -3,6 +3,7 @@
 // the merger leaves the converted models here and opens the visit with ?tour=<id>. Nothing goes through the internet.
 // Neither needs the other: without a package the visit opens IFC files by itself, and the merger never reads anything from here.
 import type { IfcHints } from "./door-hints";
+import type { Sketch } from "./sketch-types";
 
 /** Raised when a package can no longer be read by an older visit. New optional fields do not raise it. */
 export const TOUR_VERSION = 1;
@@ -10,11 +11,11 @@ export interface TourPlacement { dx: number; dy: number; dz?: number; angle: num
 export interface TourModel {
   name: string; size: number; /** converted by Fragments 3.6 */ frag: Blob; placement: TourPlacement;
   /** what the person switched off in the merger */ filters: { types: string[]; storeys: string[]; families: string[]; ids?: number[]; storeyTypes?: string[] };
-  /** how the doors open and where the file says the building is, read from the IFC text */ hints: IfcHints;
+  /** how the doors open and where the file says the building is, read from the IFC text */ hints: IfcHints; /** the merger's name for it: owner of its sketches */ key?: string;
 }
 export interface Tour {
   v: number; id: string; made: number; state: "preparing" | "ready" | "failed"; error?: string;
-  title: string; /** address that opens this project in the merger again */ back: string; theme: "light" | "dark"; models: TourModel[];
+  title: string; /** address that opens this project in the merger again */ back: string; theme: "light" | "dark"; models: TourModel[]; /** project in the merger, and its sketches and measures (points in the frame of their owner model) */ project?: string; sketches?: Sketch[];
   /** place set in the merger; it wins over what the files say. `north` = degrees clockwise from the plan's Y axis */ site?: { lat: number; lon: number; north: number; /** point of the merger's plan (m) that sits on the coordinates */ x?: number; y?: number; /** the photorealistic city was fitted by hand in the merger: Z of the models (m) where its ellipsoid height is zero */ zero?: number };
 }
 
@@ -30,5 +31,32 @@ async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBReq
 }
 export const putTour = (t: Tour) => tx("readwrite", (s) => s.put(t));
 export const getTour = (id: string) => tx<Tour | undefined>("readonly", (s) => s.get(id));
-/** Only the package in use is kept: each one holds whole models. */
-export async function dropOtherTours(id: string) { for (const k of await tx("readonly", (s) => s.getAllKeys())) if (k !== id) await tx("readwrite", (s) => s.delete(k)); }
+/** Only the package in use is kept: each one holds whole models. Notes on their way to a project stay, and those of files opened without the merger. */
+export async function dropOtherTours(id: string) { for (const k of await tx("readonly", (s) => s.getAllKeys())) if (k !== id && !/^(notes:|own:arq:)/.test(String(k)) && k !== `own:${id}`) await tx("readwrite", (s) => s.delete(k)); }
+
+// ---- sketches and measures made in the visit ---------------------------------------------------------------------
+// Each change is left here for its project and announced. The merger takes it when that project is open, now or later.
+export interface NotesBack { id: string; /** grows with each change */ rev: number; put: Record<string, Sketch>; del: string[] }
+/** Said between the two apps: the visit has something for a project; the merger has it. */
+export type NotesTalk = { notes: string } | { got: string; rev: number };
+const box = (project: string) => `notes:${project}`;
+export const talk = () => { try { return new BroadcastChannel("ifc-tour"); } catch { return null; } };
+export async function leaveNotes(project: string, put: Sketch[], del: string[]): Promise<number> {
+  const d = await db();
+  return new Promise<number>((ok, fail) => {
+    const t = d.transaction("tours", "readwrite"), s = t.objectStore("tours"), g = s.get(box(project)); let rev = 0;
+    g.onsuccess = () => {
+      const n = (g.result as NotesBack | undefined) ?? { id: box(project), rev: 0, put: {}, del: [] };
+      for (const k of put) { n.put[k.id] = k; n.del = n.del.filter((x) => x !== k.id); }
+      for (const k of del) { delete n.put[k]; if (!n.del.includes(k)) n.del.push(k); }
+      rev = n.rev = Math.max(n.rev + 1, Date.now()); s.put(n);
+    };
+    t.oncomplete = () => ok(rev); t.onabort = t.onerror = () => fail(t.error ?? new Error("gravação cancelada"));
+  }).finally(() => d.close());
+}
+export const readNotes = (project: string) => tx("readonly", (s) => s.get(box(project)) as IDBRequest<NotesBack | undefined>);
+/** After the project was saved with them. Anything that came later stays. */
+export async function clearNotes(project: string, rev: number) { const n = await readNotes(project); if (n && n.rev === rev) await tx("readwrite", (s) => s.delete(box(project))); }
+/** The whole list as the visit has it, so that reloading its page loses nothing. */
+export const keepOwn = (key: string, list: Sketch[]) => tx("readwrite", (s) => s.put({ id: `own:${key}`, list }));
+export const readOwn = async (key: string) => (await tx("readonly", (s) => s.get(`own:${key}`) as IDBRequest<{ list: Sketch[] } | undefined>))?.list;
