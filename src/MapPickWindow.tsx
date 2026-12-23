@@ -19,7 +19,9 @@ const ty = (lat: number, z: number) => { const r = (Math.max(-LAT_MAX, Math.min(
 const lngOf = (x: number, z: number) => (x / 2 ** z) * 360 - 180;
 const latOf = (y: number, z: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 2 ** z))) * 180) / Math.PI;
 
-export default function MapPickWindow({ tiles, start, marks, expect, onPick, site, centerRef, snapRef }: {
+export default function MapPickWindow({ tiles, start, marks, expect, onPick, site, centerRef, snapRef, aimOnly = false }: {
+  /** Phone: the point is marked at the centre crosshair, so a touch only pans and zooms (no tap mark, no loupe). */
+  aimOnly?: boolean;
   tiles: () => SatTile[]; start: { cx: number; cy: number; half: number }; marks: MapMark[]; site: { lat: number; lng: number };
   /** Phone: the point under the fixed crosshair (window centre), and a picture of the map around a point. */
   centerRef?: { current: (() => XY | null) | null }; snapRef?: { current: ((en: XY) => string | null) | null };
@@ -28,6 +30,7 @@ export default function MapPickWindow({ tiles, start, marks, expect, onPick, sit
   const box = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null), lp = useRef<HTMLCanvasElement>(null);
   const view = useRef<View | null>(null), marksRef = useRef(marks); marksRef.current = marks;
   const pickRef = useRef(onPick); pickRef.current = onPick;
+  const aimRef = useRef(aimOnly); aimRef.current = aimOnly;
   const drawRef = useRef<() => void>(() => {});
 
   useEffect(() => {
@@ -129,7 +132,7 @@ export default function MapPickWindow({ tiles, start, marks, expect, onPick, sit
       const p = local(e); pts.set(e.pointerId, p);
       if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch0 = Math.hypot(a!.x - b!.x, a!.y - b!.y); mode = "pinch"; clearTimeout(hold); hideLoupe(); return; }
       start0 = { ...p, t: performance.now() };
-      mode = e.pointerType === "mouse" && e.button !== 0 ? "pan" : "tap";
+      mode = aimRef.current || (e.pointerType === "mouse" && e.button !== 0) ? "pan" : "tap";
       if (mode === "tap") hold = window.setTimeout(() => { if (mode === "tap" && start0) { mode = "aim"; showLoupe(start0.x, start0.y); } }, HOLD);
     };
     const onMove = (e: PointerEvent) => {

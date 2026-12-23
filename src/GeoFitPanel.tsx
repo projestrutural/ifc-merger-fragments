@@ -205,7 +205,7 @@ export default function GeoFitPanel({ run, geo, onChange, onUndo, onLog, onClose
   useEffect(() => {
     if (!picking) { setPick(null); return; }
     setPick(async () => true);
-    const v0 = viewer(); if (!v0) return;
+    const v0 = viewer(); if (!v0 || phone) return; // phone: only the fixed crosshair + "Marcar aqui" (no tap or loupe)
     // The 3D window only marks the model; the satellite is marked in the map window.
     return attachPointPicker(v0, async (e) => {
       const v = viewer(); if (!v) return;
@@ -213,7 +213,7 @@ export default function GeoFitPanel({ run, geo, onChange, onUndo, onLog, onClose
       const r = v.renderer.domElement.getBoundingClientRect();
       if (q?.modelId) addPoint("model", { x: q.p[0], y: -q.p[2] }, phoneRef.current ? snapCanvas(v, e.clientX - r.left, e.clientY - r.top) : null);
     }, "#f97316");
-  }, [picking !== null]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [picking !== null, phone]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (tab !== "auto" || groups.length) return;
@@ -296,7 +296,7 @@ export default function GeoFitPanel({ run, geo, onChange, onUndo, onLog, onClose
     else onChange({ ...g, mapZ: z });
     onLog(`🌎 Nível do terreno ajustado no corte: Z = ${fmt(z)} m${g.terrain !== undefined ? ` (Z = 0 do modelo na cota ${fmt(g.terrain - z)} m)` : ""}. O modelo não mudou de altura.`);
   }} />;
-  const mapWin = split && <MapPickWindow tiles={() => viewer()?.satTiles() ?? []} site={{ lat: geo.lat, lng: geo.lng }} start={mapStart} expect={picking === "map"}
+  const mapWin = split && <MapPickWindow aimOnly={phone} tiles={() => viewer()?.satTiles() ?? []} site={{ lat: geo.lat, lng: geo.lng }} start={mapStart} expect={picking === "map"}
         marks={pairs.flatMap((p, i) => (p.map ? [{ ...worldToEN(geo, p.map), n: i + 1, color: "#22d3ee" }] : []))}
         centerRef={centerRef} snapRef={snapRef}
         onPick={(en) => { const w = enToWorld(geoRef.current, en.x, en.y); addPoint("map", { x: w.x, y: w.y }, phone ? snapRef.current?.(en) : null); }} />;
