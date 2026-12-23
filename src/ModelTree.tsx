@@ -2,6 +2,7 @@
 // (the same switches as the rest of the Elements tab, so the merged IFC follows); clicking an element selects it and
 // its properties open in the selection card. A pick in the 3D opens the tree on that element.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { propertyIndex, propMatch } from "./lib/app-bus";
 import { excludedIds, restoreIds, setStorey, setStoreyType, storeyTree, typeLabel, type ElementFilters, type ElementMeta, type StoreyNode } from "./lib/ifc-categories";
 
 interface TM { id: string; name: string; meta?: ElementMeta[]; filters: ElementFilters }
@@ -24,6 +25,21 @@ export default function ModelTree({ models, onChange, onSelect, selected, q }: {
   const [more, setMore] = useState<Record<string, number>>({});
   const selRef = useRef<HTMLDivElement | null>(null);
   const ql = q.trim().toLowerCase();
+  // Properties are read only when the search needs them (once per model), so "Tag=V201" or "fck: 30" finds elements.
+  const [idx, setIdx] = useState<Map<string, Map<number, string>>>(new Map()), [busy, setBusy] = useState<string | null>(null), asked = useRef(new Set<string>());
+  useEffect(() => {
+    if (!ql) return;
+    const t = setTimeout(() => { void (async () => {
+      for (const m of models) {
+        if (!m.meta || asked.current.has(m.id)) continue;
+        asked.current.add(m.id); const ids = m.meta.map((e) => e.id);
+        const map = await propertyIndex(m.id, ids, (d) => setBusy(`Lendo propriedades de ${m.name.replace(/\.ifc$/i, "")}… ${Math.round((100 * d) / ids.length)}%`));
+        setIdx((x) => new Map(x).set(m.id, map));
+      }
+      setBusy(null);
+    })(); }, 400);
+    return () => clearTimeout(t);
+  }, [ql, models]);
 
   const data = useMemo(() => models.map((m) => {
     const meta = m.meta ?? [], out = excludedIds(meta, m.filters), tree = storeyTree(meta);
@@ -43,11 +59,13 @@ export default function ModelTree({ models, onChange, onSelect, selected, q }: {
 
   const tog = (k: string) => setOpen((o) => { const x = new Set(o); if (x.has(k)) x.delete(k); else x.add(k); return x; });
   const state = (ids: ElementMeta[], out: Set<number>) => { let n = 0; for (const e of ids) if (out.has(e.id)) n++; return n === 0 ? "on" : n === ids.length ? "off" : "part"; };
-  const match = (e: ElementMeta) => !ql || `${e.name ?? ""} ${typeLabel(e.type)} ${e.family} ${e.id}`.toLowerCase().includes(ql);
+  const match = (e: ElementMeta, mid: string) => !ql || propMatch(`nome: ${e.name ?? ""}\ncategoria: ${typeLabel(e.type)}\nclasse: ${e.type}\nfamília: ${e.family}\nid: ${e.id}\npavimento: ${e.storey}${e.material ? `\nmaterial: ${e.material}` : ""}\n`.toLowerCase() + (idx.get(mid)?.get(e.id) ?? ""), ql);
 
   if (!models.length) return <p className="muted small pad">Adicione arquivos IFC para ver a árvore.</p>;
   return (
     <div className="tree" role="tree" aria-label="Árvore de elementos">
+      {busy && <p className="muted small pad" role="status">{busy}</p>}
+      {ql && !busy && <p className="muted small tree-hint">Dica: <span className="mono">campo=valor</span> procura numa propriedade (ex.: <span className="mono">Tag=V201</span>, <span className="mono">Titulo: L40</span>).</p>}
       {data.map(({ m, meta, out, tree, by }) => {
         const mk = `m:${m.id}`, mOpen = open.has(mk) || !!ql, ms = meta.length ? state(meta, out) : "on";
         const hideAll = () => onChange(m.id, tree.reduce<ElementFilters>((f, n) => setStorey(setStorey(f, n.storey, true), n.storey, false), { ...m.filters, ids: [] }));
@@ -61,7 +79,7 @@ export default function ModelTree({ models, onChange, onSelect, selected, q }: {
             </div>
             {!m.meta && mOpen && <p className="muted small pad">Carregando elementos…</p>}
             {mOpen && tree.map((n: StoreyNode) => {
-              const sk = `s:${m.id}:${n.storey}`, sIds = n.types.flatMap((g) => by.get(g.key) ?? []), shownS = sIds.filter(match);
+              const sk = `s:${m.id}:${n.storey}`, sIds = n.types.flatMap((g) => by.get(g.key) ?? []), shownS = sIds.filter((e) => match(e, m.id));
               if (!shownS.length) return null;
               const sOpen = open.has(sk) || !!ql, ss = state(sIds, out);
               return (
@@ -73,7 +91,7 @@ export default function ModelTree({ models, onChange, onSelect, selected, q }: {
                     <Eye state={ss} label={n.storey} onClick={() => onChange(m.id, ss === "off" ? restoreIds(meta, m.filters, sIds.map((e) => e.id)) : setStorey(m.filters, n.storey, false))} />
                   </div>
                   {sOpen && n.types.map((g) => {
-                    const tk = `t:${m.id}:${g.key}`, els = by.get(g.key) ?? [], shownT = els.filter(match);
+                    const tk = `t:${m.id}:${g.key}`, els = by.get(g.key) ?? [], shownT = els.filter((e) => match(e, m.id));
                     if (!shownT.length) return null;
                     const tOpen = open.has(tk) || (!!ql && shownT.length <= 50), ts = state(els, out), lim = more[tk] ?? PAGE;
                     return (

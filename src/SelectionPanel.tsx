@@ -98,7 +98,7 @@ export default function SelectionPanel({ sel, props, onCenter, onHide, onGhost, 
         <button className="ghost" aria-label="Transparente: só este elemento" onClick={() => onGhost(false)}>Só este elemento</button>
         <button className="ghost" aria-label="Transparente: todos do mesmo tipo" onClick={() => onGhost(true)}>Todos do mesmo tipo</button>
       </div>
-      <TextureRow model={sel.model} id={sel.id} />
+      <TextureRow model={sel.model} id={sel.id} props={props} />
       {props.length > 0 && (
         <dl className="psets">{props.map(([k, v], i) => (k.startsWith("§ ") ? <h4 key={i}>{k.slice(2)}</h4> : <div key={i}><dt>{k}</dt><dd>{v}</dd></div>))}</dl>
       )}

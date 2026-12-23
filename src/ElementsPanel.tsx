@@ -63,7 +63,7 @@ export default function ElementsPanel({ models, picked, onPick, onGhost, profile
         {models.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
       </select>}
       <div className="seg">{MODES.map(([k, l]) => <button key={k} className={mode === k ? "on" : ""} onClick={() => setMode(k)}>{l}</button>)}</div>
-      <input className="search" aria-label="Buscar" placeholder={mode === "tree" ? "Buscar elemento (nome, categoria, id)…" : "Buscar…"} value={q} onChange={(e) => setQ(e.target.value)} />
+      <input className="search" aria-label="Buscar" placeholder={mode === "tree" ? "Buscar: nome, categoria, propriedade ou campo=valor…" : "Buscar…"} value={q} onChange={(e) => setQ(e.target.value)} />
       {mode === "tree" ? <ModelTree models={models} onChange={onChange} onSelect={onSelect} selected={selected} q={q} /> : <>
       <div className="line">
         <button className="ghost" onClick={allOn}>Ligar tudo</button>
