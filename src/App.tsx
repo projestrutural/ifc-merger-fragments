@@ -886,7 +886,7 @@ export default function App() {
           <button className={drawOn ? "on" : ""} aria-pressed={drawOn} onClick={() => setDrawOn((d) => !d)}>Desenhar</button>
           <button className={measureOn ? "on" : ""} aria-pressed={measureOn} disabled={!models.length} onClick={() => setMeasureOn((o) => !o)}>Medir</button>
           <TourButton models={models} site={geoS.tourSite} project={project.title} projectId={project.id} sketches={sketches} say={say} />
-          <Textures viewer={() => viewer.current} models={models} />
+          <Textures viewer={() => viewer.current} models={models} project={project.id} />
           <ClashTool viewer={() => viewer.current} models={models} tint={tint} say={say} onSave={(l) => setSketches((x) => [...x, ...l])} />
           <label className="check"><input type="checkbox" checked={tint} onChange={toggleTint} /> Cor por modelo</label>
           <ZenButton />

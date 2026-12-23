@@ -10,22 +10,22 @@ import type { Model } from "./model";
 import { excludedIds, familyKey, typeLabel } from "./lib/ifc-categories";
 import { materialNames, setViewerGetter } from "./lib/app-bus";
 import type { TexIfc } from "./lib/texture-ifc";
+import { loadTex, projectKey, saveTex } from "./lib/texture-store";
 import TextureGallery from "./TextureGallery";
 import { isOnline, texColor } from "./lib/tex-sources";
 import { suggest, texBlob, texCanvas, TEXTURES, type LibTex } from "./lib/texture-lib";
 
 /** size: metres of one repeat of the image; scale: extra factor on it; rot: degrees. */
 export interface TexRule { id: string; file: string; ids: number[]; label: string; size: number; scale?: number; rot?: number; lib?: string; image: Blob }
-const DB = "ifm-textures", ST = "rules";
 const keyOf = (m: { name: string; size: number }) => `${m.name}|${m.size}`;
-function db(): Promise<IDBDatabase> {
-  return new Promise((ok, no) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore(ST); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
-}
+/** Textures belong to the open project (lib/texture-store); set by the manager. */
+let proj = "";
+const save = (file: string, rules: TexRule[]) => saveTex(projectKey(proj, file), rules);
+/** This project's textures for a file; an older entry kept by file alone is taken over once. */
 async function load(file: string): Promise<TexRule[]> {
-  try { const d = await db(); return await new Promise((ok) => { const q = d.transaction(ST).objectStore(ST).get(file); q.onsuccess = () => ok((q.result as TexRule[]) ?? []); q.onerror = () => ok([]); }); } catch { return []; }
-}
-async function save(file: string, rules: TexRule[]) {
-  try { const d = await db(); await new Promise<void>((ok) => { const t = d.transaction(ST, "readwrite"); t.objectStore(ST).put(rules, file); t.oncomplete = () => ok(); t.onerror = () => ok(); }); } catch { /* private mode */ }
+  const mine = await loadTex<TexRule>(projectKey(proj, file)); if (mine) return mine;
+  const old = await loadTex<TexRule>(file); if (old?.length) { void save(file, old); return old; }
+  return [];
 }
 
 /** Textures kept in an IFC (written by this app): brought back when the file has none saved in this browser. */
@@ -94,8 +94,11 @@ function look(g: THREE.Group, r: TexRule) {
 }
 
 /** Mounted once in the app: keeps the texture meshes in step with the models. */
-export default function Textures({ viewer, models }: { viewer: () => Viewer | null; models: Model[] }) {
-  const [rules, setRules] = useState<Map<string, TexRule[]>>(new Map());
+export default function Textures({ viewer, models, project }: { viewer: () => Viewer | null; models: Model[]; project: string }) {
+  const [rules, setRules] = useState<Map<string, TexRule[]>>(new Map()), [shown, setShown] = useState(project);
+  // Another project: its own textures (the meshes of the previous one go away with the empty map).
+  if (shown !== project) { setShown(project); setRules(new Map()); }
+  proj = project;
   const groups = useRef(new Map<string, THREE.Group>()), sig = useRef(new Map<string, string>());
   setViewerGetter(viewer);
   bus = { viewer, models, rules, set: (file, r) => { setRules((x) => new Map(x).set(file, r)); void save(file, r); } };
@@ -111,7 +114,7 @@ export default function Textures({ viewer, models }: { viewer: () => Viewer | nu
         if (got.length) { setRules((x) => new Map(x).set(f, got)); if (!r.length) void save(f, got); }
       });
     }
-  }, [models]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [models, project]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // (Re)build the meshes when rules, loading or what is hidden change.
   useEffect(() => {

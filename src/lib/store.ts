@@ -3,6 +3,7 @@ export interface StoredModel { id: string; name: string; ifc: Blob; frag: Blob; 
 export interface StoredProject { id: string; title: string; updated: number; created?: number; models: StoredModel[]; theme?: "light" | "dark"; section?: { box: { min: [number, number, number]; max: [number, number, number] }; show: boolean; fill: boolean; hatch: boolean }; sketches?: import("./sketch").Sketch[]; groundLevel?: number | null; reviews?: unknown; geo?: unknown }
 import type { Placement } from "./ifc-merge";
 import type { ElementFilters } from "./ifc-categories";
+import { copyProjectTextures, deleteProjectTextures } from "./texture-store";
 
 const DB = "ifc-merger-fragments", STORE = "projects";
 function db(): Promise<IDBDatabase> {
@@ -33,7 +34,7 @@ export async function storageInfo(): Promise<{ persisted: boolean; usedMB: numbe
 export const saveProject = (p: StoredProject) => tx("readwrite", (s) => s.put(p));
 export const loadProject = (id: string) => tx<StoredProject | undefined>("readonly", (s) => s.get(id));
 export const listProjects = () => tx<StoredProject[]>("readonly", (s) => s.getAll());
-export const deleteProject = (id: string) => tx("readwrite", (s) => s.delete(id));
+export const deleteProject = async (id: string) => { await tx("readwrite", (s) => s.delete(id)); await deleteProjectTextures(id); };
 
 /** What the Projects window lists: no file contents are read. */
 export interface ProjectSummary { id: string; title: string; created: number; updated: number; models: number; bytes: number }
@@ -50,6 +51,8 @@ export async function duplicateProject(id: string) {
   const p = await loadProject(id);
   if (!p) return;
   const t = Date.now();
-  await saveProject({ ...p, id: newProjectId(), title: `${p.title} (cópia)`, created: t, updated: t });
+  const nid = newProjectId();
+  await saveProject({ ...p, id: nid, title: `${p.title} (cópia)`, created: t, updated: t });
+  await copyProjectTextures(p.id, nid);
 }
 export const newProjectId = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
