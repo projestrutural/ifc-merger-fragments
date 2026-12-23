@@ -13,8 +13,9 @@ import { fitRigid, geoFromRigid, isSiteRef, worldToEN, type ScanHit, type XY } f
 import type { SatTile } from "./lib/sat-layer";
 import { Transp } from "./GeoMenu";
 import { attachPointPicker } from "./lib/loupe";
+import PhoneFit, { snapCanvas, usePhone, type PhoneView } from "./PhoneFit";
 
-interface Pair { model?: XY; map?: XY }
+interface Pair { model?: XY; map?: XY; /** Phone thumbnails of each side's point. */ tm?: string; tp?: string }
 type Click = { clientX: number; clientY: number };
 const fmt = (v: number, d = 2) => v.toLocaleString("pt-BR", { maximumFractionDigits: d, minimumFractionDigits: d });
 const labelOf = (m: { family?: string; name?: string; type: string }) => (m.family || m.name || "").split(":")[0]!.trim() || m.type;
@@ -150,14 +151,45 @@ export default function GeoFitPanel({ run, geo, onChange, onUndo, onLog, onClose
     v.request();
   }, [split, floor, storeys]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!split) setFloor(-1); }, [split]);
-  const addPoint = (kind: "model" | "map", pt: XY) => {
+  const addPoint = (kind: "model" | "map", pt: XY, thumb?: string | null) => {
     if (kind === "map" && !pairsRef.current.some((q) => q.map)) askZRef.current(pt);
+    const extra = thumb ? { [kind === "model" ? "tm" : "tp"]: thumb } : {};
     setPairs((ps) => {
       const i = ps.findIndex((q) => !q[kind]);
-      return i >= 0 ? ps.map((q, j) => (j === i ? { ...q, [kind]: pt } : q)) : [...ps, { [kind]: pt }];
+      return i >= 0 ? ps.map((q, j) => (j === i ? { ...q, [kind]: pt, ...extra } : q)) : [...ps, { [kind]: pt, ...extra }];
     });
     setPicking(kind === "model" ? "map" : "model");
+    setPv(kind === "model" ? "map" : "plan"); // phone: the other view comes up for the same point
   };
+  // Phone (proposal A): one view at a time with a fixed crosshair; see PhoneFit.
+  const phone = usePhone(); const phoneRef = useRef(phone); phoneRef.current = phone;
+  const [pv, setPv] = useState<PhoneView>("plan");
+  const centerRef = useRef<(() => XY | null) | null>(null), snapRef = useRef<((en: XY) => string | null) | null>(null);
+  useEffect(() => { if (split) setPv(picking === "map" ? "map" : "plan"); }, [split]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const stage = viewer()?.renderer.domElement.closest(".stage"); if (!stage) return;
+    const on = split && phone;
+    stage.classList.toggle("phone-fit", on);
+    for (const k of ["plan", "map", "cut"]) stage.classList.toggle(`pv-${k}`, on && pv === k);
+    return () => { stage.classList.remove("phone-fit", "pv-plan", "pv-map", "pv-cut"); };
+  }, [split, phone, pv]); // eslint-disable-line react-hooks/exhaustive-deps
+  const markHere = async () => {
+    const v = viewer(); if (!v) return;
+    if (pv === "map") {
+      const en = centerRef.current?.(); if (!en) return;
+      const w = enToWorld(geoRef.current, en.x, en.y); addPoint("map", { x: w.x, y: w.y }, snapRef.current?.(en));
+      return;
+    }
+    const el = v.renderer.domElement, r = el.getBoundingClientRect();
+    const q = await v.sketchPoint({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 });
+    if (q?.modelId) addPoint("model", { x: q.p[0], y: -q.p[2] }, snapCanvas(v, r.width / 2, r.height / 2));
+    else onLog("📍 A mira não está sobre o modelo: arraste a planta até ela ficar sobre o ponto.");
+  };
+  const undoPoint = () => setPairs((ps) => {
+    const last = ps[ps.length - 1]; if (!last) return ps;
+    if (last.model && last.map) { const { map: _m, tp: _t, ...rest } = last; setPv("map"); setPicking("map"); return [...ps.slice(0, -1), rest]; }
+    setPv("plan"); setPicking("model"); return ps.slice(0, -1);
+  });
   const mapStart = useMemo(() => {
     const b = tools()?.planBox();
     if (!b) return { cx: 0, cy: 0, half: Math.min(geo.radius, 150) };
@@ -176,7 +208,8 @@ export default function GeoFitPanel({ run, geo, onChange, onUndo, onLog, onClose
     return attachPointPicker(v0, async (e) => {
       const v = viewer(); if (!v) return;
       const q = await v.sketchPoint(e);
-      if (q?.modelId) addPoint("model", { x: q.p[0], y: -q.p[2] });
+      const r = v.renderer.domElement.getBoundingClientRect();
+      if (q?.modelId) addPoint("model", { x: q.p[0], y: -q.p[2] }, phoneRef.current ? snapCanvas(v, e.clientX - r.left, e.clientY - r.top) : null);
     }, "#f97316");
   }, [picking !== null]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -263,7 +296,17 @@ export default function GeoFitPanel({ run, geo, onChange, onUndo, onLog, onClose
   }} />;
   const mapWin = split && <MapPickWindow tiles={() => viewer()?.satTiles() ?? []} site={{ lat: geo.lat, lng: geo.lng }} start={mapStart} expect={picking === "map"}
         marks={pairs.flatMap((p, i) => (p.map ? [{ ...worldToEN(geo, p.map), n: i + 1, color: "#22d3ee" }] : []))}
-        onPick={(en) => { const w = enToWorld(geoRef.current, en.x, en.y); addPoint("map", { x: w.x, y: w.y }); }} />;
+        centerRef={centerRef} snapRef={snapRef}
+        onPick={(en) => { const w = enToWorld(geoRef.current, en.x, en.y); addPoint("map", { x: w.x, y: w.y }, phone ? snapRef.current?.(en) : null); }} />;
+  if (phone && split) {
+    const cur = pairs.findIndex((q) => !q.model || !q.map), current = cur < 0 ? pairs.length : cur, p = pairs[current];
+    return (<>
+      {mapWin}{secWin}{pv === "plan" && floorSel}
+      <PhoneFit view={pv} setView={(k) => { setPv(k); if (k !== "cut") setPicking(k === "map" ? "map" : "model"); }} pairs={pairs} current={current}
+        thumb={pv === "map" ? p?.tm ?? null : pv === "plan" ? p?.tp ?? null : null} canApply={!!fit} rms={fit ? fmt(fit.rms) : null}
+        onMark={() => void markHere()} onUndoPoint={undoPoint} onApply={apply} onStop={() => setPicking(null)} onClose={onClose} />
+    </>);
+  }
   if (min) return (<>
     {mapWin}{secWin}{floorSel}
     <button className="card geo-fit-min" onClick={() => setMin(false)} aria-label="Abrir encaixe no mapa">
