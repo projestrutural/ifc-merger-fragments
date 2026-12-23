@@ -10,7 +10,7 @@ import { rotatePlacement } from "./lib/geo-bake";
 import { Geo3D } from "./lib/geo3d";
 
 /** open: relief from open data (no token); imagery: picture on the relief. */
-export interface View3D { terrain: boolean; buildings: boolean; photo: boolean; transp: number; dz: number; open?: boolean; imagery?: "esri" | "bing" }
+export interface View3D { terrain: boolean; buildings: boolean; photo: boolean; transp: number; /** height adjustment of the view that is on */ dz: number; /** and of the other one (relief, or the photorealistic city) */ dzOther?: number; open?: boolean; imagery?: "esri" | "bing" }
 const V3D: View3D = { terrain: false, buildings: false, photo: false, transp: 0, dz: 0 };
 
 const ls = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -37,7 +37,7 @@ export function useGeo(a: { viewer: MutableRefObject<Viewer | null>; models: Mod
   const [token, setTokenS] = useState(() => ls("ifm-cesium-token") ?? "");
   const setToken = (t: string) => { bumpSat(); setKeyRev((k) => k + 1); setTokenS(t.trim()); if (t.trim()) save("ifm-cesium-token", t.trim()); else try { localStorage.removeItem("ifm-cesium-token"); } catch { /* private mode */ } };
   const [v3d, setV3dS] = useState<View3D>(() => { try { return { ...V3D, ...(JSON.parse(ls("ifm-3d") ?? "{}") as Partial<View3D>) }; } catch { return V3D; } });
-  const setV3d = (p: Partial<View3D>) => setV3dS((c) => { const n = { ...c, ...p }; save("ifm-3d", JSON.stringify(n)); return n; });
+  const setV3d = (p: Partial<View3D>) => setV3dS((c) => { const n = { ...c, ...p }; if (n.photo !== c.photo) { n.dz = c.dzOther ?? c.dz; n.dzOther = c.dz; } save("ifm-3d", JSON.stringify(n)); return n; });
   const [credit3d, setCredit3d] = useState<string | null>(null);
   const [height3d, setHeight3d] = useState<number | null>(null);
   const g3 = useRef<Geo3D | null>(null);
@@ -46,7 +46,7 @@ export function useGeo(a: { viewer: MutableRefObject<Viewer | null>; models: Mod
   useEffect(() => {
     const v = viewer.current; if (!v) return;
     if (!g3.current) { g3.current = new Geo3D(v); g3.current.onCredit = setCredit3d; g3.current.onNote = say; g3.current.onHeight = setHeight3d; }
-    g3.current.set(geo && token && !v3d.open ? { token, lat: geo.lat, lng: geo.lng, x: geo.x, y: geo.y, terrain: v3d.terrain, buildings: false, photo: v3d.photo, imagery: v3d.imagery ?? "esri", opacity: 1 - v3d.transp / 100, groundOpacity: 1 - mapTransp / 100, dz: v3d.dz, ...cotaOf(geo) } : null);
+    g3.current.set(geo && token && !v3d.open ? { token, lat: geo.lat, lng: geo.lng, x: geo.x, y: geo.y, terrain: v3d.terrain, buildings: false, photo: v3d.photo, imagery: v3d.imagery ?? "esri", opacity: 1 - v3d.transp / 100, groundOpacity: 1 - mapTransp / 100, dz: v3d.dz, plane: groundZOf(geo), ...cotaOf(geo) } : null);
   }, [geo, token, v3d, mapTransp]); // eslint-disable-line react-hooks/exhaustive-deps
   // Height check: when the map (satellite and 3D terrain) has its own Z, the models' ground may not sit on it.
   // The user is told and chooses whether the models move (DZ of every model), as asked.
@@ -134,6 +134,13 @@ export function useGeo(a: { viewer: MutableRefObject<Viewer | null>; models: Mod
   }, [ids]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Georeference and per-element lat/long for the merge, as in the original. */
+  /** Place for the Tour virtual: the point on the map and, when the photorealistic city was fitted here, the very same height. */
+  const tourSite = () => {
+    if (!geo) return undefined;
+    const v = viewer.current, f = g3.current?.photoFit(geo) ?? null, y = v?.geoTools.h.planeY() ?? null, z = y !== null ? y - v!.geoTools.h.origin().y : null, own = v3d.photo ? v3d.dz : v3d.dzOther ?? v3d.dz;
+    // The merger keeps north counter-clockwise from +Y; the visit wants it clockwise.
+    return { lat: geo.lat, lon: geo.lng, north: -geo.north, x: geo.x, y: geo.y, ...(f !== null && z !== null ? { zero: Math.round((z + f + own) * 1000) / 1000 } : {}) };
+  };
   const mergeGeo = async (modelIds: string[]): Promise<{ geo?: GeoRef; pts: Record<string, [number, number, number, number][]> }> => {
     if (!geo) return { pts: {} };
     const ref = worldToLatLng(geo, geo.x, geo.y), pts: Record<string, [number, number, number, number][]> = {};
@@ -150,5 +157,5 @@ export function useGeo(a: { viewer: MutableRefObject<Viewer | null>; models: Mod
   };
   const latLng = useMemo(() => (geo ? (x: number, y: number) => worldToLatLng(geo, x, y) : null), [geo]);
   return { geo, setGeo, setGeoTurn, menu, setMenu, fit, setFit, startFit, fitRun, undoFit, writeProps, setWriteProps, transp, setTransp, mapTransp, setMapTransp, quality, setQuality, margin, setMargin, recenter, height, keepHeight: () => { if (height !== null) { setHDismissed(height.toFixed(2)); say(`⛰️ Altura mantida: o terreno do mapa fica ${Math.abs(height).toLocaleString("pt-BR")} m ${height > 0 ? "acima" : "abaixo"} do chão do modelo.`); } }, moveToTerrain, hMoved, undoMove, closeMoved: () => setHMoved(null),
-    credit: [credit3d, geo?.show ? credit : null].filter(Boolean).join(" · ") || null, dim, token, setToken, v3d, setV3d, height3d, siteElev, mergeGeo, latLng, keyChanged: () => setKeyRev((k) => k + 1) };
+    credit: [credit3d, geo?.show ? credit : null].filter(Boolean).join(" · ") || null, dim, token, setToken, v3d, setV3d, refit3d: () => { setV3d({ dz: 0 }); g3.current?.refit(); }, tourSite, height3d, siteElev, mergeGeo, latLng, keyChanged: () => setKeyRev((k) => k + 1) };
 }
