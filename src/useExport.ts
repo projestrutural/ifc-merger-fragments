@@ -1,5 +1,6 @@
 // Merge, download, send and the merged result in the 3D view, translated from IFC Merger Online's MergerApp
 // (runMerge, download/send with the package of sketches, "Resultado" view).
+import { texturesForIfc } from "./Textures";
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { strToU8, zipSync } from "fflate";
 import type { Viewer } from "./viewer";
@@ -74,7 +75,7 @@ export function useExport(a: Args) {
     say(`Gerando o IFC final de ${ready.length} modelo(s)…`);
     try {
       const g = await a.mergeGeo(ready.map((m) => m.id));
-      const files = await Promise.all(ready.map(async (m) => ({ name: m.name, bytes: new Uint8Array(await m.ifc.arrayBuffer()), placement: m.placement, excludedIds: m.excluded, ...(g.pts[m.id]?.length ? { geoPts: g.pts[m.id] } : {}) })));
+      const files = await Promise.all(ready.map(async (m) => ({ name: m.name, bytes: new Uint8Array(await m.ifc.arrayBuffer()), placement: m.placement, excludedIds: m.excluded, ...(await texturesForIfc(m)), ...(g.pts[m.id]?.length ? { geoPts: g.pts[m.id] } : {}) })));
       const w = new Worker(new URL("./workers/merge.worker.ts", import.meta.url), { type: "module" });
       const r = await new Promise<MergeReply>((ok) => { w.onmessage = (e) => ok(e.data); w.onerror = (e) => ok({ ok: false, message: e.message || "o processo de merge parou (memória insuficiente?)" }); w.postMessage({ files, ...(g.geo ? { geo: g.geo } : {}) } satisfies MergeJob, files.map((f) => f.bytes.buffer)); });
       w.terminate();

@@ -19,6 +19,8 @@ export function placementOrigin(p: Placement): { x: number; y: number; z: number
   return { x: cx + p.dx - (cx * c - cy * s), y: cy + p.dy - (cx * s + cy * c), z: p.dz ?? 0 };
 }
 
+import { writeTextures, type TexIfc } from "./texture-ifc";
+
 export interface MergeInput {
   name: string;
   text: string;
@@ -27,6 +29,8 @@ export interface MergeInput {
   excludedIds?: Set<number>;
   /** Element id → [latitude, longitude, height (m)] written as the JBD_Geolocalizacao property set. */
   geoPts?: Map<number, [number, number, number]>;
+  /** Custom textures (STEP ids of this file), written as JBD_Textura property sets. */
+  textures?: TexIfc[];
 }
 
 /** Site location for the output: lat/lng sit on world point (x, y) metres, with true north along +Y. */
@@ -341,6 +345,13 @@ export function mergeIfc(inputs: MergeInput[], geo?: GeoRef): MergeResult {
     log(`   ✅ ${added.length} entidades adicionadas`);
   }
   if (geo) addGeoreference(out, parsed.map((p, k) => ({ pts: p.input.geoPts, offset: offsets[k] ?? 0 })), geo, baseFactor, base.schema, nextId, guids, log);
+  if (parsed.some((p) => p.input.textures?.length)) {
+    const ids = new Set(out.map((e) => e.id)), oh = out.find((e) => e.type === "IFCOWNERHISTORY");
+    const add = (type: string, args: string) => { const id = nextId(); out.push({ id, type, args }); return id; };
+    let n = 0;
+    parsed.forEach((p, k) => { const off = offsets[k] ?? 0; if (p.input.textures?.length) n += writeTextures(p.input.textures.map((t) => ({ ...t, ids: t.ids.map((i) => i + off) })), (i) => ids.has(i), add, () => newGuid(guids), oh ? `#${oh.id}` : "$"); });
+    log(`🖼️ Texturas gravadas no IFC (JBD_Textura) em ${n} elemento(s).`);
+  }
   if (enumFixes) log(`\n🔍 ${enumFixes} enumeração(ões) vazia(s) corrigida(s)`);
 
   const header = base.header.replace(/^ISO-10303-21\s*;/, "").trim();
