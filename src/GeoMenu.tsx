@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { groundZOf, mapsLink, parseLatLngText, readSiteLatLng, validLatLng, type Geo, type MapQuality } from "./lib/geo";
 import { googleKey, setGoogleKey } from "./lib/satellite";
 import type { View3D } from "./useGeo";
+import AddressSearch from "./AddressSearch";
 
 export const MAP_MARGINS = [[10, "Justa"], [30, "Pequena"], [80, "Média"], [200, "Ampla"]] as const;
 export interface GeoModel { id: string; name: string; bytes: () => Promise<Uint8Array>; origin: { x: number; y: number } }
@@ -74,7 +75,8 @@ export default function GeoMenu(p: GeoMenuProps) {
       {cur === "local" && <>
         <section className="pm-sec">
           <h4>1 · Onde fica a obra</h4>
-          <label className="f">Link do Google Maps ou "lat, lng"
+          <AddressSearch near={ok ? { lat: draft.lat, lng: draft.lng } : undefined} onPick={(r) => { set({ lat: +r.lat.toFixed(7), lng: +r.lng.toFixed(7) }); setText(""); onLog(`🌎 Endereço: ${r.address} → ${r.lat.toFixed(6)}, ${r.lng.toFixed(6)}.`); }} />
+          <label className="f">Ou cole um link do Google Maps ou "lat, lng"
             <input type="text" placeholder="https://www.google.com/maps/@-23.55,-46.63,17z" value={text} onChange={(e) => fromText(e.target.value)} />
           </label>
           {text && !parseLatLngText(text) && <p className="err-text small">Não encontrei coordenadas nesse texto. Abra o local no Google Maps e copie o endereço da barra do navegador.</p>}
@@ -175,7 +177,8 @@ export default function GeoMenu(p: GeoMenuProps) {
 
       {cur === "opt" && <>
         <section className="pm-sec">
-          <h4>Satélite do Google (opcional)</h4>
+          <h4>Chave do Google (opcional)</h4>
+          <p className="muted small">Usada no satélite do Google e nas sugestões de endereço (ative Map Tiles API e Places API (New) na chave).</p>
           <span className="row-btns">
             <input type="password" autoComplete="off" aria-label="Chave do Google Maps" placeholder="Sem chave: satélite da Esri" value={key} onChange={(e) => setKey(e.target.value)} />
             <button className="ghost-btn" onClick={() => { setGoogleKey(key); p.onKey(); onLog(key.trim() ? "🗺️ Chave do Google salva: o satélite passa a vir do Google." : "🗺️ Sem chave do Google: satélite da Esri."); }}>Salvar</button>
