@@ -5,7 +5,7 @@ import { loadProject, newProjectId, saveProject, storageInfo, type StoredProject
 import ProjectsDialog from "./ProjectsDialog";
 import { useExport } from "./useExport";
 import { useGeo } from "./useGeo";
-import ViewNotices, { HeightNotice } from "./Notices";
+import ViewNotices from "./Notices";
 import { HelpOverlay, LogBox, SideGrip, ToolDock, ZenButton } from "./Panels";
 import GeoMenu from "./GeoMenu";
 import GeoFitPanel from "./GeoFitPanel";
@@ -895,7 +895,6 @@ export default function App() {
         {measureOn && <MeasurePanel viewer={() => viewer.current} setPick={(f) => { geoPick.current = f; }} onClose={() => setMeasureOn(false)} onSave={(l) => { setSketches((x) => [...x, ...l.map((k) => ownSketch({ ...k, model: undefined }, k.model ?? null))]); say(`📏 ${l.length} medida(s) salva(s) como comentário.`); }} />}
         <LogBox log={log} open={logOpen} setOpen={setLogOpen} />
         <ViewNotices models={models} onGenerate={(m) => void generate3d(m)} onChoose={(m) => { setSel(m.id); setTab("elements"); setSheet(true); }} />
-        <HeightNotice g={geoS} />
         {help && <HelpOverlay onClose={() => setHelp(false)} />}
       </main>
       {projOpen && (
