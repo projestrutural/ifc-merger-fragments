@@ -527,3 +527,7 @@ label.chip { cursor: pointer; }
 .geo-menu .row-btns { flex-wrap: nowrap; align-items: center; } .geo-menu .row-btns input { flex: 1; min-width: 0; }
 .geo-menu .grid6 .ghost-btn, .pm-sec > .ghost-btn.full { border: 1px solid var(--rule); }
 .tg-src { margin-bottom: 2px; } .tg-src button { font-size: 12px; }
+.addr { position: relative; } .addr input[type=search] { width: 100%; box-sizing: border-box; }
+.addr-list { position: absolute; left: 0; right: 0; top: 100%; z-index: 20; margin: 2px 0 0; padding: 4px; list-style: none; background: var(--card); border: 1px solid var(--rule); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.18); max-height: 16rem; overflow-y: auto; }
+.addr-list li { padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 12px; } .addr-list li.on, .addr-list li:hover { background: var(--soft); }
+.addr-list .addr-src { cursor: default; background: none !important; font-size: 10.5px; }
