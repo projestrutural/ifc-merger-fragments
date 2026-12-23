@@ -531,3 +531,6 @@ label.chip { cursor: pointer; }
 .addr-list { position: absolute; left: 0; right: 0; top: 100%; z-index: 20; margin: 2px 0 0; padding: 4px; list-style: none; background: var(--card); border: 1px solid var(--rule); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.18); max-height: 16rem; overflow-y: auto; }
 .addr-list li { padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 12px; } .addr-list li.on, .addr-list li:hover { background: var(--soft); }
 .addr-list .addr-src { cursor: default; background: none !important; font-size: 10.5px; }
+.gm-mode { display: flex; gap: 8px; align-items: flex-start; padding: 8px; border: 1px solid var(--rule); border-radius: 8px; cursor: pointer; font-size: 12px; }
+.gm-mode.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.gm-mode span { display: flex; flex-direction: column; gap: 2px; } .gm-mode input { margin-top: 2px; }
