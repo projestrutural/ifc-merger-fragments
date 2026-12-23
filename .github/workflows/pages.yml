@@ -19,6 +19,12 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
+      # Guarda as texturas da AmbientCG entre uma publicação e outra (baixa só as novas).
+      - uses: actions/cache@v4
+        with:
+          path: public/acg
+          key: acg-${{ hashFiles('scripts/acg-mirror.mjs') }}-${{ github.run_id }}
+          restore-keys: acg-${{ hashFiles('scripts/acg-mirror.mjs') }}-
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
