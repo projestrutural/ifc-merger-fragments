@@ -443,3 +443,40 @@ label.chip { cursor: pointer; }
 .pf-hint { left: 128px; right: 56px; transform: none; max-width: none; }
 .stage.phone-fit .section-view .pane-tag { display: none; }
 .stage.phone-fit.pv-plan .pf-hint { top: calc(var(--pf-top) + 48px); right: 120px; }
+/* Interferências (clash) */
+.clash-panel { position: absolute; right: 16px; bottom: 76px; z-index: 6; width: 26rem; max-width: calc(100vw - 32px); max-height: calc(100% - 120px); overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
+.clash-group { border-left: 3px solid; padding: 4px 0 4px 8px; display: flex; flex-direction: column; gap: 6px; }
+.clash-group select { flex: 1; min-width: 0; }
+.clash-group .chips { max-height: 7.5rem; overflow-y: auto; }
+.clash-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 18rem; overflow-y: auto; }
+.clash-list li { display: flex; align-items: center; gap: 2px; border-radius: 6px; }
+.clash-list li.on { background: var(--soft); }
+.clash-row { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 4px 6px; color: var(--ink); font-size: 12px; cursor: pointer; }
+.clash-row:hover { background: var(--soft); }
+@media (max-width: 767px) { .clash-panel { left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: 55%; border-radius: 16px 16px 0 0; } }
+/* Fit to map on a computer: the model list leaves the plan free; the fit window and the Z form float (drag their bar). */
+@media (min-width: 768px) {
+  .stage.split .side { display: none; }
+  .stage.split .geo-fit { max-height: calc(64% - 16px); box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+  .geo-fit .gf-head { user-select: none; }
+}
+.sv-grip { align-self: center; padding: 0 2px 4px 0; color: #9aa4b2; font-size: 14px; user-select: none; }
+@media (max-width: 767px) { .sv-grip { display: none; } }
+/* Element tree */
+.tree { display: flex; flex-direction: column; font-size: 12px; overflow-y: auto; min-height: 0; flex: 1; }
+.tree-row { display: flex; align-items: center; gap: 4px; min-height: 26px; padding: 0 4px; border-radius: 6px; cursor: pointer; user-select: none; }
+.tree-row:hover { background: var(--soft); }
+.tree-row .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-row .chev { width: 14px; text-align: center; display: inline-block; transition: transform .15s; color: var(--muted); }
+.tree-row .chev.open { transform: rotate(90deg); }
+.tree-row.lv1 { padding-left: 18px; } .tree-row.lv2 { padding-left: 34px; } .tree-row.lv3 { padding-left: 64px; }
+.tree-ic { width: 16px; text-align: center; opacity: .75; }
+.tree-row.sel { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.tree-row.off .txt, .tree-row.off .tree-ic { opacity: .45; }
+.tree-eye { border: 0; background: none; padding: 2px 4px; border-radius: 4px; color: var(--ink); cursor: pointer; display: inline-flex; }
+.tree-eye.off { color: var(--muted); opacity: .6; } .tree-eye.part { color: var(--muted); }
+.tree-eye:hover { background: var(--rule); }
+.tree-more { padding-left: 64px; text-align: left; }
+/* The tool bar grew (Medir, Tour virtual, Interferências): the log sits above it on screens where they would meet. */
+.toolbar button { padding: 8px 11px; }
+@media (min-width: 768px) and (max-width: 1799px) { .log { bottom: 74px; } }
