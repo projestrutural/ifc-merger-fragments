@@ -56,100 +56,144 @@ export default function GeoMenu(p: GeoMenuProps) {
     onLog("⚠️ Nenhum modelo traz latitude e longitude no terreno (IfcSite). Cole um link do Google Maps ou digite as coordenadas.");
   };
   const fromText = (t: string) => { setText(t); const r = parseLatLngText(t); if (r) set(r); };
+  type Tab = "local" | "fit" | "view" | "3d" | "opt";
+  const [tab, setTab0] = useState<Tab>(() => (localStorage.getItem("ifm-geo-tab") as Tab | null) ?? "local");
+  const setTab = (t: Tab) => { setTab0(t); try { localStorage.setItem("ifm-geo-tab", t); } catch { /* private */ } };
+  const cur: Tab = value ? tab : tab === "opt" ? "opt" : "local";
+  const TABS: [Tab, string, boolean][] = [["local", "📍 Local", true], ["fit", "🧭 Encaixe", !!value], ["view", "👁 Exibição", !!value], ["3d", "🏙️ 3D", !!value], ["opt", "⚙️ Chaves", true]];
   return (
-    <div className="card pop geo-menu" role="dialog" aria-label="Localização da obra">
-      <b>Localização da obra</b>
-      <div className="muted small">Mostra o satélite no chão. Vai junto no projeto salvo.</div>
-      <button className="ghost-btn full" disabled={!p.models.length} onClick={() => void fromIfc()}>📍 Ler do IFC (terreno)</button>
-      <label className="f">Colar link do Google Maps ou "lat, lng"
-        <input type="text" placeholder="https://www.google.com/maps/@-23.55,-46.63,17z" value={text} onChange={(e) => fromText(e.target.value)} />
-      </label>
-      {text && !parseLatLngText(text) && <p className="err-text small">Não encontrei coordenadas nesse texto. Abra o local no Google Maps e copie o endereço da barra do navegador.</p>}
-      <div className="grid2">
-        <Num label="Latitude (°)" value={draft.lat} onChange={(lat) => set({ lat })} step={0.0001} />
-        <Num label="Longitude (°)" value={draft.lng} onChange={(lng) => set({ lng })} step={0.0001} />
+    <div className="card pop geo-menu" role="dialog" aria-label="Mapa e localização da obra">
+      <div className="pm-head"><b>Mapa</b>
+        {value ? <label className="gm-switch"><input type="checkbox" checked={value.show} onChange={(e) => onChange({ ...value, show: e.target.checked })} /> Satélite {value.show ? "ligado" : "desligado"}</label>
+          : <span className="muted small">sem localização</span>}
       </div>
-      <div className="muted small">Ponto do modelo que fica nessa coordenada (m)</div>
-      <div className="grid2">
-        <Num label="X" value={draft.x} onChange={(x) => set({ x })} step={0.5} />
-        <Num label="Y" value={draft.y} onChange={(y) => set({ y })} step={0.5} />
+      <div className="seg pm-tabs gm-tabs" role="tablist">
+        {TABS.map(([k, l, on]) => <button key={k} role="tab" aria-selected={cur === k} className={cur === k ? "on" : ""} disabled={!on} title={on ? undefined : "Defina a localização primeiro"} onClick={() => setTab(k)}>{l}</button>)}
       </div>
-      <button className="ghost-btn full" disabled={!p.selPoint} onClick={() => p.selPoint && set({ x: +p.selPoint.x.toFixed(3), y: +p.selPoint.y.toFixed(3) })}>⌖ Usar ponto do elemento selecionado</button>
-      {value ? (
-        <>
-          <hr />
-          <label className="check"><input type="checkbox" checked={value.show} onChange={(e) => onChange({ ...value, show: e.target.checked })} /> Mostrar satélite</label>
-          <label className="f">Cota Z do mapa (m)
+
+      {cur === "local" && <>
+        <section className="pm-sec">
+          <h4>1 · Onde fica a obra</h4>
+          <label className="f">Link do Google Maps ou "lat, lng"
+            <input type="text" placeholder="https://www.google.com/maps/@-23.55,-46.63,17z" value={text} onChange={(e) => fromText(e.target.value)} />
+          </label>
+          {text && !parseLatLngText(text) && <p className="err-text small">Não encontrei coordenadas nesse texto. Abra o local no Google Maps e copie o endereço da barra do navegador.</p>}
+          <div className="grid2">
+            <Num label="Latitude (°)" value={draft.lat} onChange={(lat) => set({ lat })} step={0.0001} />
+            <Num label="Longitude (°)" value={draft.lng} onChange={(lng) => set({ lng })} step={0.0001} />
+          </div>
+          <button className="ghost-btn full" disabled={!p.models.length} onClick={() => void fromIfc()}>📄 Ler do IFC (terreno)</button>
+        </section>
+        <section className="pm-sec">
+          <h4>2 · Ponto do modelo nessa coordenada (m)</h4>
+          <div className="grid2">
+            <Num label="X" value={draft.x} onChange={(x) => set({ x })} step={0.5} />
+            <Num label="Y" value={draft.y} onChange={(y) => set({ y })} step={0.5} />
+          </div>
+          <button className="ghost-btn full" disabled={!p.selPoint} onClick={() => p.selPoint && set({ x: +p.selPoint.x.toFixed(3), y: +p.selPoint.y.toFixed(3) })}>⌖ Usar o elemento selecionado</button>
+        </section>
+        {value ? (
+          <div className="row-btns gm-foot">
+            <a className="ghost-btn" href={mapsLink(value.lat, value.lng)} target="_blank" rel="noreferrer">↗ Google Maps</a>
+            <button className="ghost-btn" onClick={() => { onChange(null); onLog("🌎 Localização da obra removida."); }}>🗑 Remover localização</button>
+          </div>
+        ) : (
+          <button className="primary full" disabled={!ok} onClick={() => { onChange({ ...draft, show: true }); setTab("fit"); onLog(`🌎 Satélite ligado em ${draft.lat.toFixed(6)}, ${draft.lng.toFixed(6)}.`); }}>🛰️ Mostrar satélite</button>
+        )}
+        <p className="muted small">Vai junto no projeto salvo. As imagens de satélite podem ter alguns anos.</p>
+      </>}
+
+      {cur === "fit" && value && <>
+        <section className="pm-sec">
+          <h4>Encaixar o modelo no mapa</h4>
+          <button className="primary full" disabled={!value.show} onClick={() => { p.onClose(); p.onFit(); }}>🪄 Encaixar no mapa (pontos ou automático)</button>
+          <button className="ghost-btn full" disabled={!value.show} onClick={p.onRecenter}>⌖ Centralizar o mapa no modelo</button>
+        </section>
+        <section className="pm-sec">
+          <h4>Altura do mapa</h4>
+          <label className="f">Cota Z do mapa (m), em relação ao Z do modelo
             <span className="row-btns">
               <input type="number" step={0.1} aria-label="Cota Z do mapa (m)" value={mapZText} onChange={(e) => setMapZText(e.target.value)} onBlur={applyMapZ} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
               <button className="ghost-btn" onClick={() => { const { mapZ: _m, ...g } = value; onChange(g); setMapZText(String(groundZOf(g) ?? 0)); }}>Automático</button>
             </span>
           </label>
-          <div className="muted small">Altura em relação ao Z do modelo. Negativo = abaixo. Move só o mapa.</div>
-          <button className="primary sm full" disabled={!value.show} onClick={() => { p.onClose(); p.onFit(); }}>🪄 Encaixar no mapa (pontos ou automático)</button>
-          <button className="ghost-btn full" disabled={!value.show} onClick={p.onRecenter}>⌖ Centralizar mapa no modelo</button>
-          <hr />
-          <p className="sec">Exibição</p>
-          <Transp label="Transparência do modelo" value={p.transp} onChange={p.onTransp} />
-          <Transp label="Transparência do satélite" value={p.mapTransp} onChange={p.onMapTransp} />
-          <div className="muted small">Qualidade do mapa</div>
-          <div className="seg" role="group" aria-label="Qualidade do mapa">
-            {([["low", "Leve"], ["medium", "Média"], ["high", "Alta"]] as const).map(([k, l]) => <button key={k} className={p.quality === k ? "on" : ""} aria-pressed={p.quality === k} onClick={() => p.onQuality(k)}>{l}</button>)}
-          </div>
-          <div className="muted small">Área do mapa além do modelo</div>
-          <div className="seg" role="group" aria-label="Área do mapa além do modelo">
-            {MAP_MARGINS.map(([m, l]) => <button key={m} className={p.margin === m ? "on" : ""} aria-pressed={p.margin === m} title={`${m} m em volta do modelo`} onClick={() => p.onMargin(m)}>{l}</button>)}
-          </div>
-          <div className="muted small">Menos área e qualidade Leve deixam a câmera mais fluida.</div>
-          <hr />
-          <p className="sec">Girar modelo</p>
-          <div className="muted small" title="Gira em torno do ponto do modelo acima. O mapa fica fixo, com o norte para cima, e o giro vai para o IFC.">Graus anti-horários, em torno do ponto acima.</div>
+          <p className="muted small">Negativo = abaixo. Move só o mapa.</p>
+        </section>
+        <section className="pm-sec">
+          <h4>Girar o modelo</h4>
+          <p className="muted small" title="O mapa fica fixo, com o norte para cima, e o giro vai para o IFC.">Graus anti-horários, em torno do ponto do modelo (aba Local).</p>
           <div className="grid6">{[-5, -1, -0.1, 0.1, 1, 5].map((d) => <button key={d} className="ghost-btn" onClick={() => rotate(d)}>{d > 0 ? "+" : ""}{String(d).replace(".", ",")}°</button>)}</div>
           <div className="row-btns">
             <input type="number" step={0.1} aria-label="Girar modelo (graus)" placeholder="Ângulo, ex.: 12,5" value={turn} onChange={(e) => setTurn(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { rotate(parseFloat(turn) || 0); setTurn(""); } }} />
             <button className="ghost-btn" disabled={!parseFloat(turn)} onClick={() => { rotate(parseFloat(turn) || 0); setTurn(""); }}>Girar</button>
           </div>
-          <hr />
-          <p className="sec">Relevo e vizinhança em 3D (Cesium)</p>
-          {!c3.token && <div className="muted small">Cole abaixo um token do Cesium ion (conta gratuita em cesium.com/ion) para ligar o 3D.</div>}
+        </section>
+      </>}
+
+      {cur === "view" && value && <>
+        <section className="pm-sec">
+          <h4>Transparência</h4>
+          <Transp label="Modelo" value={p.transp} onChange={p.onTransp} />
+          <Transp label="Satélite" value={p.mapTransp} onChange={p.onMapTransp} />
+        </section>
+        <section className="pm-sec">
+          <h4>Qualidade do mapa</h4>
+          <div className="seg" role="group" aria-label="Qualidade do mapa">
+            {([["low", "Leve"], ["medium", "Média"], ["high", "Alta"]] as const).map(([k, l]) => <button key={k} className={p.quality === k ? "on" : ""} aria-pressed={p.quality === k} onClick={() => p.onQuality(k)}>{l}</button>)}
+          </div>
+          <h4>Área além do modelo</h4>
+          <div className="seg" role="group" aria-label="Área do mapa além do modelo">
+            {MAP_MARGINS.map(([m, l]) => <button key={m} className={p.margin === m ? "on" : ""} aria-pressed={p.margin === m} title={`${m} m em volta do modelo`} onClick={() => p.onMargin(m)}>{l}</button>)}
+          </div>
+          <p className="muted small">Menos área e qualidade Leve deixam a câmera mais fluida.</p>
+        </section>
+      </>}
+
+      {cur === "3d" && value && <>
+        <section className="pm-sec">
+          <h4>Relevo e vizinhança (Cesium)</h4>
+          {!c3.token && <p className="small warn">Precisa de um token do Cesium ion (conta gratuita em cesium.com/ion): cole na aba ⚙️ Chaves.</p>}
           <label className="check"><input type="checkbox" disabled={!c3.token || v3.photo} checked={v3.terrain && !v3.photo} onChange={(e) => c3.setV3d({ terrain: e.target.checked })} /> Relevo do terreno com imagem aérea</label>
-          <label className="check"><input type="checkbox" disabled={!c3.token || v3.photo} checked={v3.buildings && !v3.photo} onChange={(e) => c3.setV3d({ buildings: e.target.checked })} /> Edifícios da vizinhança (OpenStreetMap)</label>
+          <label className="check"><input type="checkbox" disabled={!c3.token || v3.photo} checked={v3.buildings && !v3.photo} onChange={(e) => c3.setV3d({ buildings: e.target.checked })} /> Edifícios vizinhos (OpenStreetMap)</label>
           <label className="check"><input type="checkbox" disabled={!c3.token} checked={v3.photo} onChange={(e) => c3.setV3d({ photo: e.target.checked })} /> Cidade fotorrealista (Google 3D, no lugar dos dois acima)</label>
-          {(v3.terrain || v3.buildings || v3.photo) && c3.token && <>
+        </section>
+        {(v3.terrain || v3.buildings || v3.photo) && c3.token && (
+          <section className="pm-sec">
+            <h4>Ajustes do 3D</h4>
             <Transp label="Transparência do 3D" value={v3.transp} onChange={(t) => c3.setV3d({ transp: t })} />
-            <label className="f">Ajuste da altura do 3D (m)
+            <label className="f">Altura do 3D (m)
               <span className="row-btns">
                 <button className="ghost-btn" onClick={() => c3.setV3d({ dz: +(v3.dz - 0.5).toFixed(2) })}>−0,5</button>
                 <input type="number" step={0.1} aria-label="Ajuste da altura do 3D (m)" value={v3.dz} onChange={(e) => { const z = parseFloat(e.target.value); if (Number.isFinite(z)) c3.setV3d({ dz: z }); }} />
                 <button className="ghost-btn" onClick={() => c3.setV3d({ dz: +(v3.dz + 0.5).toFixed(2) })}>+0,5</button>
               </span>
             </label>
-            <div className="muted small">{c3.height3d !== null ? `O terreno do 3D no ponto do mapa (${c3.height3d.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} m no elipsoide) foi posto na cota do satélite.` : "Procurando a altura do terreno no ponto do mapa…"} Os prédios do 3D podem incluir construções que a obra substitui.</div>
-          </>}
-          <label className="f">Token do Cesium ion (fica só neste navegador)
-            <span className="row-btns">
-              <input type="password" autoComplete="off" placeholder="eyJ…" value={tok} onChange={(e) => setTok(e.target.value)} />
-              <button className="ghost-btn" onClick={() => { c3.setToken(tok); onLog(tok.trim() ? "🏙️ Token do Cesium ion salvo neste navegador." : "🏙️ Token do Cesium ion removido."); }}>Salvar</button>
-            </span>
-          </label>
-          <hr />
-          <label className="check"><input type="checkbox" checked={p.writeProps} onChange={(e) => p.onWriteProps(e.target.checked)} /> Gravar latitude/longitude no IFC gerado</label>
-          <div className="row-btns">
-            <a className="ghost-btn" href={mapsLink(value.lat, value.lng)} target="_blank" rel="noreferrer">↗ Abrir no Google Maps</a>
-            <button className="ghost-btn" onClick={() => { onChange(null); onLog("🌎 Localização da obra removida."); }}>🗑 Remover</button>
-          </div>
-        </>
-      ) : (
-        <button className="primary sm full" disabled={!ok} onClick={() => { onChange({ ...draft, show: true }); onLog(`🌎 Satélite ligado em ${draft.lat.toFixed(6)}, ${draft.lng.toFixed(6)}.`); }}>Mostrar satélite</button>
-      )}
-      <hr />
-      <label className="f">Chave do Google Maps (opcional; fica só neste navegador)
-        <span className="row-btns">
-          <input type="password" autoComplete="off" placeholder="Sem chave: satélite da Esri" value={key} onChange={(e) => setKey(e.target.value)} />
-          <button className="ghost-btn" onClick={() => { setGoogleKey(key); p.onKey(); onLog(key.trim() ? "🗺️ Chave do Google salva: o satélite passa a vir do Google." : "🗺️ Sem chave do Google: satélite da Esri."); }}>Salvar</button>
-        </span>
-      </label>
-      <div className="muted small">As imagens de satélite podem ter alguns anos e não mostrar a obra atual.</div>
+            <p className="muted small">{c3.height3d !== null ? `O terreno do 3D no ponto do mapa (${c3.height3d.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} m no elipsoide) foi posto na cota do satélite.` : "Procurando a altura do terreno no ponto do mapa…"} Os prédios do 3D podem incluir construções que a obra substitui.</p>
+          </section>
+        )}
+      </>}
+
+      {cur === "opt" && <>
+        <section className="pm-sec">
+          <h4>Satélite do Google (opcional)</h4>
+          <span className="row-btns">
+            <input type="password" autoComplete="off" aria-label="Chave do Google Maps" placeholder="Sem chave: satélite da Esri" value={key} onChange={(e) => setKey(e.target.value)} />
+            <button className="ghost-btn" onClick={() => { setGoogleKey(key); p.onKey(); onLog(key.trim() ? "🗺️ Chave do Google salva: o satélite passa a vir do Google." : "🗺️ Sem chave do Google: satélite da Esri."); }}>Salvar</button>
+          </span>
+        </section>
+        <section className="pm-sec">
+          <h4>Token do Cesium ion (relevo 3D)</h4>
+          <span className="row-btns">
+            <input type="password" autoComplete="off" aria-label="Token do Cesium ion" placeholder="eyJ…" value={tok} onChange={(e) => setTok(e.target.value)} />
+            <button className="ghost-btn" onClick={() => { c3.setToken(tok); onLog(tok.trim() ? "🏙️ Token do Cesium ion salvo neste navegador." : "🏙️ Token do Cesium ion removido."); }}>Salvar</button>
+          </span>
+        </section>
+        {value && <section className="pm-sec">
+          <h4>IFC gerado</h4>
+          <label className="check"><input type="checkbox" checked={p.writeProps} onChange={(e) => p.onWriteProps(e.target.checked)} /> Gravar latitude e longitude nos elementos</label>
+        </section>}
+        <p className="muted small">Chave e token ficam só neste navegador.</p>
+      </>}
     </div>
   );
 }

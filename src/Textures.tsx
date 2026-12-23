@@ -10,6 +10,8 @@ import type { Model } from "./model";
 import { excludedIds, familyKey, typeLabel } from "./lib/ifc-categories";
 import { materialNames, setViewerGetter } from "./lib/app-bus";
 import type { TexIfc } from "./lib/texture-ifc";
+import TextureGallery from "./TextureGallery";
+import { phDiffuse } from "./lib/polyhaven";
 import { suggest, texBlob, texCanvas, TEXTURES, type LibTex } from "./lib/texture-lib";
 
 /** size: metres of one repeat of the image; scale: extra factor on it; rot: degrees. */
@@ -52,7 +54,7 @@ async function smallDataUrl(b: Blob): Promise<string> {
 export async function texturesForIfc(m: { name: string; size: number }): Promise<{ textures?: TexIfc[] }> {
   const rules = bus?.rules.get(keyOf(m)) ?? []; if (!rules.length) return {};
   const textures: TexIfc[] = [];
-  for (const r of rules) textures.push({ code: `JBD-TX-${r.id}`, name: r.label, ids: r.ids, size: r.size, scale: r.scale ?? 1, rot: r.rot ?? 0, ...(r.lib ? { lib: r.lib } : { image: await smallDataUrl(r.image) }) });
+  for (const r of rules) textures.push({ code: `JBD-TX-${r.id}`, name: r.label, ids: r.ids, size: r.size, scale: r.scale ?? 1, rot: r.rot ?? 0, ...(r.lib ? { lib: r.lib } : {}), ...(r.lib && !r.lib.startsWith("ph:") ? {} : { image: await smallDataUrl(r.image) }) });
   return { textures };
 }
 
@@ -157,6 +159,7 @@ export default function Textures({ viewer, models }: { viewer: () => Viewer | nu
   return null;
 }
 
+const GROUP_OF: Record<string, string> = { concreto: "Concreto", "concreto-aparente": "Concreto", bloco: "Concreto", tijolo: "Tijolo", reboco: "Reboco e pintura", porcelanato: "Piso e cerâmica", madeira: "Madeira", aco: "Metal", corten: "Metal", granito: "Pedra", asfalto: "Asfalto", grama: "Grama", terra: "Terra" };
 const num = (s: string, d: number) => { const v = Number(s.replace(",", ".")); return Number.isFinite(v) ? v : d; };
 const fmtN = (v: number) => String(Math.round(v * 1000) / 1000).replace(".", ",");
 function Thumb({ t }: { t: LibTex }) {
@@ -169,6 +172,7 @@ function Thumb({ t }: { t: LibTex }) {
 export function TextureRow({ model, id, props = [] }: { model: string; id: number; props?: [string, string][] }) {
   const [, tick] = useState(0);
   const [all, setAll] = useState(false), [more, setMore] = useState(false), [mat, setMat] = useState<string[]>([]);
+  const [real, setReal] = useState(false), [dl, setDl] = useState<string | null>(null);
   const [size, setSize] = useState(""), [scale, setScale] = useState("1"), [rot, setRot] = useState("0");
   const inp = useRef<HTMLInputElement>(null);
   useEffect(() => { const f = () => tick((n) => n + 1); subs.add(f); return () => { subs.delete(f); }; }, []);
@@ -203,8 +207,11 @@ export function TextureRow({ model, id, props = [] }: { model: string; id: numbe
       <div className="tex-sug">
         {list.map((t) => <button key={t.key} className="tex-chip" title={`${t.label} · repete a cada ${fmtN(t.size)} m`} onClick={() => void texBlob(t).then((b) => apply(b, t.label, t.size, t.key))}><Thumb t={t} /><span>{t.label}</span></button>)}
         <button className="tex-chip more" onClick={() => setMore((x) => !x)}>{more ? "Menos" : `Todas (${TEXTURES.length})`}</button>
+        <button className={`tex-chip more${real ? " on" : ""}`} onClick={() => setReal((x) => !x)} title="Fotos reais de materiais (Poly Haven, CC0)">🌐 Realistas</button>
         <button className="tex-chip more" onClick={() => inp.current?.click()} title="Uma imagem sua (JPG, PNG, WebP)">📁 Arquivo…</button>
       </div>
+      {real && <TextureGallery group={GROUP_OF[sug[0]?.key ?? ""] ?? "Concreto"} busy={dl} selected={cur?.lib?.startsWith("ph:") ? cur.lib.slice(3) : null}
+        onPick={(t) => { setDl(t.slug); void phDiffuse(t.slug).then((b) => apply(b, t.name, t.size, `ph:${t.slug}`), () => undefined).finally(() => setDl(null)); }} />}
       <div className="tex-fields">
         {field("Repetir a cada", "Medida real de uma repetição da imagem, em metros (vazio: a da textura escolhida; arquivo: 1 m)", cur && !size ? fmtN(cur.size) : size, setSize, (n) => n > 0 && edit({ size: n }), "m")}
         {field("Escala", "Multiplica o tamanho da imagem: 2 = o dobro, 0,5 = metade", cur && scale === "1" ? fmtN(cur.scale ?? 1) : scale, setScale, (n) => n > 0 && edit({ scale: n }), "×")}

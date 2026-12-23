@@ -2,12 +2,16 @@
 import * as THREE from "three";
 /** Automatic ground level (project Z, m) and what set it. */
 export interface GroundInfo { z: number; from: "arch" | "foundation" | "models" }
-export type Floor = "plain" | "concrete" | "grass" | "checker" | "image";
+export type Floor = "plain" | "concrete" | "grass" | "checker" | "image" | "texture";
+/** Realistic floor (lib/floor-tex): supplies the texture for the "texture" kind. */
+let customFloor: (() => THREE.Texture) | null = null;
+export const setCustomFloor = (f: () => THREE.Texture) => { customFloor = f; };
 /** Picture laid on the floor: width in metres, rotation (deg CCW) and centre in project (IFC) metres. */
 export interface FloorImage { data: string; aspect: number; width: number; rot: number; dx: number; dy: number }
 export const FLOOR_TILE = 4; // metres covered by one floor texture tile
 /** Floor pattern drawn in the browser (same as IFC Merger Online), tiled every FLOOR_TILE metres. */
-export function floorTexture(kind: Floor): THREE.CanvasTexture {
+export function floorTexture(kind: Floor): THREE.Texture {
+  if (kind === "texture" && customFloor) return customFloor();
   const c = document.createElement("canvas");
   c.width = c.height = 128;
   const x = c.getContext("2d");
