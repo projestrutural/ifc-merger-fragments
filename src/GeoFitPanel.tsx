@@ -1,3 +1,4 @@
+import * as THREE from "three";
 // "Encaixar no mapa", translated from IFC Merger Online's GeoFitPanel: point pairs (exact) or automatic scan of the
 // satellite edges against chosen site elements; the first map point also sets the Z of the map.
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -98,8 +99,8 @@ export default function GeoFitPanel({ run, geo, onChange, onUndo, onLog, onClose
   const fov0 = useRef<number | null>(null);
   // Flat plan: a very narrow lens from far above, so the plan has no perspective, and no orbiting while marking.
   const flatLens = (v: Viewer, on: boolean) => {
-    if (on) { if (fov0.current === null) fov0.current = v.camera.fov; v.camera.fov = 3; v.controls.enableRotate = false; }
-    else { if (fov0.current !== null) v.camera.fov = fov0.current; fov0.current = null; v.controls.enableRotate = true; }
+    if (on) { if (fov0.current === null) fov0.current = v.camera.fov; v.camera.fov = 3; v.controls.enableRotate = false; v.controls.touches.ONE = THREE.TOUCH.PAN; } // one finger drags the plan
+    else { if (fov0.current !== null) v.camera.fov = fov0.current; fov0.current = null; v.controls.enableRotate = true; v.controls.touches.ONE = THREE.TOUCH.ROTATE; }
     v.camera.updateProjectionMatrix(); v.request();
   };
   useEffect(() => {
