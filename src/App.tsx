@@ -11,6 +11,7 @@ import GeoMenu from "./GeoMenu";
 import GeoFitPanel from "./GeoFitPanel";
 import MeasurePanel from "./MeasurePanel";
 import TourButton from "./TourButton";
+import ClashTool from "./ClashTool";
 import { parseGeo } from "./lib/geo";
 import { placementOrigin } from "./lib/ifc-merge";
 import PackageDialog from "./Package";
@@ -39,7 +40,7 @@ import type { PlacementReply } from "./workers/placement.worker";
 import { BUILTIN_PROFILES, defaultFilters, EMPTY_FILTERS, excludedIds, LIGHT_MB, mergeExcludedIds, STRUCTURAL_TYPES, type ElementFilters, type ElementMeta, type FilterProfile } from "./lib/ifc-categories";
 
 // Types that start hidden (out of the view and of the merge), as in IFC Merger Online.
-// Spaces (rooms) start hidden like in IFC Merger Online: some models carry rooms far from the building. They still go to the merged IFC.
+// Spaces start hidden (rooms far away); they still go to the merged IFC.
 // Same model colours as IFC Merger Online.
 const PALETTE = ["#38bdf8", "#f59e0b", "#e879f9", "#4ade80", "#a78bfa", "#fb7185"];
 const ZERO: Placement = { dx: 0, dy: 0, dz: 0, angle: 0, cx: 0, cy: 0 };
@@ -90,7 +91,7 @@ export default function App() {
     try { const f = JSON.parse(localStorage.getItem("ifm-floor") || "null"); if (f?.kind) return { kind: f.img || f.kind !== "image" ? f.kind : "plain", show: !!f.show, img: f.img ?? null, opacity: typeof f.opacity === "number" ? f.opacity : 1 }; } catch { /* default */ }
     return { kind: "plain", show: false, img: null, opacity: 1 };
   });
-  // Ground level (floor and grid): automatic = lowest point of the architecture; a typed level is kept in the project.
+  // Ground level: automatic = lowest architecture point, or typed.
   const [groundLevel, setGroundLevel] = useState<number | null>(null);
   const [groundAuto, setGroundAuto] = useState<GroundInfo | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
@@ -238,7 +239,7 @@ export default function App() {
     const v = viewer.current!;
     const t0 = performance.now();
     const model = await v.load(m.id, frag, m.placement);
-    // Light models keep the list read from the IFC: classes left without 3D still belong to it (and to the merge).
+    // Light models keep the IFC list (classes without 3D still merge).
     const meta = m.light && m.meta?.length ? m.meta : await v.elementMeta(m.id);
     let f = m.filters;
     if (!f) {
@@ -317,7 +318,7 @@ export default function App() {
     setResume(null);
     const existing = modelsRef.current;
     const added: Model[] = [];
-    // Same file already open (or twice in this selection), whatever its name: compared by contents, hashing only equal sizes.
+    // Same file already open: compared by contents (equal sizes only).
     const seen: { name: string; size: number; blob: Blob; sha?: string }[] = existing.map((m) => ({ name: m.name, size: m.size, blob: m.ifc }));
     const shaFor = async (e: { blob: Blob; sha?: string }) => (e.sha ??= await shaOf(e.blob));
     for (const f of list) {
@@ -458,7 +459,7 @@ export default function App() {
     const v = viewer.current;
     if (!v || moveOn || (e.target as HTMLElement).tagName !== "CANVAS" || !v.isClick(e)) return; // moving models: clicks do not select
     if (geoPick.current && await geoPick.current(e)) return; // marking points of the map fit
-    // Drawing: clicks place sketch points. Editing (no tool): clicks pick a sketch. Otherwise images and commented sketches open.
+    // Drawing: clicks place points; editing: clicks pick a sketch.
     if (drawOn && tool) { const q = await v.sketchPoint(e); if (q) onSketchClick(q.p, q.basis, q.modelId); return; }
     const sid = v.pickSketch(e, drawOn);
     if (drawOn) { setSkSel(sid); if (sid && sketches.find((x) => x.id === sid)?.kind === "image") setViewImg(sid); if (sid) return; }
@@ -809,6 +810,7 @@ export default function App() {
               <ElementsPanel
                 models={models.filter((m) => m.frag || m.status === WAIT3D).map((m) => ({ id: m.id, name: m.name, meta: m.meta, filters: m.filters ?? EMPTY_FILTERS, ghost: m.ghost }))}
                 onGhost={(id, ids) => { const m = modelsRef.current.find((x) => x.id === id); if (m) setGhost(m, ids); }}
+                onSelect={(m, l) => { void viewer.current?.pickById(m, l).then((p) => showPickedRef.current(p)); }} selected={picked}
                 picked={sel} onPick={setSel} profiles={profiles}
                 onChange={(id, f) => { const m = modelsRef.current.find((x) => x.id === id); if (m) void applyFilters(m, f); }}
                 onSaveProfile={(p) => saveProfiles([...profiles.filter((x) => x.name !== p.name), p])}
@@ -869,6 +871,7 @@ export default function App() {
           <button className={drawOn ? "on" : ""} aria-pressed={drawOn} onClick={() => setDrawOn((d) => !d)}>Desenhar</button>
           <button className={measureOn ? "on" : ""} aria-pressed={measureOn} disabled={!models.length} onClick={() => setMeasureOn((o) => !o)}>Medir</button>
           <TourButton models={models} geo={geoS.geo} project={project.title} say={say} />
+          <ClashTool viewer={() => viewer.current} models={models} tint={tint} say={say} onSave={(l) => setSketches((x) => [...x, ...l])} />
           <label className="check"><input type="checkbox" checked={tint} onChange={toggleTint} /> Cor por modelo</label>
           <ZenButton />
         </ToolDock>
