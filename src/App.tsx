@@ -12,6 +12,7 @@ import GeoFitPanel from "./GeoFitPanel";
 import MeasurePanel from "./MeasurePanel";
 import TourButton from "./TourButton";
 import ClashTool from "./ClashTool";
+import Textures from "./Textures";
 import { parseGeo } from "./lib/geo";
 import { placementOrigin } from "./lib/ifc-merge";
 import PackageDialog from "./Package";
@@ -871,6 +872,7 @@ export default function App() {
           <button className={drawOn ? "on" : ""} aria-pressed={drawOn} onClick={() => setDrawOn((d) => !d)}>Desenhar</button>
           <button className={measureOn ? "on" : ""} aria-pressed={measureOn} disabled={!models.length} onClick={() => setMeasureOn((o) => !o)}>Medir</button>
           <TourButton models={models} geo={geoS.geo} project={project.title} say={say} />
+          <Textures viewer={() => viewer.current} models={models} />
           <ClashTool viewer={() => viewer.current} models={models} tint={tint} say={say} onSave={(l) => setSketches((x) => [...x, ...l])} />
           <label className="check"><input type="checkbox" checked={tint} onChange={toggleTint} /> Cor por modelo</label>
           <ZenButton />
