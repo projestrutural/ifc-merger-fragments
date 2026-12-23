@@ -1,0 +1,51 @@
+// "Tour virtual": opens IFC Visita 3D (a separate app, with its own repository and address) with the models of this
+// project, already converted. Both apps are served from projestrutural.github.io, so they share this browser's storage:
+// the package goes into IndexedDB (format in lib/tour-link.ts, the same file as in the visit) and the visit opens with
+// ?tour=<id>. Nothing is uploaded, and each app keeps working on its own.
+import type { Model } from "./model";
+import type { Geo } from "./lib/geo";
+import { dropOtherTours, putTour, TOUR_VERSION, type Tour, type TourModel } from "./lib/tour-link";
+import { ifcHints } from "./lib/door-hints";
+import { defaultFilters, EMPTY_FILTERS } from "./lib/ifc-categories";
+
+const VISIT = "https://projestrutural.github.io/ifc-visita-3d/";
+
+export default function TourButton({ models, geo, project, say }: { models: Model[]; geo: Geo | null; project: string; say: (t: string, k?: "ok" | "warn" | "err") => void }) {
+  const shown = models.filter((m) => m.visible && m.frag);
+  const go = async () => {
+    if (!shown.length) return;
+    const here = new URL(location.href);
+    // Only on the same site can the visit read the package (a copy on this computer opens the visit empty).
+    if (here.hostname !== "projestrutural.github.io" && here.hostname !== "localhost") { window.open(VISIT, "_blank"); say("🚶 O Tour virtual só recebe os modelos quando o aplicativo está em projestrutural.github.io. Abri a visita sem modelos.", "warn"); return; }
+    const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    const base: Omit<Tour, "models" | "state"> = {
+      v: TOUR_VERSION, id, made: Date.now(), title: project, back: here.href,
+      theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light",
+      // The merger keeps north counter-clockwise from +Y; the visit wants it clockwise.
+      ...(geo ? { site: { lat: geo.lat, lon: geo.lng, north: -geo.north } } : {}),
+    };
+    const url = new URL("../ifc-visita-3d/", here); url.searchParams.set("tour", id);
+    try {
+      // "preparing" first, so the visit (opened at once, while the click still lets a tab open) waits for the models.
+      await putTour({ ...base, state: "preparing", models: [] });
+      const w = window.open(url.href, "_blank");
+      if (!w) say("🚶 O navegador bloqueou a nova aba do Tour virtual: permita janelas deste site e toque de novo.", "warn");
+      say(`🚶 Preparando o Tour virtual com ${shown.length} ${shown.length === 1 ? "modelo" : "modelos"}…`);
+      const list: TourModel[] = [];
+      for (const m of shown) list.push({
+        name: m.name, size: m.size, frag: m.frag!, placement: m.placement,
+        filters: m.filters ?? (m.meta ? defaultFilters(m.meta).filters : EMPTY_FILTERS),
+        hints: await ifcHints(m.ifc),
+      });
+      await putTour({ ...base, state: "ready", models: list });
+      await dropOtherTours(id);
+      const left = models.filter((m) => m.visible && !m.frag).length;
+      say(`🚶 Tour virtual aberto em outra aba com ${list.length} ${list.length === 1 ? "modelo" : "modelos"}, nas posições e com os filtros deste projeto.${left ? ` ${left} em carregamento leve ficaram de fora: use Gerar 3D antes.` : ""}`);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      try { await putTour({ ...base, state: "failed", error: msg, models: [] }); } catch { /* storage unavailable */ }
+      say(`⚠️ Não foi possível preparar o Tour virtual: ${msg}`, "err");
+    }
+  };
+  return <button disabled={!shown.length} title="Andar por dentro dos modelos no IFC Visita 3D (abre em outra aba)" onClick={() => void go()}>🚶 Tour virtual</button>;
+}
