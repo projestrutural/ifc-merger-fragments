@@ -15,7 +15,7 @@ export interface TourModel {
 export interface Tour {
   v: number; id: string; made: number; state: "preparing" | "ready" | "failed"; error?: string;
   title: string; /** address that opens this project in the merger again */ back: string; theme: "light" | "dark"; models: TourModel[];
-  /** place set in the merger; it wins over what the files say. `north` = degrees clockwise from the plan's Y axis */ site?: { lat: number; lon: number; north: number };
+  /** place set in the merger; it wins over what the files say. `north` = degrees clockwise from the plan's Y axis */ site?: { lat: number; lon: number; north: number; /** point of the merger's plan (m) that sits on the coordinates */ x?: number; y?: number; /** the photorealistic city was fitted by hand in the merger: Z of the models (m) where its ellipsoid height is zero */ zero?: number };
 }
 
 function db(): Promise<IDBDatabase> {

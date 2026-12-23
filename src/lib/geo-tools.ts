@@ -4,7 +4,7 @@ import * as THREE from "three";
 import type { FragmentsModel } from "@thatopen/fragments";
 import type { XY } from "./geo-fit";
 
-export interface GeoHost { scene: THREE.Scene; camera: THREE.PerspectiveCamera; dom: HTMLCanvasElement; models: () => Map<string, FragmentsModel>; origin: () => THREE.Vector3; satY: () => number | null; sat: () => THREE.Group | null; request: () => void; layer: number }
+export interface GeoHost { scene: THREE.Scene; camera: THREE.PerspectiveCamera; dom: HTMLCanvasElement; models: () => Map<string, FragmentsModel>; origin: () => THREE.Vector3; satY: () => number | null; /** the same plane, known even with the satellite off */ planeY: () => number | null; sat: () => THREE.Group | null; request: () => void; layer: number }
 
 export class GeoTools {
   private marks = new THREE.Group();

@@ -3,14 +3,13 @@
 // the package goes into IndexedDB (format in lib/tour-link.ts, the same file as in the visit) and the visit opens with
 // ?tour=<id>. Nothing is uploaded, and each app keeps working on its own.
 import type { Model } from "./model";
-import type { Geo } from "./lib/geo";
 import { dropOtherTours, putTour, TOUR_VERSION, type Tour, type TourModel } from "./lib/tour-link";
 import { ifcHints } from "./lib/door-hints";
 import { defaultFilters, EMPTY_FILTERS } from "./lib/ifc-categories";
 
 const VISIT = "https://projestrutural.github.io/ifc-visita-3d/";
 
-export default function TourButton({ models, geo, project, say }: { models: Model[]; geo: Geo | null; project: string; say: (t: string, k?: "ok" | "warn" | "err") => void }) {
+export default function TourButton({ models, site, project, say }: { models: Model[]; site: () => Tour["site"]; project: string; say: (t: string, k?: "ok" | "warn" | "err") => void }) {
   const shown = models.filter((m) => m.visible && m.frag);
   const go = async () => {
     if (!shown.length) return;
@@ -21,8 +20,7 @@ export default function TourButton({ models, geo, project, say }: { models: Mode
     const base: Omit<Tour, "models" | "state"> = {
       v: TOUR_VERSION, id, made: Date.now(), title: project, back: here.href,
       theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light",
-      // The merger keeps north counter-clockwise from +Y; the visit wants it clockwise.
-      ...(geo ? { site: { lat: geo.lat, lon: geo.lng, north: -geo.north } } : {}),
+      site: site(),
     };
     const url = new URL("../ifc-visita-3d/", here); url.searchParams.set("tour", id);
     try {
