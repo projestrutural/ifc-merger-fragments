@@ -3,7 +3,8 @@
 import * as THREE from "three";
 import { halfSize, QUALITY_TILES, tilesFor, worldToLatLng, type Geo, type MapQuality } from "./geo";
 import { worldToEN } from "./geo-fit";
-import { tileSource, type TileSource } from "./satellite";
+import { openRelief, tileSource, type TileSource } from "./satellite";
+import { heightSampler } from "./open-terrain";
 
 export interface SatTile { en: { e0: number; e1: number; n0: number; n1: number }; img: CanvasImageSource }
 
@@ -41,11 +42,42 @@ export function buildSatellite(geo: Geo, quality: MapQuality, opacity: number, l
       }, () => { failed++; if (failed === tiles.length) h.onNote(`⚠️ ${src.name} não enviou as imagens de satélite para esta área (sem internet ou acesso bloqueado).`); });
     }
     h.onLoad();
+    if (openRelief()) void drape(g, tiles, geo, h);
     const hs = halfSize(geo), a = worldToLatLng(geo, geo.x - hs.rx, geo.y - hs.ry), b = worldToLatLng(geo, geo.x + hs.rx, geo.y + hs.ry);
     void src.credit(tiles[0]?.z ?? 18, { north: Math.max(a.lat, b.lat), south: Math.min(a.lat, b.lat), east: Math.max(a.lng, b.lng), west: Math.min(a.lng, b.lng) })
       .then((c) => { if (!h.dead()) h.onCredit(c); }).catch(() => { if (!h.dead()) h.onCredit(src.name); });
   }).catch((e: unknown) => h.onNote(`⚠️ ${e instanceof Error ? e.message : "Satélite indisponível."}`));
   return g;
+}
+
+/** Open relief: each satellite tile becomes a 24×24 grid lifted to the ground height (0 at the site point, so the
+ *  model keeps sitting on the map). */
+async function drape(g: THREE.Group, tiles: ReturnType<typeof tilesFor>, geo: Geo, h: { onNote: (m: string) => void; onLoad: () => void; dead: () => boolean }) {
+  const S = 24, pts: { lat: number; lng: number }[] = [];
+  const lerp = (t: (typeof tiles)[number], u: number, v: number) => {
+    const [nw, ne, se, sw] = t.corners as { x: number; y: number }[];
+    const top = { x: nw!.x + (ne!.x - nw!.x) * u, y: nw!.y + (ne!.y - nw!.y) * u }, bot = { x: sw!.x + (se!.x - sw!.x) * u, y: sw!.y + (se!.y - sw!.y) * u };
+    return { x: top.x + (bot.x - top.x) * v, y: top.y + (bot.y - top.y) * v };
+  };
+  for (const t of tiles) for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0.5]]) { const q = lerp(t, u!, v!); pts.push(worldToLatLng(geo, q.x, q.y)); }
+  pts.push({ lat: geo.lat, lng: geo.lng });
+  const hAt = await heightSampler(pts); if (h.dead()) return;
+  const h0 = hAt?.(geo.lat, geo.lng);
+  if (!hAt || h0 === null || h0 === undefined) { h.onNote("⚠️ O relevo aberto (AWS Terrain Tiles) não respondeu: o mapa ficou plano."); return; }
+  g.children.forEach((m, i) => {
+    const t = tiles[i]; if (!t || !(m instanceof THREE.Mesh)) return;
+    const [u0, v0, u1, v1] = t.uv, pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    for (let j = 0; j <= S; j++) for (let k = 0; k <= S; k++) {
+      const u = k / S, v = j / S, q = lerp(t, u, v), ll = worldToLatLng(geo, q.x, q.y), z = (hAt(ll.lat, ll.lng) ?? h0) - h0;
+      pos.push(q.x, z, -q.y); uv.push(u0 + (u1 - u0) * u, v1 + (v0 - v1) * v);
+    }
+    for (let j = 0; j < S; j++) for (let k = 0; k < S; k++) { const a = j * (S + 1) + k, b = a + 1, c = a + S + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
+    const geom = new THREE.BufferGeometry(); geom.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geom.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geom.setIndex(idx);
+    m.geometry.dispose(); m.geometry = geom;
+  });
+  g.userData["relief"] = true;
+  h.onNote(`⛰️ Relevo aberto (AWS Terrain Tiles, ~30 m) aplicado ao mapa. Cota no ponto do mapa: ${h0.toFixed(1)} m.`);
+  h.onLoad();
 }
 
 export function disposeGroup(g: THREE.Object3D) {

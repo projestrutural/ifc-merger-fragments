@@ -4,7 +4,7 @@
 // into the scene axes (x east, y up, −z north) and lowered so the terrain at the site meets the map plane.
 import * as THREE from "three";
 import { TilesRenderer } from "3d-tiles-renderer";
-import { CesiumIonAuthPlugin, ImageOverlayPlugin, XYZTilesOverlay } from "3d-tiles-renderer/plugins";
+import { CesiumIonAuthPlugin, CesiumIonOverlay, ImageOverlayPlugin, XYZTilesOverlay } from "3d-tiles-renderer/plugins";
 // Aerial image on the relief: Esri World Imagery up to zoom 18, which it has nearly everywhere. Cesium's own imagery
 // answered missing zooms with a "no image" tile, so patches of the ground went blank as the view zoomed.
 /** Roofs (faces turned up) keep the draped aerial image; walls go back to a light grey. */
@@ -17,7 +17,7 @@ function roofShader(sh: { vertexShader: string; fragmentShader: string }) {
 const ESRI_XYZ = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 import type { Viewer } from "../viewer";
 
-export interface Geo3DOpts { token: string; lat: number; lng: number; x: number; y: number; terrain: boolean; buildings: boolean; photo: boolean; opacity: number; dz: number; /** Satellite transparency, applied to the relief and the photorealistic city too. */ groundOpacity?: number; /** Level typed for the map plane, if any. */ plane?: number | null; /** Elevation (m) of model Z = 0, when known: the hover label then gives elevations in it. */ cotaZ0?: number }
+export interface Geo3DOpts { token: string; lat: number; lng: number; x: number; y: number; terrain: boolean; buildings: boolean; photo: boolean; opacity: number; dz: number; /** Satellite transparency, applied to the relief and the photorealistic city too. */ groundOpacity?: number; /** Elevation (m) of model Z = 0, when known: the hover label then gives elevations in it. */ cotaZ0?: number; /** Picture on the relief: Esri, or Bing Maps Aerial through Cesium ion (needs the token). */ imagery?: "esri" | "bing" }
 export const ION = { terrain: 1, imagery: 2, buildings: 96188, photo: 2275207 } as const;
 const GROUND = 2, D = Math.PI / 180;
 /** Phones have little video memory: coarser tiles and a small cache there (big models + 3D tiles lost the WebGL context). */
@@ -26,12 +26,6 @@ const MB = 1024 * 1024;
 // (east, north, up) → three (x, y, z) = (east, up, −north)
 const ENU_TO_THREE = new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1);
 
-/** Height found for a source at a place. Kept while the person switches views and between visits: measured again, the ray
- *  could meet a roof, a tree or a coarser tile, and a fit made by hand came back at another height. */
-interface Fit { lat: number; lng: number; dz: number; err: number }
-type Source = "photo" | "terrain";
-const FITS = "ifm-3d-fit", NEAR = 500;
-const apart = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => Math.hypot((a.lat - b.lat) * 111000, (a.lng - b.lng) * 111000 * Math.cos(a.lat * D));
 interface Layer { kind: "terrain" | "buildings" | "photo"; tiles: TilesRenderer }
 
 export class Geo3D {
@@ -42,18 +36,6 @@ export class Geo3D {
   /** Height correction (m) found by casting down on the terrain at the site; null until found. */
   private autoDz: number | null = null;
   private tick = 0;
-  private fits: Partial<Record<Source, Fit>> = (() => { try { return (JSON.parse(localStorage.getItem(FITS) ?? "{}") ?? {}) as Partial<Record<Source, Fit>>; } catch { return {}; } })();
-  /** The height no longer changes by itself. */
-  private held = false;
-  private foundAt = 0;
-  /** Where the ground is measured: the first map point. The map re-centres as models move, the measuring point does not. */
-  private probe = { lat: 0, lng: 0 };
-  private get source(): Source { return this.o?.photo ? "photo" : "terrain"; }
-  private keep() { if (this.autoDz === null || !Number.isFinite(this.fitErr)) return; this.fits[this.source] = { ...this.probe, dz: this.autoDz, err: this.fitErr }; try { localStorage.setItem(FITS, JSON.stringify(this.fits)); } catch { /* private mode */ } }
-  /** Height fit of the photorealistic city at a place, if one was made: metres from the map plane down to the ellipsoid. */
-  photoFit(at: { lat: number; lng: number }): number | null { const f = this.fits.photo; return f && apart(f, at) < NEAR ? f.dz : null; }
-  /** Forgets the height of the source in view and measures it again. */
-  refit() { const o = this.o; if (!o) return; delete this.fits[this.source]; try { localStorage.setItem(FITS, JSON.stringify(this.fits)); } catch { /* private mode */ } this.dispose(); this.build(o); this.v.minFar = 30000; this.v.request(); }
   private warned = false;
   onNote?: (m: string) => void;
   onCredit?: (c: string | null) => void;
@@ -121,7 +103,7 @@ export class Geo3D {
       rc.layers.enableAll(); (rc as unknown as { firstHitOnly: boolean }).firstHitOnly = true;
       const hit = rc.intersectObject(terrain.tiles.group, true)[0]; if (!hit) { hide(); return; }
       const h = this.v.geoTools.h, org = h.origin(), z = hit.point.y - org.y;
-      const y = h.planeY() ?? org.y, ell = hit.point.y - (y + this.autoDz + o.dz); // height above the ellipsoid (Cesium)
+      const y = h.satY() ?? org.y, ell = hit.point.y - (y + this.autoDz + o.dz); // height above the ellipsoid (Cesium)
       const f = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
       tip.innerHTML = o.cotaZ0 !== undefined ? `Cota <b>${f(o.cotaZ0 + z)} m</b><br><span>Z do modelo ${f(z)} m</span>` : `Altitude <b>${f(ell)} m</b> (elipsoide)<br><span>Z do modelo ${f(z)} m</span>`;
       tip.style.display = "block";
@@ -137,7 +119,7 @@ export class Geo3D {
     const on = !!o && !!o.token && (o.terrain || o.buildings || o.photo);
     // The map re-centring on the models moves its reference point a little: that only re-places the tiles
     // (a new east/north frame); reloading them all (and hiding them while the ground is searched) is for a new place.
-    const key = on ? [o!.token, o!.terrain || o!.buildings, o!.buildings, o!.photo].join("|") : "";
+    const key = on ? [o!.token, o!.terrain || o!.buildings, o!.buildings, o!.photo, o!.imagery === "bing" && o!.token ? "bing" : "esri"].join("|") : "";
     const prev = this.o;
     this.o = on ? o : null;
     const far = !!prev && !!o && Math.hypot((o.lat - prev.lat) * 111000, (o.lng - prev.lng) * 111000 * Math.cos(o.lat * D)) > 3000;
@@ -148,18 +130,13 @@ export class Geo3D {
     } else if (on && prev && (prev.lat !== o!.lat || prev.lng !== o!.lng)) {
       new TilesRenderer().ellipsoid.getEastNorthUpFrame(o!.lat * D, o!.lng * D, 0, this.frame); this.frame.invert();
     }
-    // From the first adjustment by hand on, finer tiles no longer move the fit.
-    if (prev && this.o && this.autoDz !== null && prev.photo === this.o.photo && (prev.dz !== this.o.dz || (prev.plane ?? null) !== (this.o.plane ?? null))) this.held = true;
     this.v.minFar = on ? 30000 : 0;
     for (const l of this.layers) this.style(l);
     this.v.request();
   }
 
   private build(o: Geo3DOpts) {
-    this.warned = false; this.tick = 0;
-    const f = this.fits[o.photo ? "photo" : "terrain"], known = f && apart(f, o) < NEAR ? f : null;
-    this.probe = known ? { lat: known.lat, lng: known.lng } : { lat: o.lat, lng: o.lng };
-    this.autoDz = known ? known.dz : null; this.fitErr = known ? known.err : Infinity; this.held = !!known && (known.err <= 10 || o.dz !== 0); this.onHeight?.(known ? -known.dz : null);
+    this.warned = false; this.autoDz = null; this.fitErr = Infinity; this.onHeight?.(null); this.tick = 0;
     if (!this.lights.length) {
       const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8f99, 2.2), sun = new THREE.DirectionalLight(0xffffff, 1.8);
       sun.position.set(0.5, 1, 0.35);
@@ -167,6 +144,8 @@ export class Geo3D {
     }
     new TilesRenderer().ellipsoid.getEastNorthUpFrame(o.lat * D, o.lng * D, 0, this.frame);
     this.frame.invert();
+    const bing = o.imagery === "bing" && !!o.token;
+    const overlay = () => (bing ? new CesiumIonOverlay({ apiToken: o.token, assetId: ION.imagery, autoRefreshToken: true }) : new XYZTilesOverlay({ url: ESRI_XYZ, levels: 19 }));
     const add = (kind: Layer["kind"], assetId: number, drape: boolean) => {
       const tiles = new TilesRenderer();
       tiles.registerPlugin(new CesiumIonAuthPlugin({ apiToken: o.token, assetId: String(assetId), autoRefreshToken: true }));
@@ -202,7 +181,7 @@ export class Geo3D {
           });
         },
       } as unknown as Parameters<TilesRenderer["registerPlugin"]>[0]);
-      if (drape || kind === "buildings") tiles.registerPlugin(new ImageOverlayPlugin({ renderer: this.v.renderer, resolution: PHONE ? 128 : 256, overlays: [new XYZTilesOverlay({ url: ESRI_XYZ, levels: 19 })] }));
+      if (drape || kind === "buildings") tiles.registerPlugin(new ImageOverlayPlugin({ renderer: this.v.renderer, resolution: PHONE ? 128 : 256, overlays: [overlay()] }));
       tiles.errorTarget = PHONE ? (kind === "photo" ? 20 : 28) : kind === "photo" ? 8 : 12;
       tiles.lruCache.minSize = PHONE ? 300 : 900; tiles.lruCache.maxSize = PHONE ? 450 : 1400;
       tiles.lruCache.minBytesSize = (PHONE ? 60 : 250) * MB; tiles.lruCache.maxBytesSize = (PHONE ? 90 : 350) * MB;
@@ -217,7 +196,7 @@ export class Geo3D {
       tiles.addEventListener("load-error", (e) => {
         if (this.warned) return; this.warned = true;
         const err = (e as unknown as { error?: Error }).error;
-        this.onNote?.(`⚠️ O Cesium não enviou o 3D (${err?.message?.slice(0, 120) ?? "erro"}). Confira o token do Cesium ion e a internet.`);
+        this.onNote?.(`⚠️ O Cesium não enviou o 3D (${err?.message?.slice(0, 120) ?? "erro"}). Confira o token do Cesium ion${bing ? " e se a sua conta tem a imagem do Bing" : ""} e a internet.`);
       });
       this.v.scene.add(tiles.group);
       this.layers.push(l);
@@ -245,7 +224,9 @@ export class Geo3D {
     for (const l of this.layers) l.tiles.getAttributions(list);
     const txt = [...new Set(list.filter((x) => x.type === "string").map((x) => String(x.value)))].join(" · ");
     const html = list.filter((x) => x.type === "html").map((x) => String(x.value).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
-    this.onCredit?.(["Cesium ion", txt, ...new Set(html), ...(this.layers.some((l) => l.kind !== "buildings" && l.kind !== "photo") ? ["Imagens © Esri, Maxar, Earthstar Geographics"] : [])].filter(Boolean).join(" · ").slice(0, 300));
+    const o = this.o, ground = this.layers.some((l) => l.kind === "terrain");
+    const img = ground ? [o?.imagery === "bing" && o.token ? "Imagens © Microsoft Bing" : "Imagens © Esri, Maxar, Earthstar Geographics"] : [];
+    this.onCredit?.(["Cesium ion", txt, ...new Set(html), ...img].filter(Boolean).join(" · ").slice(0, 300));
   }
 
   /** Per frame: place the tiles at the site, find the ground height once, and let the tiles load for this view. */
@@ -254,7 +235,7 @@ export class Geo3D {
     const h = this.v.geoTools.h, sat = h.sat();
     if (sat) sat.visible = !(o.terrain || o.photo) || this.autoDz === null;
     this.syncGrid(!!o.terrain && !o.photo && this.autoDz !== null);
-    const org = h.origin(), y = h.planeY() ?? org.y;
+    const org = h.origin(), y = h.satY() ?? org.y;
     const anchor = new THREE.Vector3(org.x + o.x, y + (this.autoDz ?? 0) + o.dz, org.z - o.y);
     const m = new THREE.Matrix4().makeTranslation(anchor.x, anchor.y, anchor.z).multiply(ENU_TO_THREE).multiply(this.frame);
     for (const l of this.layers) {
@@ -265,19 +246,14 @@ export class Geo3D {
     // Until the ground is found the tiles are hidden (they would show hundreds of metres away) and frames keep coming.
     if (this.autoDz === null) {
       for (const l of this.layers) l.tiles.group.visible = false;
-      if (++this.tick % 10 === 0) this.findGround(this.spot(m), y + o.dz);
+      if (++this.tick % 10 === 0) this.findGround(anchor, y + o.dz);
       if (this.tick === 600 && !this.warned) { this.warned = true; this.onNote?.("⚠️ Não encontrei a altura do terreno do Cesium no ponto da obra. Use o ajuste de altura do 3D."); this.autoDz = 0; this.onHeight?.(null); }
       return this.autoDz === null;
     }
     // Finer terrain tiles keep arriving for a while: re-measure now and then so the fit gets exact.
-    // Then it is held: zooming in later must not move a fit already made on the model.
-    if (!this.held && performance.now() - this.foundAt > 20000) this.held = true;
-    if (!this.held && ++this.tick % 30 === 0) this.findGround(this.spot(m), y + o.dz);
+    if (++this.tick % 30 === 0 && this.tick < 3600) this.findGround(anchor, y + o.dz);
     return false;
   }
-
-  /** The measuring point in the scene. */
-  private spot(m: THREE.Matrix4) { return new TilesRenderer().ellipsoid.getCartographicToPosition(this.probe.lat * D, this.probe.lng * D, 0, new THREE.Vector3()).applyMatrix4(m); }
 
   /** Casts down at the site on the terrain (or photo tiles) and lowers the tiles so that surface meets the map plane. */
   private findGround(anchor: THREE.Vector3, planeY: number) {
@@ -300,10 +276,9 @@ export class Geo3D {
     if (this.autoDz !== null && Math.abs(d) < 0.01) return;
     if (this.autoDz !== null && err >= this.fitErr && Math.abs(d) > 80) return;
     this.fitErr = Math.min(this.fitErr, err);
-    const first = this.autoDz === null; if (first) this.foundAt = performance.now();
+    const first = this.autoDz === null;
     this.autoDz = (this.autoDz ?? 0) - d;
     if (first) this.onNote?.(`⛰️ Relevo 3D encaixado no plano do mapa (terreno do Cesium a ${(-this.autoDz).toFixed(1).replace(".", ",")} m no ponto da obra, peça com precisão de ${isFinite(err) ? Math.round(err) + " m" : "?"} · versão ${__BUILD__}).`);
-    this.keep();
     this.onHeight?.(-this.autoDz);
     for (const x of this.layers) this.style(x);
     this.v.request();
