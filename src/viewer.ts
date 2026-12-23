@@ -63,8 +63,6 @@ export class Viewer {
   private satKey = "";
   private satSeq = 0;
   private satZ: number | null = null;
-  /** Height of the map plane, also while the satellite itself is off: the 3D neighbourhood must not jump with it. */
-  private mapPlane: number | null = null;
   onSatCredit?: (c: string | null) => void;
   onSatNote?: (m: string) => void;
   private foundBox = new Map<string, { key: string; box: THREE.Box3 }>(); // foundations of each model, in .frag space
@@ -632,7 +630,7 @@ export class Viewer {
     el.addEventListener("dblclick", (e) => { void this.flyTo(e.clientX, e.clientY); });
 
     // Touch: gentler speeds than a mouse, a quick double tap flies like a double click,
-    // a pinch re-centres on what is between the fingers and keeps advancing when the normal zoom stalls.
+    // a pinch zooms at the depth of what is between the fingers and keeps advancing when the normal zoom stalls.
     const touches = new Map<number, { x: number; y: number }>();
     let pinchD = 0, lastTap = { t: 0, x: 0, y: 0 };
     const spread = () => { const [a, b] = [...touches.values()]; return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; };
@@ -647,7 +645,7 @@ export class Viewer {
       if (touches.size === 2) {
         pinchD = spread();
         const [a, b] = [...touches.values()];
-        void this.pick({ clientX: (a!.x + b!.x) / 2, clientY: (a!.y + b!.y) / 2 }).then((hit) => { if (hit) { this.controls.target.copy(hit.point); this.request(); } });
+        void pivot({ clientX: (a!.x + b!.x) / 2, clientY: (a!.y + b!.y) / 2 }); // depth only, on the view axis: moving the centre sideways swung the view
       } else if (touches.size === 1) {
         const now = performance.now();
         if (now - lastTap.t < 300 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 25) { void this.flyTo(e.clientX, e.clientY); lastTap.t = 0; }
@@ -847,7 +845,7 @@ export class Viewer {
     this.placeGrid();
   }
   /** Site-location helpers (map picking, marks, plan box, element points); see lib/geo-tools. */
-  get geoTools(): GeoTools { return (this.geoT ??= new GeoTools({ scene: this.scene, camera: this.camera, dom: this.renderer.domElement, models: () => this.fragments.models.list, origin: () => this.origin ?? new THREE.Vector3(), satY: () => this.sat?.position.y ?? null, planeY: () => this.mapPlane, sat: () => this.sat, request: () => this.request(), layer: OVERLAY })); }
+  get geoTools(): GeoTools { return (this.geoT ??= new GeoTools({ scene: this.scene, camera: this.camera, dom: this.renderer.domElement, models: () => this.fragments.models.list, origin: () => this.origin ?? new THREE.Vector3(), satY: () => this.sat?.position.y ?? null, sat: () => this.sat, request: () => this.request(), layer: OVERLAY })); }
   private geoT: GeoTools | null = null;
   /** Loaded satellite images with their east/north extents (for the automatic fit). */
   satTiles(): SatTile[] { return (this.sat?.userData["tiles"] as SatTile[] | undefined) ?? []; }
@@ -1105,8 +1103,7 @@ export class Viewer {
     this.floor.position.set(this.grid.position.x, gy - 0.005, this.grid.position.z);
     this.floor.scale.set(fs, fs, 1);
     this.floor.material.map?.repeat.set(fs / FLOOR_TILE, fs / FLOOR_TILE);
-    this.mapPlane = (this.satZ !== null ? o.y + this.satZ : gy) - 0.008;
-    if (this.sat) this.sat.position.set(o.x, this.mapPlane, o.z);
+    if (this.sat) this.sat.position.set(o.x, (this.satZ !== null ? o.y + this.satZ : gy) - 0.008, o.z);
     this.floor.visible = this.floorShow && this.floorKind !== "image" && !this.sat;
     const pic = this.floorPic;
     this.floorImg.visible = this.floorShow && this.floorKind === "image" && !!pic && !this.sat;
