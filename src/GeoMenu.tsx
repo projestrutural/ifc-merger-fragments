@@ -25,7 +25,7 @@ export interface GeoMenuProps {
   mapTransp: number; onMapTransp: (v: number) => void; margin: number; onMargin: (m: number) => void; quality: MapQuality; onQuality: (q: MapQuality) => void;
   transp: number; onTransp: (v: number) => void; onRecenter: () => void; onFit: () => void; writeProps: boolean; onWriteProps: (v: boolean) => void;
   onClose: () => void; onKey: () => void;
-  cesium: { token: string; setToken: (t: string) => void; v3d: View3D; setV3d: (p: Partial<View3D>) => void; height3d: number | null; refit: () => void };
+  cesium: { token: string; setToken: (t: string) => void; v3d: View3D; setV3d: (p: Partial<View3D>) => void; height3d: number | null };
 }
 
 export default function GeoMenu(p: GeoMenuProps) {
@@ -87,6 +87,7 @@ export default function GeoMenu(p: GeoMenuProps) {
             <Num label="Longitude (°)" value={draft.lng} onChange={(lng) => set({ lng })} step={0.0001} />
           </div>
           <button className="ghost-btn full" disabled={!p.models.length} onClick={() => void fromIfc()}>📄 Ler do IFC (terreno)</button>
+          <label className="check"><input type="checkbox" checked={p.writeProps} onChange={(e) => p.onWriteProps(e.target.checked)} /> Gravar latitude e longitude no IFC gerado</label>
         </section>
         <section className="pm-sec">
           <h4>2 · Ponto do modelo nessa coordenada (m)</h4>
@@ -179,7 +180,6 @@ export default function GeoMenu(p: GeoMenuProps) {
                 <button className="ghost-btn" onClick={() => c3.setV3d({ dz: +(v3.dz - 0.5).toFixed(2) })}>−0,5</button>
                 <input type="number" step={0.1} aria-label="Ajuste da altura do 3D (m)" value={v3.dz} onChange={(e) => { const z = parseFloat(e.target.value); if (Number.isFinite(z)) c3.setV3d({ dz: z }); }} />
                 <button className="ghost-btn" onClick={() => c3.setV3d({ dz: +(v3.dz + 0.5).toFixed(2) })}>+0,5</button>
-                <button className="ghost-btn" title="Esquece a altura encaixada desta vista e mede o terreno de novo" onClick={c3.refit}>Automático</button>
               </span>
             </label>
             <p className="muted small">{c3.height3d !== null ? `O terreno do 3D no ponto do mapa (${c3.height3d.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} m no elipsoide) foi posto na cota do satélite.` : "Procurando a altura do terreno no ponto do mapa…"} Os prédios do 3D podem incluir construções que a obra substitui.</p>
@@ -203,10 +203,6 @@ export default function GeoMenu(p: GeoMenuProps) {
             <button className="ghost-btn" onClick={() => { c3.setToken(tok); onLog(tok.trim() ? "🏙️ Token do Cesium ion salvo neste navegador." : "🏙️ Token do Cesium ion removido."); }}>Salvar</button>
           </span>
         </section>
-        {value && <section className="pm-sec">
-          <h4>IFC gerado</h4>
-          <label className="check"><input type="checkbox" checked={p.writeProps} onChange={(e) => p.onWriteProps(e.target.checked)} /> Gravar latitude e longitude nos elementos</label>
-        </section>}
         <p className="muted small">Chave e token ficam só neste navegador.</p>
       </>}
     </div>
