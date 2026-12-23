@@ -10,14 +10,15 @@ import { unzipSync } from "fflate";
 if (!process.env.CI) { console.log("AmbientCG: cópia pulada (fora do CI)."); process.exit(0); }
 let sharp; try { sharp = (await import("sharp")).default; } catch { console.warn("AmbientCG: sharp ausente, cópia pulada."); process.exit(0); }
 const items = new Map();
-const OUT = process.argv[2] ?? "public/acg", PER = 10;
-const writeCatalog = () => writeCatalog();
-setTimeout(() => { console.warn("AmbientCG: tempo esgotado, publicando com o que já foi copiado."); writeCatalog(); process.exit(0); }, 6 * 60 * 1000).unref();
+const OUT = process.argv[2] ?? "public/acg", PER = 24;
+const writeCatalog = () => writeFileSync(join(OUT, "catalog.json"), JSON.stringify({ when: new Date().toISOString(), items: [...items.values()] }));
+setTimeout(() => { console.warn("AmbientCG: tempo esgotado, publicando com o que já foi copiado."); writeCatalog(); process.exit(0); }, 8 * 60 * 1000).unref();
 process.on("unhandledRejection", (e) => { console.warn(`AmbientCG: ${e}`); process.exit(0); });
 
 const GROUPS = {
   "Concreto": "concrete", "Tijolo": "bricks", "Reboco e pintura": "plaster", "Piso e cerâmica": "tiles", "Madeira": "wood", "Pedra": "rock",
   "Asfalto": "asphalt", "Grama": "grass", "Terra": "ground", "Areia e brita": "gravel", "Metal": "metal", "Água": "water",
+  "Telhado": "roofing", "Calçamento": "paving stones", "Mármore": "marble", "Revestimento de fachada": "facade", "Tecido": "fabric", "Vegetação": "ground leaves",
 };
 mkdirSync(OUT, { recursive: true });
 const API = "https://ambientcg.com/api/v3/assets";
@@ -45,5 +46,5 @@ for (const [group, q] of Object.entries(GROUPS)) {
   }));
   console.log(`AmbientCG ${group}: ${list.length}`);
 }
-writeFileSync(join(OUT, "catalog.json"), JSON.stringify({ when: new Date().toISOString(), items: [...items.values()] }));
+writeCatalog();
 console.log(`AmbientCG: ${items.size} materiais em ${OUT}`);

@@ -10,6 +10,8 @@ export const PH_GROUPS: [string, RegExp][] = [
   ["Concreto", /concrete|cement/], ["Tijolo", /brick/], ["Reboco e pintura", /plaster|stucco|painted|wall_paint/], ["Piso e cerâmica", /tile|tiles|floor|parquet|terrazzo/],
   ["Madeira", /wood|plank|timber|bark/], ["Pedra", /rock|stone|cobble|marble|granite|slate/], ["Asfalto", /asphalt|road|tarmac/], ["Grama", /grass|lawn|moss/],
   ["Terra", /dirt|soil|mud|ground|forest|leaves/], ["Areia e brita", /sand|gravel|pebble/], ["Metal", /metal|rust|steel|iron|corrugated/], ["Água", /water|ocean|sea|pool|lake|river|puddle/],
+  ["Telhado", /roof|shingle|clay_tile/], ["Calçamento", /paving|pavement|cobble|sidewalk|brick_floor/], ["Mármore", /marble|terrazzo/], ["Revestimento de fachada", /facade|cladding|panel|siding/],
+  ["Tecido", /fabric|cloth|carpet|leather/], ["Vegetação", /leaves|forest|moss|foliage|bark|hedge/],
 ];
 
 let cat: Promise<PhTex[]> | null = null;

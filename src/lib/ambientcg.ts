@@ -9,6 +9,7 @@ export const acgPage = (id: string) => `https://ambientcg.com/view?id=${id}`;
 export const ACG_Q: Record<string, string> = {
   "Concreto": "concrete", "Tijolo": "bricks", "Reboco e pintura": "plaster", "Piso e cerâmica": "tiles", "Madeira": "wood", "Pedra": "rock",
   "Asfalto": "asphalt", "Grama": "grass", "Terra": "ground", "Areia e brita": "gravel", "Metal": "metal", "Água": "water",
+  "Telhado": "roofing", "Calçamento": "paving stones", "Mármore": "marble", "Revestimento de fachada": "facade", "Tecido": "fabric", "Vegetação": "ground leaves",
 };
 type Asset = { id: string; title?: string; tags?: string[]; dimensions?: { width?: number }; thumbnails?: Record<string, string> };
 const cache = new Map<string, Promise<PhTex[]>>();
