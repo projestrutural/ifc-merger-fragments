@@ -673,16 +673,16 @@ export default function App() {
         <div className="actions">
           <button className="ghost-btn" onClick={() => setProjOpen(true)} aria-label="Projetos">📂<span className="lbl"> Projetos</span></button>
           <div className="pop-wrap">
-            <button className="ghost-btn" onClick={() => setLookOpen((o) => !o)} aria-label="Aparência">🎨<span className="lbl"> Aparência</span></button>
+            <button className="ghost-btn" onClick={() => { setLookOpen((o) => !o); geoS.setMenu(false); }} aria-label="Aparência">🎨<span className="lbl"> Aparência</span></button>
             {lookOpen && <AppearanceMenu dark={dark} setDark={setDark} bg={bg} setBg={setBg} grid={grid} setGrid={setGrid} floor={floor} setFloor={setFloor} groundLevel={groundLevel} setGroundLevel={setGroundLevel} groundAuto={groundAuto} say={say} modelsCenter={() => viewer.current?.modelsCenter() ?? [0, 0]} />}
           </div>
           <div className="pop-wrap">
-            <button className={`ghost-btn ${geoS.geo?.show ? "on" : ""}`} aria-label="Localização da obra" title="Localização da obra" aria-pressed={geoS.menu} onClick={() => geoS.setMenu(!geoS.menu)}>🌎<span className="lbl"> Mapa</span></button>
+            <button className={`ghost-btn ${geoS.geo?.show ? "on" : ""}`} aria-label="Localização da obra" title="Localização da obra" aria-pressed={geoS.menu} onClick={() => { geoS.setMenu(!geoS.menu); setLookOpen(false); }}>🌎<span className="lbl"> Mapa</span></button>
             {geoS.menu && <GeoMenu value={geoS.geo} onChange={geoS.setGeoTurn} onLog={say} selPoint={selInfo ? { x: selInfo.pointScene[0], y: selInfo.pointScene[1] } : null}
               models={models.filter((m) => m.status !== "Falhou").map((m) => { const o = placementOrigin(m.placement); return { id: m.id, name: m.name, bytes: async () => new Uint8Array(await m.ifc.arrayBuffer()), origin: { x: o.x, y: o.y } }; })}
               mapTransp={geoS.mapTransp} onMapTransp={geoS.setMapTransp} margin={geoS.margin} onMargin={geoS.setMargin} quality={geoS.quality} onQuality={geoS.setQuality}
               transp={geoS.transp} onTransp={geoS.setTransp} onRecenter={() => geoS.recenter()} onFit={geoS.startFit} writeProps={geoS.writeProps} onWriteProps={geoS.setWriteProps}
-              onClose={() => geoS.setMenu(false)} onKey={geoS.keyChanged} cesium={{ ...geoS, refit: geoS.refit3d }} />}
+              onClose={() => geoS.setMenu(false)} onKey={geoS.keyChanged} cesium={geoS} />}
           </div>
           <button className="primary" disabled={!models.length || busy || merging} onClick={() => void exp.merge()} aria-label="Gerar IFC">⚙<span className="lbl"> {merging ? "Gerando…" : models.length === 1 ? "Gerar IFC" : "Iniciar merge"}</span></button>
           {merged && <button className="accent" onClick={exp.download} aria-label="Baixar IFC">⬇<span className="lbl"> Baixar IFC</span></button>}
@@ -871,7 +871,7 @@ export default function App() {
           <button className={moveOn ? "on" : ""} aria-pressed={moveOn} disabled={!models.length} onClick={() => setMoveOn((o) => !o)} title="Arraste um modelo no 3D para reposicioná-lo">Mover modelo</button>
           <button className={drawOn ? "on" : ""} aria-pressed={drawOn} onClick={() => setDrawOn((d) => !d)}>Desenhar</button>
           <button className={measureOn ? "on" : ""} aria-pressed={measureOn} disabled={!models.length} onClick={() => setMeasureOn((o) => !o)}>Medir</button>
-          <TourButton models={models} site={geoS.tourSite} project={project.title} say={say} />
+          <TourButton models={models} geo={geoS.geo} project={project.title} say={say} />
           <Textures viewer={() => viewer.current} models={models} />
           <ClashTool viewer={() => viewer.current} models={models} tint={tint} say={say} onSave={(l) => setSketches((x) => [...x, ...l])} />
           <label className="check"><input type="checkbox" checked={tint} onChange={toggleTint} /> Cor por modelo</label>
