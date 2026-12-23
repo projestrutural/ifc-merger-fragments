@@ -11,7 +11,7 @@ import { excludedIds, familyKey, typeLabel } from "./lib/ifc-categories";
 import { materialNames, setViewerGetter } from "./lib/app-bus";
 import type { TexIfc } from "./lib/texture-ifc";
 import TextureGallery from "./TextureGallery";
-import { phDiffuse } from "./lib/polyhaven";
+import { isOnline, texColor } from "./lib/tex-sources";
 import { suggest, texBlob, texCanvas, TEXTURES, type LibTex } from "./lib/texture-lib";
 
 /** size: metres of one repeat of the image; scale: extra factor on it; rot: degrees. */
@@ -38,7 +38,7 @@ async function fromIfc(file: string, ifc: Blob): Promise<TexRule[]> {
   const out: TexRule[] = [];
   for (const t of list) {
     const lib = t.lib ? TEXTURES.find((x) => x.key === t.lib) : undefined;
-    const image = t.image ? await (await fetch(t.image)).blob() : lib ? await texBlob(lib) : null;
+    const image = t.image ? await (await fetch(t.image)).blob() : lib ? await texBlob(lib) : isOnline(t.lib) ? await texColor(t.lib!).catch(() => null) : null;
     if (image) out.push({ id: t.code.replace(/^JBD-TX-/, ""), file, ids: t.ids, label: t.name, size: t.size, scale: t.scale, rot: t.rot, ...(t.lib ? { lib: t.lib } : {}), image });
   }
   return out;
@@ -54,7 +54,7 @@ async function smallDataUrl(b: Blob): Promise<string> {
 export async function texturesForIfc(m: { name: string; size: number }): Promise<{ textures?: TexIfc[] }> {
   const rules = bus?.rules.get(keyOf(m)) ?? []; if (!rules.length) return {};
   const textures: TexIfc[] = [];
-  for (const r of rules) textures.push({ code: `JBD-TX-${r.id}`, name: r.label, ids: r.ids, size: r.size, scale: r.scale ?? 1, rot: r.rot ?? 0, ...(r.lib ? { lib: r.lib } : {}), ...(r.lib && !r.lib.startsWith("ph:") ? {} : { image: await smallDataUrl(r.image) }) });
+  for (const r of rules) textures.push({ code: `JBD-TX-${r.id}`, name: r.label, ids: r.ids, size: r.size, scale: r.scale ?? 1, rot: r.rot ?? 0, ...(r.lib ? { lib: r.lib } : {}), ...(r.lib && !isOnline(r.lib) ? {} : { image: await smallDataUrl(r.image) }) });
   return { textures };
 }
 
@@ -207,11 +207,11 @@ export function TextureRow({ model, id, props = [] }: { model: string; id: numbe
       <div className="tex-sug">
         {list.map((t) => <button key={t.key} className="tex-chip" title={`${t.label} · repete a cada ${fmtN(t.size)} m`} onClick={() => void texBlob(t).then((b) => apply(b, t.label, t.size, t.key))}><Thumb t={t} /><span>{t.label}</span></button>)}
         <button className="tex-chip more" onClick={() => setMore((x) => !x)}>{more ? "Menos" : `Todas (${TEXTURES.length})`}</button>
-        <button className={`tex-chip more${real ? " on" : ""}`} onClick={() => setReal((x) => !x)} title="Fotos reais de materiais (Poly Haven, CC0)">🌐 Realistas</button>
+        <button className={`tex-chip more${real ? " on" : ""}`} onClick={() => setReal((x) => !x)} title="Fotos reais de materiais (Poly Haven e AmbientCG, CC0)">🌐 Realistas</button>
         <button className="tex-chip more" onClick={() => inp.current?.click()} title="Uma imagem sua (JPG, PNG, WebP)">📁 Arquivo…</button>
       </div>
-      {real && <TextureGallery group={GROUP_OF[sug[0]?.key ?? ""] ?? "Concreto"} busy={dl} selected={cur?.lib?.startsWith("ph:") ? cur.lib.slice(3) : null}
-        onPick={(t) => { setDl(t.slug); void phDiffuse(t.slug).then((b) => apply(b, t.name, t.size, `ph:${t.slug}`), () => undefined).finally(() => setDl(null)); }} />}
+      {real && <TextureGallery group={GROUP_OF[sug[0]?.key ?? ""] ?? "Concreto"} busy={dl} selected={isOnline(cur?.lib) ? cur!.lib! : null}
+        onPick={(t, src) => { setDl(t.slug); void texColor(`${src}:${t.slug}`).then((b) => apply(b, t.name, t.size, `${src}:${t.slug}`), () => undefined).finally(() => setDl(null)); }} />}
       <div className="tex-fields">
         {field("Repetir a cada", "Medida real de uma repetição da imagem, em metros (vazio: a da textura escolhida; arquivo: 1 m)", cur && !size ? fmtN(cur.size) : size, setSize, (n) => n > 0 && edit({ size: n }), "m")}
         {field("Escala", "Multiplica o tamanho da imagem: 2 = o dobro, 0,5 = metade", cur && scale === "1" ? fmtN(cur.scale ?? 1) : scale, setScale, (n) => n > 0 && edit({ scale: n }), "×")}

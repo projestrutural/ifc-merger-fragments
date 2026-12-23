@@ -1,5 +1,5 @@
 // Aparência menu, in two tabs: Vista (theme, background, grid, ground level) and Chão e texturas (simple patterns,
-// a picture of the user's, or a realistic Poly Haven texture at its real size).
+// a picture of the user's, or a realistic Poly Haven / AmbientCG texture at its real size).
 // Translated from IFC Merger Online's AppearanceMenu; the ground level and floor transparency are additions.
 import { useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { Background, Floor, FloorImage, GroundInfo } from "./viewer";
@@ -36,7 +36,7 @@ export default function AppearanceMenu({ dark, setDark, bg, setBg, grid, setGrid
   const [real, setReal] = useState(floorTexInfo()), [busy, setBusy] = useState<string | null>(null), [sizeTxt, setSizeTxt] = useState(real ? String(real.size).replace(".", ",") : "");
   const pickReal = async (t: FloorTex) => {
     setBusy(t.slug);
-    try { await chooseFloorTex(t); setReal(t); setSizeTxt(String(t.size).replace(".", ",")); setFloor((f) => ({ ...f, kind: "texture", show: true })); say(`🧱 Chão: ${t.name} (Poly Haven), repetindo a cada ${String(t.size).replace(".", ",")} m.`); }
+    try { await chooseFloorTex(t); setReal(t); setSizeTxt(String(t.size).replace(".", ",")); setFloor((f) => ({ ...f, kind: "texture", show: true })); say(`🧱 Chão: ${t.name} (${t.lib?.startsWith("acg:") ? "AmbientCG" : "Poly Haven"}), repetindo a cada ${String(t.size).replace(".", ",")} m.`); }
     catch (e) { say(`Não consegui baixar a textura ${t.name}: ${e instanceof Error ? e.message : e}`, "warn"); }
     finally { setBusy(null); }
   };
@@ -115,7 +115,7 @@ export default function AppearanceMenu({ dark, setDark, bg, setBg, grid, setGrid
               <span className="small">m</span>
             </div>
           )}
-          <TextureGallery group="Concreto" selected={floor.kind === "texture" ? real?.slug ?? null : null} busy={busy} onPick={(t) => void pickReal({ slug: t.slug, name: t.name, size: t.size })} />
+          <TextureGallery group="Concreto" selected={floor.kind === "texture" && real ? real.lib ?? `ph:${real.slug}` : null} busy={busy} onPick={(t, src) => void pickReal({ slug: t.slug, name: t.name, size: t.size, lib: `${src}:${t.slug}` })} />
         </section>
       </>)}
     </div>

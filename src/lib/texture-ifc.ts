@@ -17,8 +17,9 @@ export function writeTextures(list: TexIfc[], has: (id: number) => boolean, add:
     const els = t.ids.filter(has); if (!els.length) continue;
     const p = (name: string, v: string) => add("IFCPROPERTYSINGLEVALUE", `'${name}',$,${v},$`);
     const props = [
-      p("Codigo", `IFCIDENTIFIER(${str(t.code)})`), p("Nome", `IFCLABEL(${str(t.name.slice(0, 250))})`), p("Origem", `IFCLABEL('${t.lib?.startsWith("ph:") ? "poly haven" : t.lib ? "biblioteca" : "arquivo"}')`),
+      p("Codigo", `IFCIDENTIFIER(${str(t.code)})`), p("Nome", `IFCLABEL(${str(t.name.slice(0, 250))})`), p("Origem", `IFCLABEL('${t.lib?.startsWith("ph:") ? "poly haven" : t.lib?.startsWith("acg:") ? "ambientcg" : t.lib ? "biblioteca" : "arquivo"}')`),
       ...(t.lib?.startsWith("ph:") ? [p("Fonte", `IFCLABEL(${str(`https://polyhaven.com/a/${t.lib.slice(3)} (CC0)`)})`)] : []),
+      ...(t.lib?.startsWith("acg:") ? [p("Fonte", `IFCLABEL(${str(`https://ambientcg.com/view?id=${t.lib.slice(4)} (CC0)`)})`)] : []),
       ...(t.lib ? [p("Biblioteca", `IFCIDENTIFIER(${str(t.lib)})`)] : []),
       p("RepeticaoM", `IFCREAL(${real(t.size)})`), p("Escala", `IFCREAL(${real(t.scale)})`), p("RotacaoGraus", `IFCREAL(${real(t.rot)})`),
       p("Projecao", "IFCLABEL('caixa')"), p("Aplicativo", "IFCLABEL('IFC Merger Fragments')"), p("Site", `IFCLABEL(${str(TEX_SITE)})`), p("Versao", "IFCINTEGER(1)"),

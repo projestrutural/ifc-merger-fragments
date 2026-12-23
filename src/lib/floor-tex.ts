@@ -1,17 +1,18 @@
-// Realistic floor: a Poly Haven texture repeated at its real size (the floor shows one texture tile per FLOOR_TILE m,
+// Realistic floor: a Poly Haven or AmbientCG texture repeated at its real size (the floor shows one texture tile per FLOOR_TILE m,
 // so the picture is drawn n×n times in it). The choice stays in this browser.
 import * as THREE from "three";
 import { FLOOR_TILE, setCustomFloor } from "./ground";
 import { appViewer } from "./app-bus";
-import { phDiffuse } from "./polyhaven";
+import { texColor } from "./tex-sources";
 
-export interface FloorTex { slug: string; name: string; size: number }
+/** lib: "ph:slug" or "acg:id" (older choices kept only slug = Poly Haven). */
+export interface FloorTex { slug: string; name: string; size: number; lib?: string }
 const KEY = "ifm-floor-tex";
 let cur: THREE.Texture | null = null, loading = "";
 export const floorTexInfo = (): FloorTex | null => { try { return JSON.parse(localStorage.getItem(KEY) ?? "null") as FloorTex | null; } catch { return null; } };
 
 async function build(t: FloorTex): Promise<THREE.Texture> {
-  const bmp = await createImageBitmap(await phDiffuse(t.slug));
+  const bmp = await createImageBitmap(await texColor(t.lib ?? `ph:${t.slug}`));
   const n = Math.max(1, Math.min(16, Math.round(FLOOR_TILE / Math.max(0.1, t.size)))), cell = Math.max(64, Math.floor(Math.min(bmp.width, 2048 / n)));
   const c = document.createElement("canvas"); c.width = c.height = cell * n;
   const x = c.getContext("2d")!; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) x.drawImage(bmp, i * cell, j * cell, cell, cell);
