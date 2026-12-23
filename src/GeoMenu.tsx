@@ -140,17 +140,6 @@ export default function GeoMenu(p: GeoMenuProps) {
           <Transp label="Modelo" value={p.transp} onChange={p.onTransp} />
           <Transp label="Satélite" value={p.mapTransp} onChange={p.onMapTransp} />
         </section>
-        <section className="pm-sec">
-          <h4>Qualidade do mapa</h4>
-          <div className="seg" role="group" aria-label="Qualidade do mapa">
-            {([["low", "Leve"], ["medium", "Média"], ["high", "Alta"]] as const).map(([k, l]) => <button key={k} className={p.quality === k ? "on" : ""} aria-pressed={p.quality === k} onClick={() => p.onQuality(k)}>{l}</button>)}
-          </div>
-          <h4>Área além do modelo</h4>
-          <div className="seg" role="group" aria-label="Área do mapa além do modelo">
-            {MAP_MARGINS.map(([m, l]) => <button key={m} className={p.margin === m ? "on" : ""} aria-pressed={p.margin === m} title={`${m} m em volta do modelo`} onClick={() => p.onMargin(m)}>{l}</button>)}
-          </div>
-          <p className="muted small">Menos área e qualidade Leve deixam a câmera mais fluida.</p>
-        </section>
       </>}
 
       {cur === "3d" && value && <>
@@ -168,6 +157,19 @@ export default function GeoMenu(p: GeoMenuProps) {
           })}
           {!c3.token && <p className="small warn">Relevo e cidade 3D precisam de um token do Cesium ion (conta gratuita em cesium.com/ion): cole na aba ⚙️ Chaves.</p>}
         </section>
+        {!v3.terrain && !v3.photo && (
+        <section className="pm-sec">
+          <h4>Mapa plano · qualidade</h4>
+          <div className="seg" role="group" aria-label="Qualidade do mapa">
+            {([["low", "Leve"], ["medium", "Média"], ["high", "Alta"]] as const).map(([k, l]) => <button key={k} className={p.quality === k ? "on" : ""} aria-pressed={p.quality === k} onClick={() => p.onQuality(k)}>{l}</button>)}
+          </div>
+          <h4>Área além do modelo</h4>
+          <div className="seg" role="group" aria-label="Área do mapa além do modelo">
+            {MAP_MARGINS.map(([m, l]) => <button key={m} className={p.margin === m ? "on" : ""} aria-pressed={p.margin === m} title={`${m} m em volta do modelo`} onClick={() => p.onMargin(m)}>{l}</button>)}
+          </div>
+          <p className="muted small">Menos área e qualidade Leve deixam a câmera mais fluida.</p>
+        </section>
+        )}
         {(v3.terrain || v3.photo) && c3.token && (
           <section className="pm-sec">
             <h4>Ajustes do 3D</h4>
