@@ -2,6 +2,7 @@
 // On GitHub Pages the server is a Supabase project (cloud.ts), when public/nuvem.json has its address. Without either, the
 // features that need a server stay out of the screen.
 import type { Cloud } from "./cloud";
+import type { Guest, GuestPose } from "../lib/tour-link";
 let cloud: Cloud | null = null;
 const BASE = () => new URL("api/", new URL(".", document.baseURI)).href;
 export interface ServerInfo { servidor: string; versao: string; equipe: boolean; ia: boolean; /** the tour app is served too */ tour?: boolean; /** its address, when not ifc-visita-3d/ inside this one */ tourUrl?: string; /** Supabase instead of the local server */ nuvem?: boolean; /** account in use (Supabase); `limiteLinks` null = team, no limit */ email?: string | null; limiteLinks?: number | null; linksCriados?: number; diasLink: number; limiteArquivoMB: number; enderecoPublico: string | null; enderecosRede?: string[] }
@@ -36,6 +37,11 @@ async function findCloud(): Promise<ServerInfo | null> {
 /** What LiveBar uses of a WebSocket. */
 export interface Room { readyState: number; send(t: string): void; close(): void; onopen: (() => void) | null; onmessage: ((e: { data: string }) => void) | null; onclose: ((e: { code: number }) => void) | null }
 export const openRoom = (): Room => (cloud ? cloud.room() : new WebSocket(liveUrl()) as unknown as Room);
+/** The people of one share link, inside the Tour virtual. Only with Supabase. */
+export interface Meet { /** name, or the person to appear as, changed */ be(nome: string, who: string): void; pose(p: GuestPose | null): void; say(texto: string): void; close(): void }
+export interface MeetEvents { ligado(on: boolean): void; gente(l: Guest[]): void; pose(uid: string, p: GuestPose | null): void; fala(uid: string, nome: string, texto: string): void }
+export const canMeet = () => !!cloud;
+export const openMeet = (code: string, me: { nome: string; who: string }, on: MeetEvents): Meet | null => cloud?.meet(code, me, on) ?? null;
 export const liveUrl = () => { const u = new URL("ao-vivo", BASE()); u.protocol = u.protocol === "https:" ? "wss:" : "ws:"; return u.href; };
 
 export type FileKind = "ifc" | "frag" | "meta" | "zip";

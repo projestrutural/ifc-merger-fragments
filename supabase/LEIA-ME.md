@@ -56,6 +56,7 @@ Execute os arquivos de `migrations/` em ordem no SQL Editor, publique a função
 - Uma conta só apaga e apresenta os links que criou, e não muda o próprio limite.
 - Um modelo só é baixado por quem abriu um link válido ou entrou na apresentação com o código.
 - Cada participante só fala no próprio canal, e os outros seguem apenas o canal de quem conduz.
+- No Tour virtual, quem abriu o mesmo link se vê e conversa no canal `tour:<link>`. Posições e mensagens só passam pelo Realtime; nada é gravado.
 - Cinco códigos errados bloqueiam aquele link por 1 minuto.
 
 ## Testes

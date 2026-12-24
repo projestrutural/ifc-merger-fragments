@@ -156,8 +156,9 @@ export function useShare(a: Args) {
   // ---- receiving ----
   /** The IFC files come after the 3D is on the screen; merge, materials and "Salvar cópia" wait for them. */
   const ensureIfc = useCallback(async () => {
-    await ifcChain.current; await new Promise((ok) => setTimeout(ok, 0));
-    const left = ar.current.modelsRef.current.filter((m) => m.awaitIfc);
+    // Asked right after the 3D appeared, a file may not even be in the queue yet: only gives up after 3 s with nothing on the way.
+    let left: Model[] = [];
+    for (let idle = 0; idle < 20;) { const c = ifcChain.current; await c; await new Promise((ok) => setTimeout(ok, 0)); left = ar.current.modelsRef.current.filter((m) => m.awaitIfc); if (!left.length) return; await new Promise((ok) => setTimeout(ok, 150)); idle = c !== ifcChain.current || left.some((m) => m.status) ? 0 : idle + 1; }
     if (left.length) throw new Error(`O IFC de ${left.map((m) => m.name).join(", ")} não chegou do servidor. Recarregue a página e tente de novo.`);
   }, []);
   const addShared = async (sm: SceneModel, access: Access, first: boolean) => {

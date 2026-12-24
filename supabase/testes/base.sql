@@ -42,6 +42,18 @@ do $$ declare r jsonb := public.abrir_link(teste.g('link')); begin perform teste
 select teste.ok((select count(*) from storage.objects) = 2 and public.arquivo(teste.sha('a.ifc'))->>'partes' = '1', 'visitante baixa os arquivos do link');
 select teste.nega('select public.apagar_link(teste.g(''link''), ''errada'')', 'PT404', 'visitante não apaga o link');
 select teste.nega('select public.comecar_apresentacao(teste.g(''link''))', 'PT403', 'visitante não inicia apresentação');
+-- tour em conjunto
+select set_config('realtime.topic', 'tour:' || teste.g('link'), false);
+insert into realtime.messages (topic, extension) values ('x', 'broadcast'), ('x', 'presence');
+select teste.ok((select count(*) from realtime.messages) >= 2, 'quem abriu o link entra no tour e ouve os outros');
+select teste.sou('v2');
+select teste.ok((select count(*) from realtime.messages) = 0, 'quem não abriu o link não ouve o tour');
+select teste.nega('insert into realtime.messages (topic, extension) values (''x'', ''broadcast'')', '42501', 'nem fala nele');
+select teste.sou('v1'); select set_config('realtime.topic', 'tour:' || repeat('0', 32), false);
+select teste.nega('insert into realtime.messages (topic, extension) values (''x'', ''presence'')', '42501', 'link que não existe não tem tour');
+reset role; delete from realtime.messages; update merger.links set expira = now() - interval '1 second'; set role authenticated; select set_config('realtime.topic', 'tour:' || teste.g('link'), false);
+select teste.nega('insert into realtime.messages (topic, extension) values (''x'', ''broadcast'')', '42501', 'link vencido fecha o tour');
+reset role; update merger.links set expira = now() + interval '30 days'; select set_config('realtime.topic', '', false); set role authenticated;
 -- apresentação
 select teste.sou('ana@e');
 do $$ declare r jsonb := public.comecar_apresentacao(teste.g('link')); e jsonb; begin perform teste.s('sala', r->>'id'), teste.s('pin', r->>'pin'); perform teste.ok(r->>'pin' ~ '^[2-9A-HJ-NP-Z]{4}$', 'código de 4 caracteres');

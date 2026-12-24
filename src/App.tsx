@@ -12,6 +12,7 @@ import SendLinkDialog, { FileLinkScreen } from "./server/SendLinkDialog";
 import { useServer } from "./server/context";
 import LiveBar from "./server/LiveBar";
 import { useTour, type TourHook } from "./server/useTour";
+import { useMeet } from "./server/useMeet";
 import type { FloorPart } from "./server/useShare";
 import { keepTextures, showTextures, type TexParts } from "./Textures";
 import { chooseFloorTex, floorTexShown } from "./lib/floor-tex";
@@ -648,6 +649,7 @@ export default function App() {
     reviews: cmp.reviews, setReviews: cmp.setReviews, tint, applyTint, groundLevel, setGroundLevel,
     textures: texShare, showTextures: (t) => showTextures(t, say), floor: floorPart, showFloor, tour: tourRef });
   const tour = useTour({ modelsRef, site: geoS.tourSite, title: project.title, url: share.info?.tourUrl, project: project.id, sketches, ensureIfc: share.ensureIfc, say }); tourRef.current = tour;
+  useMeet(tour, share.code ?? share.live?.code);
   const saveCopy = async (title: string) => {
     await share.ensureIfc();
     const id = newProjectId();

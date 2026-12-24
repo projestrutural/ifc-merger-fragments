@@ -8,8 +8,15 @@ import type { Sketch } from "./sketch-types";
 // Inside the merger (`&dentro=1`, only with the company's server) the visit runs in a frame and the two pages talk with postMessage.
 // The merger keeps the link and the live room; the visit only tells where the visitor is and shows where the presenter is.
 /** `state` is the visit's VisitState, which the merger carries without looking inside. */
-export type FromVisit = { ifcTour: 1 } & ({ t: "inicio"; modelos: { n: number; layer: string; placement: TourPlacement }[] } | { t: "estado"; s: unknown } | { t: "sair" });
-export type ToVisit = { ifcTour: 1 } & ({ t: "seguir"; on: boolean } | { t: "estado"; s: unknown });
+export type FromVisit = { ifcTour: 1 } & ({ t: "inicio"; modelos: { n: number; layer: string; placement: TourPlacement }[] } | { t: "estado"; s: unknown } | { t: "sair" }
+  // Together: the people of the same share link see each other and talk. `oi` = the visit is listening.
+  | { t: "oi" } | { t: "juntos"; nome: string; who: string } | { t: "pose"; p: GuestPose | null } | { t: "fala"; texto: string });
+export type ToVisit = { ifcTour: 1 } & ({ t: "seguir"; on: boolean } | { t: "estado"; s: unknown }
+  | { t: "juntos"; /** opened by a link, with a server that joins people */ pode: boolean; ligado: boolean } | { t: "gente"; lista: Guest[] } | { t: "pose"; uid: string; p: GuestPose | null } | { t: "fala"; uid: string; nome: string; texto: string });
+/** Somebody else in the same visit; `who` = the person chosen to appear as. */
+export interface Guest { uid: string; nome: string; who: string }
+/** Feet in metres in IFC axes, where the view points and, when seated, the height of the seat. */
+export type GuestPose = [x: number, y: number, z: number, yaw: number, seat?: number];
 
 /** Raised when a package can no longer be read by an older visit. New optional fields do not raise it. */
 export const TOUR_VERSION = 1;
