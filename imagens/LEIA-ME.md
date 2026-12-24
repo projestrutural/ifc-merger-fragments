@@ -1,6 +1,6 @@
 # Imagens realistas do Tour virtual por e-mail
 
-Recurso Premium. Enquanto a pessoa anda ou faz o passeio guiado, o tour guarda sozinho até 6 momentos. Ela confere, tira os que não quiser e pede as imagens. Um computador com o Blender calcula e envia o e-mail.
+Recurso Premium. Enquanto a pessoa anda ou faz o passeio guiado, o tour guarda sozinho até 12 momentos. Ela confere, tira os que não quiser e pede as imagens. Um computador com o Blender calcula e envia o e-mail.
 
 ```
 Tour virtual ──cena + momentos──▶ Supabase (fila) ──▶ este programa ──▶ Blender (Cycles) ──▶ e-mail

@@ -40,7 +40,7 @@ create function merger.eh_computador() returns boolean language sql stable secur
 create function public.pedir_imagens(p_titulo text, p_vistas int, p_tamanho bigint, p_link text default null) returns jsonb language plpgsql security definer set search_path = '' as $$
 declare quem uuid := merger.exige_conta(); n text := merger.codigo(); e text; begin
   if not merger.tem_recurso('imagens') then perform merger.erro(403, 'Receber imagens por e-mail é um recurso Premium. Peça a liberação ao administrador.'); end if;
-  if p_vistas is null or p_vistas not between 1 and 6 then perform merger.erro(400, 'Escolha de 1 a 6 momentos.'); end if;
+  if p_vistas is null or p_vistas not between 1 and 12 then perform merger.erro(400, 'Escolha de 1 a 12 momentos.'); end if;
   if p_tamanho is null or p_tamanho < 1 or p_tamanho > merger.cfg('imagens_mb') * 1048576 then perform merger.erro(413, format('A cena passa de %s MB. Desligue algum modelo e tente de novo.', merger.cfg('imagens_mb'))); end if;
   if p_link is not null and p_link !~ '^[0-9a-f]{32}$' then perform merger.erro(400, 'O link do pedido veio inválido.'); end if;
   perform pg_advisory_xact_lock(hashtext('pedido ' || quem::text));
@@ -58,14 +58,14 @@ create function public.confirmar_imagens(p_id text) returns void language plpgsq
 end $$;
 
 -- ---------------------------------------------------------------- só para o computador
-/* Entrega um pedido por vez. Um que ficou 3 horas sem resposta volta para a fila; depois de 3 tentativas, desiste. `apagar` = arquivos sem uso. */
+/* Entrega um pedido por vez. Um que ficou 6 horas sem resposta volta para a fila; depois de 3 tentativas, desiste. `apagar` = arquivos sem uso. */
 create function public.pegar_imagens() returns jsonb language plpgsql security definer set search_path = '' as $$ declare p merger.pedidos; lixo jsonb; begin
   if not merger.eh_computador() then perform merger.erro(403, 'Esta conta não está autorizada a calcular imagens.'); end if;
   update merger.computadores set visto = now() where uid = auth.uid();
   delete from merger.pedidos where estado = 'enviando' and criado < now() - interval '1 day'; delete from merger.pedidos where estado in ('pronto', 'falhou') and criado < now() - interval '90 days';
-  update merger.pedidos set estado = 'falhou', erro = coalesce(erro, 'sem resposta'), fim = now() where estado = 'fazendo' and inicio < now() - interval '3 hours' and tentativas >= 3;
+  update merger.pedidos set estado = 'falhou', erro = coalesce(erro, 'sem resposta'), fim = now() where estado = 'fazendo' and inicio < now() - interval '6 hours' and tentativas >= 3;
   select coalesce(jsonb_agg(o.name), '[]') into lixo from storage.objects o where o.bucket_id = 'imagens' and not exists (select 1 from merger.pedidos q where q.id = split_part(o.name, '/', 1) and q.estado in ('enviando', 'fila', 'fazendo'));
-  select * into p from merger.pedidos where estado = 'fila' or (estado = 'fazendo' and inicio < now() - interval '3 hours') order by criado limit 1 for update skip locked;
+  select * into p from merger.pedidos where estado = 'fila' or (estado = 'fazendo' and inicio < now() - interval '6 hours') order by criado limit 1 for update skip locked;
   if p.id is null then return jsonb_build_object('pedido', null, 'apagar', lixo); end if;
   update merger.pedidos set estado = 'fazendo', inicio = now(), tentativas = tentativas + 1 where id = p.id;
   return jsonb_build_object('pedido', jsonb_build_object('id', p.id, 'email', p.email, 'titulo', p.titulo, 'link', p.link, 'vistas', p.vistas, 'tentativa', p.tentativas + 1, 'arquivo', p.id || '/cena'), 'apagar', lixo);

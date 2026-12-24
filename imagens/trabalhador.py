@@ -57,7 +57,7 @@ def calcular(p, n):
     d = os.path.join(PASTA, p["id"]); os.makedirs(d, exist_ok=True); fotos = lambda: [f for f in (os.path.join(d, f"imagem-{k + 1}.jpg") for k in range(int(p["vistas"]))) if os.path.exists(f)]
     if os.path.exists(os.path.join(d, "pronto")): return d, fotos()  # da outra vez só o e-mail falhou
     cena = os.path.join(d, "cena.gz"); open(cena, "wb").write(n.baixar(p["arquivo"])); prog = blender(); cmd = [*prog, *([] if prog == [sys.executable] else ["--background", "--factory-startup", "--python-exit-code", "1", "--python"]), os.path.join(AQUI, "render.py"), "--", cena, d, ARQ]
-    with open(os.path.join(d, "registro.txt"), "w", encoding="utf-8") as reg: r = subprocess.run(cmd, stdout=reg, stderr=subprocess.STDOUT, timeout=float(CF.get("limite_minutos", 150)) * 60)
+    with open(os.path.join(d, "registro.txt"), "w", encoding="utf-8") as reg: r = subprocess.run(cmd, stdout=reg, stderr=subprocess.STDOUT, timeout=float(CF.get("limite_minutos", 330)) * 60)
     l = fotos()
     if r.returncode or len(l) != int(p["vistas"]): raise RuntimeError("o Blender não terminou: " + " | ".join(open(os.path.join(d, "registro.txt"), encoding="utf-8", errors="replace").read().strip().splitlines()[-3:])[-400:])
     os.remove(cena); open(os.path.join(d, "pronto"), "w").close(); return d, l

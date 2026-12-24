@@ -165,7 +165,7 @@ select teste.ok(public.criar_link('Só o 3D', jsonb_build_array(jsonb_build_obje
 -- imagens por e-mail
 select teste.nega('select public.pedir_imagens(''t'', 3, 1000)', 'PT403', 'imagens são recusadas sem liberação');
 reset role; select merger.liberar_premium('conta@e'); insert into auth.users (email, is_anonymous, email_confirmed_at) values ('pc@e', false, now()); select merger.autorizar_computador('pc@e', 'Escritório'); set role authenticated; select teste.sou('conta@e');
-select teste.nega('select public.pedir_imagens(''t'', 7, 1000)', 'PT400', 'no máximo 6 momentos'); select teste.nega('select public.pedir_imagens(''t'', 3, 99000000)', 'PT413', 'cena grande demais é recusada'); select teste.nega('select public.pegar_imagens()', 'PT403', 'conta comum não pega pedidos');
+select teste.nega('select public.pedir_imagens(''t'', 13, 1000)', 'PT400', 'no máximo 12 momentos'); select teste.nega('select public.pedir_imagens(''t'', 3, 99000000)', 'PT413', 'cena grande demais é recusada'); select teste.nega('select public.pegar_imagens()', 'PT403', 'conta comum não pega pedidos');
 do $$ declare r jsonb := public.pedir_imagens('Obra', 3, 1000, repeat('a', 32)); begin perform teste.s('ped', r->>'id'); perform teste.ok(r->>'email' = 'conta@e', 'as imagens vão para o e-mail da conta');
   begin perform public.confirmar_imagens(r->>'id'); raise exception 'FALHOU: confirmou sem a cena'; exception when sqlstate 'PT409' then perform teste.ok(true, 'pedido sem a cena não entra na fila'); end;
   insert into storage.objects (bucket_id, name, metadata) values ('imagens', r->>'arquivo', '{"size":1000}'); perform public.confirmar_imagens(r->>'id'); end $$;
