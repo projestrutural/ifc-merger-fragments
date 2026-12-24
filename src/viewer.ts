@@ -776,6 +776,11 @@ export class Viewer {
     this.draw(); const s = this.renderer.domElement, c = document.createElement("canvas"); c.width = w; c.height = Math.round(w * 0.625); const h = Math.min(s.height, s.width * 0.625), g = c.getContext("2d")!;
     g.drawImage(s, (s.width - h / 0.625) / 2, (s.height - h) / 2, h / 0.625, h, 0, 0, c.width, c.height); return c.toDataURL("image/jpeg", 0.75);
   }
+  /** The view of now, cut to 16 : 9, to put beside the realistic picture of it. */
+  wide(): Promise<Blob | null> {
+    this.draw(); const s = this.renderer.domElement, W = Math.min(s.width, (s.height * 16) / 9), H = (W * 9) / 16, c = document.createElement("canvas"); c.width = Math.round(Math.min(1600, W)); c.height = Math.round((c.width * 9) / 16);
+    c.getContext("2d")!.drawImage(s, (s.width - W) / 2, (s.height - H) / 2, W, H, 0, 0, c.width, c.height); return new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.85));
+  }
   /** Metres covered by one screen pixel at the orbit centre (snap distances that feel the same at any zoom). */
   metresPerPixel() {
     const d = this.camera.position.distanceTo(this.controls.target);

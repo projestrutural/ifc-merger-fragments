@@ -1,8 +1,8 @@
 # Imagens realistas do Tour virtual por e-mail
 
-Recurso Premium. Enquanto a pessoa anda ou faz o passeio guiado, o tour guarda sozinho até 12 momentos. Ela confere, tira os que não quiser e pede as imagens. Um computador com o Blender calcula e envia o e-mail.
+Recurso Premium. Enquanto a pessoa anda ou faz o passeio guiado, o tour guarda sozinho até 12 momentos. Com a câmera (tecla F), ela tira mais 12 fotos. Ela confere, tira os que não quiser e pede as imagens. Um computador com o Blender calcula e envia o e-mail.
 
-No IFC Merger, o botão **Imagens** guarda cada vista em que a pessoa para, com a caixa de corte. A página do tour, fora da tela, monta a cena com os acabamentos e o pedido segue o mesmo caminho.
+No IFC Merger, o botão **Imagens** guarda cada vista em que a pessoa para, com a caixa de corte, e o botão **Fotografar** guarda a vista escolhida. A página do tour, fora da tela, monta a cena com os acabamentos e o pedido segue o mesmo caminho.
 
 ```
 Tour virtual ──cena + momentos──▶ Supabase (fila) ──▶ este programa ──▶ Blender (Cycles) ──▶ e-mail
@@ -21,13 +21,23 @@ Qualquer Windows, Linux ou Mac com o [Blender](https://www.blender.org/download/
    ```sql
    select merger.autorizar_computador('imagens@suaempresa.com.br', 'PC do escritório');
    ```
-   Essa conta só pega pedidos de imagens. A chave secreta do Supabase não é usada.
-3. Copie `config.exemplo.json` para `config.json` e preencha a conta e o e-mail de envio (SMTP). **Não envie esse arquivo ao GitHub**; ele já está no `.gitignore`.
-4. Confira: `iniciar.bat --teste` deve responder **Conta: ok** e **E-mail: ok**.
-5. Abra `iniciar.bat` e deixe ligado. Para começar com o Windows, use o Agendador de Tarefas.
-6. Em `public/nuvem.json`, acrescente `"imagens": true`. Antes disso, só a equipe vê o botão **Imagens**.
+   Essa conta vê a fila de imagens, calcula, cancela e repete pedidos. Não vê modelos nem links. A chave secreta do Supabase não é usada.
+3. Copie a pasta `imagens` para o computador e abra **`iniciar.bat`**. A **Central de imagens** abre em uma janela.
+4. Em **Configurações**, preencha a conta e o e-mail de envio e clique em **Salvar e testar**. Marque **Abrir junto com o Windows** se quiser. As senhas ficam só no `config.json` deste computador; **não envie esse arquivo ao GitHub** (já está no `.gitignore`).
+5. Em `public/nuvem.json`, acrescente `"imagens": true`. Antes disso, só a equipe vê os botões.
 
-No Linux ou no Mac: `blender --background --factory-startup --python trabalhador.py -- config.json`.
+Fechar a janela da Central não desliga o programa; fechar a janela preta desliga. O pedido que ficou pela metade volta para a fila quando ele abrir de novo.
+
+No Linux ou no Mac: `blender --background --factory-startup --python trabalhador.py -- config.json --painel`.
+
+## A Central de imagens
+
+- **Painel**: o que está sendo calculado, com avanço e tempo que falta; a fila, os concluídos e as falhas, com o e-mail de quem pediu; tempo médio, menor e maior; imagens por dia.
+- **Ver** abre cada imagem antes e depois do cálculo, lado a lado ou em tamanho real. O "antes" é a tela de quem pediu.
+- **Pausar** termina o pedido atual e segura os outros. **Cancelar**, **Tentar de novo** e **Reenviar e-mail** ficam em cada pedido.
+- **Atividades** guarda tudo o que aconteceu e baixa em planilha.
+
+A Central só responde neste computador (`127.0.0.1`). As imagens ficam em `trabalhos/` por 30 dias; mude em Configurações.
 
 ## Na nuvem
 
@@ -36,8 +46,11 @@ O `Dockerfile` leva o mesmo programa para um serviço com placa NVIDIA (RunPod, 
 ## Liberar para uma conta
 
 ```sql
-select merger.liberar_premium('pessoa@exemplo.com', false, false, true);  -- só as imagens
+select merger.liberar_premium('pessoa@exemplo.com', false, false, true);        -- só as imagens, em 1920 × 1080
+select merger.liberar_premium('pessoa@exemplo.com', false, false, true, 3840);  -- em 3840 × 2160
 ```
+
+A resolução é de cada conta: de 1280 a 3840 pixels de largura. Sem dizer, vale `imagens_largura` de `merger.config` (1920); a equipe usa 3840. Em 3840, cada imagem leva cerca de quatro vezes o tempo de 1920. Muitas imagens grandes seguem em mais de um e-mail.
 
 Cada conta pode fazer 10 pedidos em 30 dias, um por vez; a equipe não tem limite por mês. Mude em `merger.config`: `imagens_por_mes`, `imagens_mb` (tamanho da cena) e `imagens_fila_mb` (fila inteira).
 
@@ -46,14 +59,17 @@ Cada conta pode fazer 10 pedidos em 30 dias, um por vez; a equipe não tem limit
 | Campo | Para quê |
 |---|---|
 | `amostras` | Qualidade. `0` escolhe sozinho: 160 com placa de vídeo, 48 sem. |
-| `largura` | Largura em pixels; a altura é 9/16. |
+| `largura_maxima` | Maior largura calculada neste computador, mesmo que a conta permita mais. |
 | `clarear` | Clareia (positivo) ou escurece (negativo) todas as imagens. `0.5` já se nota. |
 | `placa` | `auto` ou `cpu`. |
-| `guardar` | `true` deixa uma cópia das imagens na pasta `trabalhos`. |
+| `guardar_dias` | Por quantos dias as imagens ficam em `trabalhos`; `0` é para sempre. |
+| `porta_painel` | Porta da Central neste computador: 8765. |
 | `avisar` | E-mail que recebe um aviso quando um pedido falha 3 vezes. |
 
 ## Se algo der errado
 
 Um pedido que falha volta para a fila e é tentado até 3 vezes. O registro do Blender fica em `trabalhos/<pedido>/registro.txt`. Para ver a fila: `select id, email, estado, tentativas, erro from merger.pedidos order by criado desc;`
+
+`painel.html` segue o desenho "Central de imagens · Painel", no Subframe.
 
 `render.py` lê o formato de `src/lib/visit/fotos.ts`, do repositório `ifc-visita-3d`. Mude os dois juntos.

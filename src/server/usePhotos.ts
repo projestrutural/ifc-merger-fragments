@@ -10,7 +10,7 @@ export function usePhotos(code: string | null | undefined): PhotoGate {
   const { info, premium } = useServer(), cur = useRef({ info, code }); cur.current = { info, code };
   return useMemo(() => ({
     offered: () => { const i = cur.current.info; return !!i?.nuvem && (!!i.imagens || i.equipe); },
-    allowed: async () => { if (!await premium("imagens")) return null; return (await api<ServerInfo>("conta").catch(() => null))?.email ?? null; },
+    allowed: async () => { if (!await premium("imagens")) return null; const i = await api<ServerInfo>("conta").catch(() => null); return i?.email ? { email: i.email, largura: i.imagensLargura } : null; },
     send: (scene, title, views, onPct) => sendPictures(scene, title, views, cur.current.code ?? null, onPct),
   }), [premium]);
 }

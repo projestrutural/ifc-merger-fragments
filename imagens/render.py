@@ -1,11 +1,12 @@
 """Calcula as imagens de um pedido no Blender (Cycles). Chamado pelo trabalhador.py:
-  blender --background --factory-startup --python render.py -- cena.gz pasta_de_saida config.json
+  blender --background --factory-startup --python render.py -- cena.gz pasta_de_saida config.json [largura]
+As linhas "IMAGENS …" dizem ao trabalhador.py em que ponto está; mude os dois juntos.
 Lê o arquivo feito por src/lib/visit/fotos.ts no repositório ifc-visita-3d; mude os dois juntos. Testado no Blender 5.3."""
-import json, math, os, re, sys, urllib.request, zlib
+import json, math, os, re, sys, time, urllib.request, zlib
 import bpy, numpy as np
 from mathutils import Euler, Matrix, Vector
 
-arq, saida, conf = sys.argv[sys.argv.index("--") + 1:][:3]
+_a = sys.argv[sys.argv.index("--") + 1:]; arq, saida, conf = _a[:3]
 CF = json.load(open(conf, encoding="utf-8")); CACHE = CF.get("cache") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache")
 SITE = CF.get("tour", "https://projestrutural.github.io/ifc-visita-3d/")
 def aviso(*a): print("IMAGENS", *a, flush=True)
@@ -240,17 +241,24 @@ if CF.get("placa", "auto") != "cpu":
         if l:
             for x in pr.devices: x.use = x.type == tipo
             cy.device = "GPU"; placa = f"{l[0].name} ({tipo})"; break
-aviso("cálculo:", placa or "processador"); amostras = int(CF.get("amostras") or (160 if placa else 48)); largura = int(CF.get("largura") or 1920); altura = largura * 9 // 16
+aviso("cálculo:", placa or "processador"); amostras = int(CF.get("amostras") or (160 if placa else 48)); largura = max(640, min(3840, int(_a[3] if len(_a) > 3 else CF.get("largura") or 1920))) // 16 * 16; altura = largura * 9 // 16
 sc.view_settings.view_transform = "AgX"
 try: sc.view_settings.look = "AgX - Medium High Contrast"
 except TypeError: pass
 
+_dito = [0.0]
+def andamento(texto, *_):
+    """O Cycles conta em que amostra está; vai para o trabalhador.py, no máximo duas vezes por segundo."""
+    m = re.search(r"Sample (\d+)/(\d+)", str(texto))
+    if m and time.time() - _dito[0] > .5: _dito[0] = time.time(); aviso("amostra", m[1], m[2])
+bpy.app.handlers.render_stats.append(andamento)
 def medir():
     """Uma prova pequena diz quanta luz há na vista; a exposição sai dela, dentro e fora do prédio."""
     p = os.path.join(saida, "prova.exr"); r.resolution_x, r.resolution_y = 192, 108; cy.samples = 24; cy.use_denoising = False; r.image_settings.file_format = "OPEN_EXR"; r.filepath = p; bpy.ops.render.render(write_still=True)
     im = bpy.data.images.load(p); a = np.empty(192 * 108 * 4, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im); os.remove(p); l = a.reshape(-1, 4)[:, :3] @ np.array([.2126, .7152, .0722]); l = np.clip(l, 1e-3, np.percentile(l, 97)); return float(np.clip(math.log2(.34 / math.exp(np.mean(np.log(l)))), -5, 6))
 R = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
-for n, v in enumerate(H["vistas"][:12]):
+for n, v in enumerate(H["vistas"][:24]):
+    aviso("vista", n + 1)
     gente = povo(v); s = Vector(eixos(np.array([v["sol"]], float))[0]); s = s.normalized() if s.length > .1 else Vector((.4, -.5, .7)); alto = max(.05, math.asin(max(-1, min(1, s.z)))); s = Vector((s.x, s.y, 0)).normalized() * math.cos(alto) + Vector((0, 0, math.sin(alto)))
     so.rotation_euler = s.to_track_quat("Z", "Y").to_euler(); sol.energy = 9 * min(1, alto / .35 + .15); ve.inputs[1].default_value = .22
     if hasattr(ceu, "sun_elevation"): ceu.sun_elevation = alto; ceu.sun_rotation = math.atan2(s.x, s.y)
@@ -262,7 +270,7 @@ for n, v in enumerate(H["vistas"][:12]):
             t = m.node_tree; f = t.nodes["avesso"].inputs[0]
             if q and not f.is_linked: t.links.new(t.nodes["costas"].outputs["Backfacing"], f)
             elif not q and f.is_linked: t.links.remove(f.links[0]); f.default_value = 0
-    sc.view_settings.exposure = 0; sc.view_settings.exposure = e = medir() + float(CF.get("clarear") or 0)
+    sc.view_settings.exposure = 0; sc.view_settings.exposure = e = medir() + float(CF.get("clarear") or 0); aviso("calculando", n + 1)
     r.resolution_x, r.resolution_y = largura, altura; cy.samples = amostras; cy.adaptive_threshold = .02 if placa else .04; cy.use_denoising = True; r.image_settings.file_format = "JPEG"; r.image_settings.quality = 92; r.filepath = os.path.join(saida, f"imagem-{n + 1}.jpg"); bpy.ops.render.render(write_still=True)
     for o in gente: me = o.data; bpy.data.objects.remove(o); bpy.data.meshes.remove(me)
     aviso("pronta", n + 1, "exposição", round(e, 2))

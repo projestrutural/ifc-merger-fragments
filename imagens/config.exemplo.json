@@ -6,10 +6,11 @@
   "aplicativo": "https://projestrutural.github.io/ifc-merger-fragments/",
   "blender": "",
   "placa": "auto",
-  "largura": 1920,
+  "largura_maxima": 3840,
   "amostras": 0,
   "clarear": 0,
   "intervalo_segundos": 60,
   "limite_minutos": 330,
-  "guardar": false
+  "guardar_dias": 30,
+  "porta_painel": 8765
 }

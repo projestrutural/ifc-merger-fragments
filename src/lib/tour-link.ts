@@ -18,7 +18,7 @@ export type FromVisit = { ifcTour: 1 } & ({ t: "inicio"; modelos: { n: number; l
 export type ToVisit = { ifcTour: 1 } & ({ t: "seguir"; on: boolean } | { t: "estado"; s: unknown }
   | { t: "juntos"; /** opened by a link, with a server that joins people */ pode: boolean; ligado: boolean } | { t: "gente"; lista: Guest[] } | { t: "pose"; uid: string; p: GuestPose | null } | { t: "fala"; uid: string; nome: string; texto: string }
   | { t: "unreal"; mostra: boolean; /** address of the engine, when it is installed */ motor: string | null; /** only in the answer to `abrir` */ pode?: boolean }
-  | { t: "imagens"; /** offered here */ mostra?: boolean; /** answer to `pedir`, with where the pictures will go */ pode?: boolean; email?: string; /** sending: percentage; 101 = received */ envio?: number; erro?: string });
+  | { t: "imagens"; /** offered here */ mostra?: boolean; /** answer to `pedir`, with where the pictures will go */ pode?: boolean; email?: string; /** width of the pictures of this account, in pixels */ largura?: number; /** sending: percentage; 101 = received */ envio?: number; erro?: string });
 /** Somebody else in the same visit; `who` = the person chosen to appear as. */
 export interface Guest { uid: string; nome: string; who: string }
 /** Feet in metres in IFC axes, where the view points and, when seated, the height of the seat. */
@@ -34,7 +34,7 @@ export interface TourModel {
   /** discipline chosen by whoever opened the tour first */ layer?: string;
 }
 /** A view of the merger: metres of the files in three's axes (x, z, −y); `campo` = vertical field in degrees; `corte` = section box in IFC axes. */
-export interface PhotoView { p: [number, number, number]; alvo: [number, number, number]; campo: number; corte?: { min: [number, number, number]; max: [number, number, number] } }
+export interface PhotoView { p: [number, number, number]; alvo: [number, number, number]; campo: number; corte?: { min: [number, number, number]; max: [number, number, number] }; /** the view as it was on the screen, to compare */ foto?: Blob }
 export interface Tour {
   v: number; id: string; made: number; state: "preparing" | "ready" | "failed"; error?: string;
   /** not a visit: only packs the scene for pictures of these views, chosen in the merger */ photos?: PhotoView[];
