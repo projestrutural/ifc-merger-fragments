@@ -38,7 +38,7 @@ export interface Room { readyState: number; send(t: string): void; close(): void
 export const openRoom = (): Room => (cloud ? cloud.room() : new WebSocket(liveUrl()) as unknown as Room);
 export const liveUrl = () => { const u = new URL("ao-vivo", BASE()); u.protocol = u.protocol === "https:" ? "wss:" : "ws:"; return u.href; };
 
-export type FileKind = "ifc" | "frag" | "meta";
+export type FileKind = "ifc" | "frag" | "meta" | "zip";
 export interface FileRef { sha: string; tipo: FileKind; tamanho: number }
 export const gzip = (b: Blob) => (typeof CompressionStream === "function" ? new Response(b.stream().pipeThrough(new CompressionStream("gzip"))).blob() : null);
 

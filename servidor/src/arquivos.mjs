@@ -89,7 +89,7 @@ export class Arquivos {
 export function lerLista(v, limite) {
   if (!Array.isArray(v) || !v.length || v.length > 60) throw new Erro(400, "Lista de arquivos inválida.");
   return v.map((a) => {
-    if (!a || !ehSha(a.sha) || !["ifc", "frag", "meta"].includes(a.tipo) || !Number.isInteger(a.tamanho) || a.tamanho < 1) throw new Erro(400, "Lista de arquivos inválida.");
+    if (!a || !ehSha(a.sha) || !["ifc", "frag", "meta", "zip"].includes(a.tipo) || !Number.isInteger(a.tamanho) || a.tamanho < 1) throw new Erro(400, "Lista de arquivos inválida.");
     if (a.tamanho > limite) throw new Erro(413, `Um dos arquivos passa do limite de ${Math.round(limite / 1048576)} MB deste servidor.`);
     return { sha: a.sha, tipo: a.tipo, tamanho: a.tamanho };
   });

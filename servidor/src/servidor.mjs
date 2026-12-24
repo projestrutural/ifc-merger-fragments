@@ -37,7 +37,7 @@ export async function criarServidor(cfg, { exigirNaRede = false, buscar } = {}) 
     }
     if (rota === "entrar" && m === "POST") return json(res, { ok: true }, 200, { "Set-Cookie": equipe.entrar(req, (await corpo(req, 4096)).senha) });
     if (rota === "links" && m === "POST") { eq(); return json(res, await links.criar(await corpo(req, 40 * 1024 * 1024))); }
-    if (p[0] === "links" && p.length === 2 && m === "GET") return json(res, await links.abrir(p[1]));
+    if (p[0] === "links" && p.length === 2 && m === "GET") return json(res, { ...(await links.abrir(p[1])), aoVivo: vivo.ativas(p[1]).length > 0 });
     if (p[0] === "links" && p.length === 3 && m === "POST") {
       const b = await corpo(req, 65_536);
       if (p[2] === "concluir") { await links.concluir(p[1], b.apagar); return json(res, { ok: true }); }

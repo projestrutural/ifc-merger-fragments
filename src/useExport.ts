@@ -17,6 +17,8 @@ import type { Model } from "./model";
 interface Args {
   viewer: MutableRefObject<Viewer | null>; models: Model[]; modelsRef: MutableRefObject<Model[]>; say: (t: string, k?: "ok" | "warn" | "err") => void;
   title: string; getSketches: () => Sketch[]; reviews: ReviewEntry[]; reviewTopics: (l: ReviewEntry[], step?: (m: string) => void) => Promise<BcfTopic[]>; wasm: string;
+  /** Offers a download link through the server when this device cannot share the file; false when there is no server. */
+  offerLink?: (bytes: Uint8Array, name: string) => boolean;
   mergeGeo: (ids: string[]) => Promise<{ geo?: import("./lib/ifc-merge").GeoRef; pts: Record<string, [number, number, number, number][]> }>;
 }
 const s = (ms: number) => `${(ms / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} s`;
@@ -117,7 +119,7 @@ export function useExport(a: Args) {
   const sendBytes = (bytes: Uint8Array, name: string) => {
     void shareFileDirect(bytes, name).then((r) => {
       if (r === "shared") say(`📤 ${name} enviado pelo compartilhamento do aparelho.`);
-      else if (r === "unsupported") say(`Este navegador não permite enviar o arquivo direto para outro aplicativo. Use Baixar e envie o arquivo salvo. (O link de 30 dias do IFC Merger Online precisa do servidor dele.)`, "warn");
+      else if (r === "unsupported" && !a.offerLink?.(bytes, name)) say(`Este navegador não permite enviar o arquivo direto para outro aplicativo. Use Baixar e envie o arquivo salvo.`, "warn");
     });
   };
   const extras = a.getSketches().length + a.reviews.length;

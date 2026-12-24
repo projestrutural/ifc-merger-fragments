@@ -7,6 +7,8 @@ import { useExport } from "./useExport";
 import { sha256Of } from "./lib/sha256";
 import { findLive, useShare } from "./server/useShare";
 import ShareDialog from "./server/ShareDialog";
+import SendLinkDialog, { FileLinkScreen } from "./server/SendLinkDialog";
+import { useServer } from "./server/context";
 import LiveBar from "./server/LiveBar";
 import { useTour, type TourHook } from "./server/useTour";
 import type { FloorPart } from "./server/useShare";
@@ -140,7 +142,7 @@ export default function App() {
   const [sheet, setSheet] = useState(() => !matchMedia("(max-width: 767px)").matches);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const inShare = useRef(new URLSearchParams(location.search).has("v"));
-  const [shareOpen, setShareOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false), [sendLink, setSendLink] = useState<{ bytes: Uint8Array; name: string } | null>(null), srvInfo = useServer().info;
 
   const say = useCallback((text: string, kind?: Log["kind"]) => setLog((l) => [...l.slice(-199), { t: now(), text, kind }]), []);
   const patch = useCallback((id: string, p: Partial<Model>) => setModels((ms) => ms.map((m) => (m.id === id ? { ...m, ...p } : m))), []);
@@ -166,7 +168,7 @@ export default function App() {
   }, [project.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [measureOn, setMeasureOn] = useState(false);
   const geoPick = useRef<((e: { clientX: number; clientY: number }) => Promise<boolean>) | null>(null);
-  const exp = useExport({ viewer, models, modelsRef, say, title: project.title, getSketches: () => worldSketchesRef.current, reviews: cmp.reviews, reviewTopics: cmp.reviewTopics, wasm: new URL("wasm/", base()).href, mergeGeo: geoS.mergeGeo });
+  const exp = useExport({ viewer, models, modelsRef, say, title: project.title, getSketches: () => worldSketchesRef.current, reviews: cmp.reviews, reviewTopics: cmp.reviewTopics, wasm: new URL("wasm/", base()).href, mergeGeo: geoS.mergeGeo, offerLink: (bytes, name) => { if (!srvInfo) return false; setSendLink({ bytes, name }); return true; } });
   // Models dim while the map menu or fit panel is open.
   useEffect(() => { for (const m of modelsRef.current) if (m.frag) void viewer.current?.setOpacity(m.id, Math.min(m.opacity, geoS.dim)); }, [geoS.dim]); // eslint-disable-line react-hooks/exhaustive-deps
   const { merged, merging } = exp;
@@ -768,7 +770,7 @@ export default function App() {
         {geoS.fit && geoS.geo?.show && <GeoFitPanel run={geoS.fitRun} geo={geoS.geo} onChange={(g) => { geoS.setGeoTurn(g); geoS.recenter(); }} onUndo={geoS.undoFit} onLog={say} onClose={() => geoS.setFit(false)}
           transp={geoS.transp} onTransp={geoS.setTransp} mapTransp={geoS.mapTransp} onMapTransp={geoS.setMapTransp} siteElev={geoS.siteElev} viewer={() => viewer.current} models={models} setPick={(f) => { geoPick.current = f; }} />}
         {!models.length && share.code && (
-          <div className="empty"><div className="drop share-msg" role="status">{share.openErr
+          <div className="empty"><div className="drop share-msg" role="status">{share.fileLink ? <FileLinkScreen link={share.fileLink} onFetch={share.fetchFileLink} /> : share.openErr
             ? <><b>Não foi possível abrir este link</b><span className="muted">{share.openErr}</span><a className="ghost" href={location.pathname}>Abrir o aplicativo</a></>
             : <><b>Abrindo a vista compartilhada…</b><span className="muted">Recebendo os modelos do servidor</span></>}</div></div>
         )}
@@ -955,10 +957,11 @@ export default function App() {
         </ToolDock>
 
         {measureOn && <MeasurePanel viewer={() => viewer.current} setPick={(f) => { geoPick.current = f; }} onClose={() => setMeasureOn(false)} onSave={(l) => { setSketches((x) => [...x, ...l.map((k) => ownSketch({ ...k, model: undefined }, k.model ?? null))]); say(`📏 ${l.length} medida(s) salva(s) como comentário.`); }} />}
-        <LogBox log={log} open={logOpen} setOpen={setLogOpen} />
+        {!share.live && <LogBox log={log} open={logOpen} setOpen={setLogOpen} />}
         <ViewNotices models={models} onGenerate={(m) => void generate3d(m)} onChoose={(m) => { setSel(m.id); setTab("elements"); setSheet(true); }} />
         {help && <HelpOverlay onClose={() => setHelp(false)} />}
       </main>
+      {sendLink && share.info && <SendLinkDialog info={share.info} file={sendLink} onCreate={(step) => share.createFileLink(sendLink.bytes, sendLink.name, step)} onClose={() => setSendLink(null)} />}
       {shareOpen && share.info && <ShareDialog info={share.info} count={models.filter((m) => m.frag).length} left={models.filter((m) => m.status === WAIT3D).length} busy={busy || models.some((m) => m.status !== "" && m.status !== WAIT3D && m.status !== "Falhou")} onClose={() => setShareOpen(false)}
         onCreate={(step, live) => share.create(step, live, project.id)} onDelete={share.remove} />}
       {projOpen && (

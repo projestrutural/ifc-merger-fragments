@@ -88,8 +88,21 @@ select teste.sou('ana@e');
 select public.sala_vaga(teste.g('sala'), 'sessao-da-ana-0001'); select teste.ok(public.sala_sincronizar(teste.g('sala'))->>'condutor' = teste.g('v1'), 'condutor presente não perde a vez');
 reset role; update merger.salas set visto = now() - interval '1 minute'; set role authenticated;
 select public.sala_vaga(teste.g('sala'), 'sessao-da-ana-0001'); select teste.ok(public.sala_sincronizar(teste.g('sala'))->>'condutor' = teste.g('ana'), 'condutor sumiu: volta para quem criou');
+select teste.ok((public.abrir_link(teste.g('link'))->>'aoVivo')::boolean, 'link avisa que há apresentação em andamento');
 select public.sala_encerrar(teste.g('sala'), 'sessao-da-ana-0001');
+select teste.ok(not (public.abrir_link(teste.g('link'))->>'aoVivo')::boolean, 'e deixa de avisar quando ela acaba');
 select teste.sou('v2'); select teste.ok(jsonb_array_length(public.abrir_link(teste.g('link'))->'cena'->'modelos') = 2, 'o link guarda o estado final'); select teste.ok(public.arquivo(teste.sha('b.ifc')) is not null, 'e os modelos que entraram na apresentação');
+-- link de download de um arquivo ("Enviar…")
+select teste.sou('ana@e');
+do $$ declare r jsonb := public.criar_link('Obra.zip', jsonb_build_array(jsonb_build_object('sha', teste.sha('pacote.zip'), 'tipo', 'zip', 'tamanho', 1000)), jsonb_build_object('arquivo', jsonb_build_object('sha', teste.sha('pacote.zip'), 'nome', ' Obra.zip '), 'modelos2', 1, 'vista', '{}'::jsonb));
+begin perform teste.envia(r); perform teste.s('dl', r->>'codigo'); perform teste.s('dlapagar', r->>'apagar'); end $$;
+select public.concluir_link(teste.g('dl'), teste.g('dlapagar'));
+select teste.nega('select public.criar_link(''x'', teste.lista(''a.ifc''), jsonb_build_object(''arquivo'', jsonb_build_object(''sha'', teste.sha(''outro''), ''nome'', ''x.ifc'')))', 'PT400', 'link de download só aponta para o arquivo enviado');
+select teste.nega('select public.criar_link(''x'', teste.lista(''a.ifc'', ''a.frag''), jsonb_build_object(''arquivo'', jsonb_build_object(''sha'', teste.sha(''a.ifc''), ''nome'', ''x.ifc'')))', 'PT400', 'link de download leva um arquivo só');
+select teste.nega('select public.criar_link(''x'', teste.lista(''a.ifc''), jsonb_build_object(''arquivo'', jsonb_build_object(''sha'', teste.sha(''a.ifc''), ''nome'', ''../x.ifc'')))', 'PT400', 'nome do arquivo sem pastas');
+select teste.sou('v3'); select teste.ok(public.abrir_link(teste.g('dl'))->'cena' = jsonb_build_object('arquivo', jsonb_build_object('sha', teste.sha('pacote.zip'), 'nome', 'Obra.zip')), 'link de download abre só com o arquivo');
+select teste.ok(public.arquivo(teste.sha('pacote.zip')) is not null, 'quem abriu o link baixa o arquivo');
+select teste.sou('ana@e'); select public.apagar_link(teste.g('dl'), teste.g('dlapagar'));
 -- reaproveitamento, cota e limpeza
 select teste.sou('ana@e');
 select teste.ok(jsonb_array_length(public.criar_link('2', teste.lista('a.ifc', 'a.frag'), teste.cena('a'))->'faltam') = 0, 'modelo já guardado não sobe de novo');
@@ -103,5 +116,5 @@ reset role; update merger.links set expira = now() - interval '1 second'; update
 select teste.sou('v2'); select teste.ok((select count(*) from storage.objects) = 0, 'link vencido fecha os arquivos na hora'); delete from storage.objects;
 select teste.nega('select public.limpar()', 'PT403', 'visitante não limpa');
 reset role; update auth.users set created_at = now() - interval '90 days' where email in ('v3', 'estranho@e'); set role authenticated;
-select teste.sou('ana@e'); do $$ declare l text[] := public.limpar(); begin perform teste.ok(cardinality(l) = 4, 'limpeza devolve os arquivos sem uso'); delete from storage.objects where name = any (l); end $$;
+select teste.sou('ana@e'); do $$ declare l text[] := public.limpar(); begin perform teste.ok(cardinality(l) = 5, 'limpeza devolve os arquivos sem uso'); delete from storage.objects where name = any (l); end $$;
 reset role; select teste.ok((select count(*) from storage.objects) = 0, 'espaço liberado'); select teste.ok(not exists (select 1 from auth.users where email = 'v3') and (select count(*) from auth.users) = 4, 'só visitantes antigos são removidos'); drop schema teste cascade;

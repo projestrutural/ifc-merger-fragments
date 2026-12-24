@@ -10,8 +10,15 @@ export function lerTour(t, permitidos) {
   if (typeof t !== "object" || typeof t.id !== "string" || !/^[\w-]{4,40}$/.test(t.id) || !Array.isArray(t.modelos) || !t.modelos.length || t.modelos.length > 20 || !t.modelos.every((m) => m && permitidos.has(m.sha))) throw new Erro(400, "O Tour virtual cita um modelo que não foi enviado.");
   return t;
 }
+/** Link de download de um arquivo só (o IFC gerado ou o pacote .zip), para o "Enviar…": a cena leva apenas o arquivo. */
+function lerArquivo(v, permitidos) {
+  const a = v.arquivo, nome = typeof a?.nome === "string" ? a.nome.trim() : "";
+  if (v.modelos !== undefined || !a || typeof a !== "object" || !ehSha(a.sha) || !permitidos.has(a.sha) || permitidos.size !== 1 || !nome || nome.length > 200 || /[\\/]/.test(nome)) throw new Erro(400, "O arquivo do link veio inválido.");
+  return { sha: a.sha, nome };
+}
 /** Só as partes conhecidas da cena, com cada modelo apontando para arquivos autorizados. */
 export function lerCena(v, permitidos) {
+  if (v && typeof v === "object" && v.arquivo !== undefined) return { arquivo: lerArquivo(v, permitidos) };
   if (!v || typeof v !== "object" || !Array.isArray(v.modelos) || !v.modelos.length) throw new Erro(400, "A cena veio vazia ou inválida.");
   const c = {};
   for (const k of PARTES) if (v[k] !== undefined) c[k] = v[k];

@@ -20,6 +20,9 @@ export default function LiveBar({ tour, share, inputs, selKey, setCamera, getSel
 }) {
   const s = share.live, code = share.code ?? s?.code;
   const [dialog, setDialog] = useState<null | "join" | "room">(null);
+  // A link opened while its presentation is running asks for the access code at once.
+  const askedPin = useRef(false);
+  useEffect(() => { if (share.liveRunning && !s && !askedPin.current) { askedPin.current = true; setDialog("join"); } }, [share.liveRunning, s]);
   const [name, setName] = useState(() => { try { return localStorage.getItem(NAME) ?? ""; } catch { return ""; } });
   const [pin, setPin] = useState(""), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
   const [on, setOn] = useState(false), [me, setMe] = useState(""), [leader, setLeader] = useState<string | null>(null), [people, setPeople] = useState<Person[]>([]);

@@ -52,6 +52,17 @@ test("link: criar, enviar em partes, abrir, baixar e apagar", async () => {
   assert.equal((await pede(`links/${l.codigo}/apagar`, { apagar: l.apagar })).status, 200);
   assert.equal((await pede(`links/${l.codigo}`)).status, 404);
 });
+test("link de download de um arquivo (Enviar…): só o arquivo, um só, nome sem pastas", async () => {
+  const z = randomBytes(4000), lista = [{ sha: sha(z), tipo: "zip", tamanho: z.length }];
+  assert.equal((await pede("links", { titulo: "Obra.zip", arquivos: lista, cena: { arquivo: { sha: sha(randomBytes(8)), nome: "x.zip" } } })).status, 400);
+  assert.equal((await pede("links", { titulo: "Obra.zip", arquivos: lista, cena: { arquivo: { sha: sha(z), nome: "../x.zip" } } })).status, 400);
+  const { v } = await pede("links", { titulo: "Obra.zip", arquivos: lista, cena: { arquivo: { sha: sha(z), nome: " Obra.zip " }, vista: {} } });
+  assert.equal((await envia(z, v.envio, true)).v.pronto, true);
+  assert.equal((await pede(`links/${v.codigo}/concluir`, { apagar: v.apagar })).status, 200);
+  assert.deepEqual((await pede(`links/${v.codigo}`)).v.cena, { arquivo: { sha: sha(z), nome: "Obra.zip" } });
+  const f = await fetch(`${base}/arquivos/${sha(z)}`, { headers: { "x-link": v.codigo } });
+  assert.deepEqual(Buffer.from(await f.arrayBuffer()), gzipSync(z));
+});
 test("arquivo repetido não é enviado de novo; link sem todos os arquivos não abre", async () => {
   const a = await link(), novo = randomBytes(100);
   const { v } = await pede("links", { arquivos: arqs(a.ifc, novo), cena: { modelos: [modelo(a.ifc, novo)] } });

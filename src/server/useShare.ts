@@ -12,6 +12,7 @@ import { parseReviews } from "../lib/review";
 import { parseGeo, type Geo } from "../lib/geo";
 import type { SectionState } from "../SectionPanel";
 import { sha256Of } from "../lib/sha256";
+import { downloadBlob } from "../lib/download";
 import { api, downloadFile, uploadFile, type Access, type FileRef } from "./api";
 import { ownLinks, saveOwnLinks, type Created, type OwnLink } from "./ShareDialog";
 import { useServer } from "./context";
@@ -27,6 +28,8 @@ export interface Parts { modelos?: SceneModel[]; corte?: SectionState | null; ra
 export interface FloorPart { piso: FloorState; tex?: FloorTex & Pick<TexShare, "simples" | "cor"> }
 export interface LiveSession { code: string; id: string; chave: string; expira: string; sessao: string; dono?: string; pin?: string; projeto?: string }
 export interface Sel { sha: string; id: number }
+/** A download link ("Enviar…"): the generated IFC or the package, nothing to show in 3D. */
+export interface FileLink { nome: string; sha: string; expira: string }
 
 interface Known { frag: Blob; sha: string; fragSha: string; metaSha?: string; metaBlob?: Blob; /** already on the server */ up: boolean }
 interface Args {
@@ -57,7 +60,7 @@ export function useShare(a: Args) {
   const ar = useRef(a); ar.current = a;
   const [code, setCode] = useState<string | null>(codeInUrl);
   const [opening, setOpening] = useState(!!codeInUrl()), [openErr, setOpenErr] = useState("");
-  const [live, setLive] = useState<LiveSession | null>(null);
+  const [live, setLive] = useState<LiveSession | null>(null), [fileLink, setFileLink] = useState<FileLink | null>(null), [liveRunning, setLiveRunning] = useState(false);
   const known = useRef(new Map<string, Known>());
   const [rev, setRev] = useState(0); const bump = () => setRev((n) => n + 1);
   const ifcChain = useRef<Promise<void>>(Promise.resolve());
@@ -132,6 +135,24 @@ export function useShare(a: Args) {
     saveOwnLinks(ownLinks().filter((o) => o.code !== l.code)); ar.current.say("🗑️ Link apagado.");
   };
 
+  /** "Enviar…" when this device cannot hand the file to another app: the file goes to the server and a download link comes back. */
+  const createFileLink = async (bytes: Uint8Array, name: string, step: (t: string) => void): Promise<OwnLink> => {
+    step("Identificando o arquivo…");
+    const blob = new Blob([bytes as BlobPart]), f = { sha: await sha256Of(blob), tipo: (/\.zip$/i.test(name) ? "zip" : "ifc") as FileRef["tipo"], tamanho: blob.size, blob, name };
+    const r = await srv.team<{ codigo: string; apagar: string; expira: string; envio: string; faltam: string[] }>("links", { titulo: name, arquivos: refs([f]), cena: { arquivo: { sha: f.sha, nome: name } } });
+    const link: OwnLink = { code: r.codigo, del: r.apagar, title: `📤 ${name}`, made: new Date().toISOString(), expires: r.expira };
+    try { await send([f], r, step); step("Finalizando…"); await api(`links/${link.code}/concluir`, { apagar: link.del }); }
+    catch (e) { void api(`links/${link.code}/apagar`, { apagar: link.del }).catch(() => undefined); throw e; }
+    saveOwnLinks([link, ...ownLinks()]);
+    ar.current.say(`🔗 Link de download de ${name} criado (vale ${srv.info?.diasLink ?? 30} dias).`, "ok");
+    return link;
+  };
+  /** Receives the file of a download link and saves it on this device. */
+  const fetchFileLink = async (onPct: (pct: number) => void) => {
+    if (!fileLink || !code) return;
+    downloadBlob(await downloadFile(fileLink.sha, { code }, onPct), fileLink.nome);
+  };
+
   // ---- receiving ----
   /** The IFC files come after the 3D is on the screen; merge, materials and "Salvar cópia" wait for them. */
   const ensureIfc = useCallback(async () => {
@@ -199,13 +220,14 @@ export function useShare(a: Args) {
     if (!srv.info) { setOpening(false); setOpenErr("O servidor deste link não respondeu. Confira a internet e tente de novo em alguns minutos."); return; }
     void (async () => {
       try {
-        const r = await api<{ titulo: string; expira: string; cena: Parts & { vista: CameraView | null } }>(`links/${code}`);
+        const r = await api<{ titulo: string; expira: string; cena: Parts & { vista: CameraView | null; arquivo?: { sha: string; nome: string } }; aoVivo?: boolean }>(`links/${code}`);
+        if (r.cena.arquivo) { setFileLink({ ...r.cena.arquivo, expira: r.expira }); setOpening(false); return; }
         ar.current.setTitle(r.titulo);
         await applyParts(r.cena, { code }, false);
         const c = camera(), v = r.cena.vista;
         if (v && c) setTimeout(() => { const g = fitAspect(v, c.aspect ?? 1, c.fov ?? 45); ar.current.viewer.current?.setView(g.position, g.target); }, 300);
         ar.current.say(`🔗 Vista compartilhada aberta (vale até ${new Date(r.expira).toLocaleDateString("pt-BR")}). Para guardar no seu navegador: Projetos → Salvar cópia nos meus projetos.`, "ok");
-        const s = findLive((x) => x.code === code); if (s) setLive(s);
+        const s = findLive((x) => x.code === code); if (s) setLive(s); else if (r.aoVivo) setLiveRunning(true);
       } catch (e) { setOpenErr(e instanceof Error ? e.message : "Não foi possível abrir o link."); }
       setOpening(false);
     })();
@@ -228,7 +250,7 @@ export function useShare(a: Args) {
     if (r.faltam.length) ar.current.say(`✅ ${m.name} enviado; os participantes vão recebê-lo.`, "ok");
   };
   const selOf = (p: { modelId: string; localId: number } | null): Sel | null => { const m = p && ar.current.modelsRef.current.find((x) => x.id === p.modelId), k = m && upOf(m); return k ? { sha: k.sha, id: p!.localId } : null; };
-  return { info: srv.info, code, opening, openErr, live, setLive, rev, create, remove, start, join, endLive, ensureIfc, leaveShare, camera, parts, applyLive, pending, loading, sendModel, selOf, modelIdOf };
+  return { info: srv.info, code, opening, openErr, fileLink, createFileLink, fetchFileLink, liveRunning, live, setLive, rev, create, remove, start, join, endLive, ensureIfc, leaveShare, camera, parts, applyLive, pending, loading, sendModel, selOf, modelIdOf };
 }
 export type Share = ReturnType<typeof useShare>;
 const newSession = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
