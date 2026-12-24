@@ -4,17 +4,38 @@ import { api, ApiError, findServer, type ServerInfo } from "./api";
 interface Ctx {
   /** null: no server behind this page (or still looking, see `ready`). */
   info: ServerInfo | null; ready: boolean;
-  /** Call that only the team may make: asks for the team password when needed (from outside the office) and repeats. */
+  /** Call that needs an account (Supabase) or the team password (local server, from outside the office): asks when needed and repeats. */
   team: <T>(path: string, body?: unknown, method?: string) => Promise<T>;
+  /** Supabase: reads again how many links the account made; `leave` signs out. */
+  refresh: () => Promise<void>; leave: () => Promise<void>; signIn: () => void;
 }
-const C = createContext<Ctx>({ info: null, ready: true, team: () => Promise.reject(new Error("Sem servidor.")) });
+const none = () => Promise.reject(new Error("Sem servidor."));
+const C = createContext<Ctx>({ info: null, ready: true, team: none, refresh: none, leave: none, signIn: () => undefined });
 export const useServer = () => useContext(C);
+
+/** What the links of the account e-mails bring back in the address (#type=signup…, #type=recovery…, #error=…). Read once, and taken off the address at once. */
+const landed = (() => {
+  const q = new URLSearchParams(location.hash.slice(1)), type = q.get("type"), error = q.get("error_code") ?? q.get("error");
+  if (!error && !(q.get("access_token") && (type === "signup" || type === "recovery"))) return null;
+  history.replaceState(null, "", location.pathname + location.search);
+  return error ? { type: "error" as const } : type === "recovery" ? { type, acesso: q.get("access_token")!, renova: q.get("refresh_token") ?? "" } : { type: "signup" as const };
+})();
+type Mode = "entrar" | "criar" | "esqueci" | "nova";
+const MIN = 8;
 
 export function ServerProvider({ children }: { children: ReactNode }) {
   const [info, setInfo] = useState<ServerInfo | null>(null), [ready, setReady] = useState(false);
-  const [asking, setAsking] = useState(false), [pw, setPw] = useState(""), [mail, setMail] = useState(() => { try { return localStorage.getItem("ifm-equipe-email") ?? ""; } catch { return ""; } }), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false), [mode, setMode] = useState<Mode>("entrar"), [pw, setPw] = useState(""), [mail, setMail] = useState(() => { try { return localStorage.getItem("ifm-equipe-email") ?? ""; } catch { return ""; } });
+  const [err, setErr] = useState(""), [note, setNote] = useState(""), [resend, setResend] = useState(false), [busy, setBusy] = useState(false);
   const waiting = useRef<((ok: boolean) => void)[]>([]);
-  useEffect(() => { void findServer().then((i) => { setInfo(i); setReady(true); }); }, []);
+  const refresh = useCallback(async () => { const i = await api<ServerInfo>("conta").catch(() => null); if (i) setInfo(i); }, []);
+  const go = (m: Mode) => { setMode(m); setErr(""); setNote(""); setResend(false); setPw(""); };
+  useEffect(() => {
+    void findServer().then((i) => {
+      setInfo(i); setReady(true); if (!i?.nuvem || !landed) return;
+      setAsking(true); if (landed.type === "recovery") setMode("nova"); else if (landed.type === "signup") setNote("✅ E-mail confirmado. Entre com a sua senha."); else setErr("Este link venceu ou já foi usado. Entre com a sua senha ou peça outro.");
+    });
+  }, []);
   const team = useCallback(async <T,>(path: string, body?: unknown, method?: string): Promise<T> => {
     try { return await api<T>(path, body, method); }
     catch (e) {
@@ -24,25 +45,52 @@ export function ServerProvider({ children }: { children: ReactNode }) {
       return api<T>(path, body, method);
     }
   }, []);
-  const finish = (ok: boolean) => { setAsking(false); setPw(""); setErr(""); waiting.current.splice(0).forEach((r) => r(ok)); };
-  const enter = async () => {
-    setBusy(true); setErr("");
-    try { await api("entrar", { senha: pw, email: mail }); try { if (info?.nuvem) localStorage.setItem("ifm-equipe-email", mail.trim()); } catch { /* private mode */ } setInfo((i) => (i ? { ...i, equipe: true } : i)); finish(true); } catch (e) { setErr(e instanceof Error ? e.message : "Falhou."); }
-    setBusy(false);
-  };
+  const finish = (ok: boolean) => { setAsking(false); go("entrar"); waiting.current.splice(0).forEach((r) => r(ok)); };
+  const cloud = !!info?.nuvem, email = mail.trim();
+  const entered = async () => { try { if (cloud) localStorage.setItem("ifm-equipe-email", email); } catch { /* private mode */ } if (cloud) await refresh(); else setInfo((i) => (i ? { ...i, equipe: true } : i)); finish(true); };
+  const run = async (f: () => Promise<void>) => { setBusy(true); setErr(""); setNote(""); try { await f(); } catch (e) { setErr(e instanceof Error ? e.message : "Falhou."); setResend(e instanceof Error && /não foi confirmado/.test(e.message)); } setBusy(false); };
+  const submit = () => run(async () => {
+    if (mode === "entrar") { await api("entrar", { senha: pw, email }); await entered(); }
+    else if (mode === "criar") {
+      const r = await api<{ entrou: boolean }>("conta/criar", { senha: pw, email }); if (r.entrou) { await entered(); return; }
+      try { localStorage.setItem("ifm-equipe-email", email); } catch { /* private mode */ }
+      go("entrar"); setNote(`📧 Enviamos uma mensagem para ${email}. Abra o link dela para confirmar e depois entre aqui com a sua senha. Se não chegar, olhe o spam.`); setResend(true);
+    } else if (mode === "esqueci") { await api("conta/esqueci", { email }); go("entrar"); setNote(`📧 Se ${email} tiver conta, chega uma mensagem com o link para trocar a senha.`); }
+    else if (landed?.type === "recovery") { await api("conta/nova-senha", { senha: pw, acesso: landed.acesso, renova: landed.renova }); await refresh(); finish(true); }
+  });
+  const leave = useCallback(async () => { await api("conta/sair", {}); await refresh(); }, [refresh]);
+  const title = !cloud ? "🔒 Senha da equipe" : { entrar: "🔒 Entrar", criar: "👤 Criar conta", esqueci: "🔑 Trocar a senha", nova: "🔑 Escolha uma senha nova" }[mode], fresh = mode === "criar" || mode === "nova";
   return (
-    <C.Provider value={{ info, ready, team }}>
+    <C.Provider value={{ info, ready, team, refresh, leave, signIn: () => setAsking(true) }}>
       {children}
-      {asking && <div className="modal" style={{ zIndex: 80 }} role="dialog" aria-modal="true" aria-label="Senha da equipe">
-        <form className="card modal-box" onSubmit={(e) => { e.preventDefault(); void enter(); }}>
-          <h3>🔒 {info?.nuvem ? "Entrar com a conta da equipe" : "Senha da equipe"}</h3>
-          {info?.nuvem ? <><p className="muted small">Criar links, apresentar e usar a IA pedem a conta da equipe. Quem só recebe um link não precisa de conta.</p>
-            <input type="email" aria-label="E-mail" placeholder="E-mail" autoComplete="username" autoFocus={!mail} value={mail} onChange={(e) => setMail(e.target.value)} /></> : <p className="muted small">Fora da rede do escritório, criar links, apresentar e usar a IA pedem a senha da equipe. Este aparelho fica liberado por 30 dias.</p>}
-          <input type="password" aria-label="Senha da equipe" autoComplete="current-password" placeholder={info?.nuvem ? "Senha" : undefined} autoFocus={!info?.nuvem || !!mail} value={pw} onChange={(e) => setPw(e.target.value)} />
+      {asking && <div className="modal" style={{ zIndex: 80 }} role="dialog" aria-modal="true" aria-label={cloud ? "Conta" : "Senha da equipe"}>
+        <form className="card modal-box" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+          <h3>{title}</h3>
+          {!cloud ? <p className="muted small">Fora da rede do escritório, criar links, apresentar e usar a IA pedem a senha da equipe. Este aparelho fica liberado por 30 dias.</p>
+            : note ? <p role="status" className="small">{note}</p>
+            : mode === "entrar" ? <p className="muted small">Para criar links e apresentar, use a sua conta. Quem só recebe um link não precisa de conta.</p>
+            : mode === "criar" ? <p className="muted small">Use o seu e-mail. Cada conta começa com <b>1 link</b>; para criar mais, peça a liberação ao administrador.</p>
+            : mode === "esqueci" ? <p className="muted small">Enviamos um link para você escolher outra senha.</p> : null}
+          {cloud && mode !== "nova" && <input type="email" required aria-label="E-mail" placeholder="E-mail" autoComplete="username" autoFocus={!mail} value={mail} onChange={(e) => setMail(e.target.value)} />}
+          {mode !== "esqueci" && <input key={mode} type="password" aria-label={cloud ? "Senha" : "Senha da equipe"} autoComplete={fresh ? "new-password" : "current-password"} placeholder={!cloud ? undefined : fresh ? `Senha (${MIN} caracteres ou mais)` : "Senha"} autoFocus={!cloud || !!mail} value={pw} onChange={(e) => setPw(e.target.value)} />}
           {err && <p role="alert" className="err-text small">{err}</p>}
-          <div className="row-btns end"><button type="button" className="ghost-btn" onClick={() => finish(false)}>Cancelar</button><button className="primary sm" disabled={!pw || busy || (!!info?.nuvem && !mail.trim())}>Entrar</button></div>
+          <div className="row-btns end"><button type="button" className="ghost-btn" onClick={() => finish(false)}>Cancelar</button><button className="primary sm" disabled={busy || (mode !== "esqueci" && (!pw || (fresh && pw.length < MIN))) || (cloud && mode !== "nova" && !email)}>{busy ? "Aguarde…" : { entrar: "Entrar", criar: "Criar conta", esqueci: "Enviar link", nova: "Salvar senha" }[mode]}</button></div>
+          {cloud && mode !== "nova" && <div className="row-btns">
+            {mode === "entrar" ? <button type="button" className="ghost-btn" onClick={() => go("criar")}>Criar conta</button> : <button type="button" className="ghost-btn" onClick={() => go("entrar")}>Já tenho conta</button>}
+            {resend ? <button type="button" className="ghost-btn" disabled={busy || !email} onClick={() => void run(async () => { await api("conta/reenviar", { email }); setNote(`📧 Mensagem enviada de novo para ${email}.`); })}>Enviar de novo</button>
+              : mode === "entrar" && <button type="button" className="ghost-btn" onClick={() => go("esqueci")}>Esqueci a senha</button>}
+          </div>}
         </form>
       </div>}
     </C.Provider>
   );
 }
+/** Which account is in use and how many links it can still make (Supabase only). */
+export function AccountLine() {
+  const { info, leave, signIn } = useServer(); if (!info?.nuvem) return null;
+  if (!info.email) return <p className="muted small account-line">Para criar um link, entre ou crie uma conta com o seu e-mail. <button type="button" className="ghost-btn" onClick={signIn}>Entrar ou criar conta</button></p>;
+  return <p className="muted small account-line"><span>👤 {info.email}{info.equipe ? " · equipe" : ` · links criados: ${info.linksCriados ?? 0} de ${info.limiteLinks ?? 1}`}</span> <button type="button" className="ghost-btn" onClick={() => void leave()}>Sair</button></p>;
+}
+/** The account has no links left to make. */
+export const noLinksLeft = (i: ServerInfo | null) => !!i?.nuvem && !!i.email && !i.equipe && (i.linksCriados ?? 0) >= (i.limiteLinks ?? 1);
+export const NO_LINKS = "Sua conta já criou os links permitidos. Peça ao administrador a liberação de mais links.";

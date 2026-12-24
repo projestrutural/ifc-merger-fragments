@@ -117,4 +117,35 @@ select teste.sou('v2'); select teste.ok((select count(*) from storage.objects) =
 select teste.nega('select public.limpar()', 'PT403', 'visitante não limpa');
 reset role; update auth.users set created_at = now() - interval '90 days' where email in ('v3', 'estranho@e'); set role authenticated;
 select teste.sou('ana@e'); do $$ declare l text[] := public.limpar(); begin perform teste.ok(cardinality(l) = 5, 'limpeza devolve os arquivos sem uso'); delete from storage.objects where name = any (l); end $$;
-reset role; select teste.ok((select count(*) from storage.objects) = 0, 'espaço liberado'); select teste.ok(not exists (select 1 from auth.users where email = 'v3') and (select count(*) from auth.users) = 4, 'só visitantes antigos são removidos'); drop schema teste cascade;
+reset role; select teste.ok((select count(*) from storage.objects) = 0, 'espaço liberado');
+-- contas próprias: um link cada, até o administrador liberar mais
+insert into auth.users (email, email_confirmed_at) values ('conta@e', now()), ('outra@e', now());
+select teste.ok((select limite_links = 1 and links_criados = 0 from merger.contas where email = 'conta@e'), 'conta nova aparece na tabela com 1 link');
+set role authenticated; select teste.sou('estranho@e');
+select teste.nega('select public.criar_link(''t'', teste.lista(''k.ifc'', ''k.frag''), teste.cena(''k''))', 'PT403', 'e-mail sem confirmar não cria link');
+select teste.sou('conta@e');
+select teste.ok(public.minha_conta() @> '{"equipe":false,"limiteLinks":1,"linksCriados":0,"email":"conta@e"}', 'a conta vê o próprio limite');
+do $$ declare r jsonb := public.criar_link('parou no meio', teste.lista('k.ifc', 'k.frag'), teste.cena('k')); begin null; end $$;
+do $$ declare r jsonb := public.criar_link('Meu', teste.lista('k.ifc', 'k.frag'), teste.cena('k')); begin perform teste.envia(r); perform teste.s('k', r->>'codigo'), teste.s('kapagar', r->>'apagar'); perform public.concluir_link(r->>'codigo', r->>'apagar'); perform public.concluir_link(r->>'codigo', r->>'apagar'); end $$;
+select teste.ok(public.minha_conta()->>'linksCriados' = '1', 'tentativa interrompida e repetição não gastam a vez');
+select teste.nega('select public.criar_link(''t'', teste.lista(''k.ifc'', ''k.frag''), teste.cena(''k''))', 'PT409', 'segundo link é recusado');
+select teste.nega('select public.vez_da_ia()', 'PT403', 'conta própria não usa a IA'); select teste.nega('select public.classificacoes()', 'PT403', 'nem as classificações da equipe');
+select teste.nega('update merger.contas set limite_links = 99', '42501', 'a conta não muda o próprio limite'); select teste.nega('select merger.liberar_links(''conta@e'', 99)', '42501', 'nem chama a liberação');
+select teste.ok(public.comecar_apresentacao(teste.g('k')) ? 'pin', 'apresenta o próprio link');
+select teste.sou('outra@e'); select teste.nega('select public.comecar_apresentacao(teste.g(''k''))', 'PT403', 'mas não o de outra pessoa'); select teste.nega('select public.apagar_link(teste.g(''k''), '''')', 'PT404', 'nem apaga o de outra pessoa');
+select teste.ok((select count(*) from storage.objects) = 0, 'nem vê os arquivos dela');
+select teste.sou('v1'); select teste.ok(public.abrir_link(teste.g('k'))->>'titulo' = 'Meu', 'quem recebe abre sem conta');
+select teste.sou('ana@e'); select teste.ok(jsonb_array_length(public.criar_link('eq', teste.lista('k.ifc', 'k.frag'), teste.cena('k'))->'faltam') = 2, 'a equipe não reaproveita arquivo de conta de fora');
+do $$ declare r jsonb := public.criar_link('eq2', teste.lista('k.ifc', 'k.frag'), teste.cena('k')); begin perform teste.envia(r); perform public.concluir_link(r->>'codigo', r->>'apagar'); end $$;
+reset role; select teste.ok((select bool_and(confiavel) from merger.arquivos where sha in (teste.sha('k.ifc'), teste.sha('k.frag'))), 'e o envio dela passa a valer'); set role authenticated;
+select teste.sou('conta@e'); select public.apagar_link(teste.g('k'), '');
+select teste.nega('select public.criar_link(''t'', teste.lista(''k.ifc'', ''k.frag''), teste.cena(''k''))', 'PT409', 'apagar o link não devolve a vez');
+select teste.ok(cardinality(public.limpar()) = 2, 'a conta recebe para remover só os arquivos dela'); do $$ declare n int; begin delete from storage.objects; get diagnostics n = row_count; perform teste.ok(n = 2, 'e só remove os dela'); end $$;
+reset role; select teste.ok(merger.liberar_links('CONTA@e', 3) like '%3 link%', 'administrador libera mais links'); set role authenticated;
+select teste.sou('conta@e'); select teste.ok(public.criar_link('Dois', teste.lista('m.ifc', 'm.frag'), teste.cena('m')) ? 'codigo', 'conta liberada cria outro');
+reset role; update merger.contas set limite_mb = 1 where email = 'outra@e'; set role authenticated; select teste.sou('outra@e');
+select teste.nega('select public.criar_link(''t'', jsonb_build_array(jsonb_build_object(''sha'', teste.sha(''g.ifc''), ''tipo'', ''ifc'', ''tamanho'', 1000), jsonb_build_object(''sha'', teste.sha(''g.frag''), ''tipo'', ''frag'', ''tamanho'', 2000000)), teste.cena(''g''))', 'PT413', 'modelo maior que o espaço da conta');
+do $$ declare r jsonb := public.criar_link('mentiu', teste.lista('g.ifc', 'g.frag'), teste.cena('g')); a text := teste.sha('g.ifc') || '/' || (r->>'envio'); begin
+  insert into storage.objects (bucket_id, name, metadata) values ('modelos', a || '/0', '{"size":2000000}');
+  begin insert into storage.objects (bucket_id, name, metadata) values ('modelos', a || '/1', '{"size":2000000}'); raise exception 'FALHOU: passou do espaço declarando menos'; exception when insufficient_privilege then perform teste.ok(true, 'declarar um tamanho menor não contorna o espaço'); end; end $$;
+reset role; select teste.ok(not exists (select 1 from auth.users where email = 'v3') and (select count(*) from auth.users) = 6, 'só visitantes antigos são removidos'); drop schema teste cascade;

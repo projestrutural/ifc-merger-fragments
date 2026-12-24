@@ -76,7 +76,7 @@ export const PART4: Chapter[] = [
   },
   {
     id: "servidor", title: "Compartilhar, ao vivo e IA",
-    intro: "Recursos que dependem de um servidor: a nuvem (Supabase) ou o servidor da empresa (Raspberry Pi). Na nuvem, criar links, apresentar e usar a IA pedem a conta da equipe; quem recebe um link não precisa de conta.",
+    intro: "Recursos que dependem de um servidor: a nuvem (Supabase) ou o servidor da empresa (Raspberry Pi). Na nuvem, criar links e apresentar pedem uma conta, que qualquer pessoa cria com o próprio e-mail; a IA e as classificações salvas são só da equipe. Quem recebe um link não precisa de conta.",
     sections: [
       sec("ia-filtros", "Ajuda da IA nos filtros",
         steps("Na guia **Elementos**, abra **Ajuda da IA** e escreva o objetivo, ou escolha um dos prontos.", "Clique em **Sugerir** e leia o que a IA propõe desligar e por quê.", "Clique em **Aplicar sugestão** ou em **Descartar**. Nada muda antes disso."),
@@ -85,6 +85,11 @@ export const PART4: Chapter[] = [
       sec("ia-materiais", "Classificar com IA",
         p("Na guia **Materiais**, **Classificar com IA** propõe um grupo para os itens que ficaram sem grupo. O que você ou as regras já classificaram não muda. Passe o mouse sobre o item para ver o motivo e corrija na própria lista."),
         p("**Salvar classificação** guarda no servidor, e toda a equipe pode aplicá-la em outros modelos."),
+      ),
+      sec("conta", "Criar a sua conta",
+        p("Vale para a versão na nuvem. No servidor da empresa, entra-se com a senha da equipe."),
+        steps("Clique em **Compartilhar** e em **Entrar ou criar conta**.", "Clique em **Criar conta**, digite o seu e-mail e uma senha com 8 caracteres ou mais.", "Abra a mensagem que chega no e-mail e clique no link para confirmar.", "Volte ao aplicativo e entre com o e-mail e a senha."),
+        list("Cada conta começa com **1 link**. A janela **Compartilhar** mostra quantos você já criou.", "Apagar um link não devolve a vez. Para criar mais, peça a liberação ao administrador.", "Com a sua conta você também apresenta ao vivo o link que criou.", "**Esqueci a senha** envia um link para escolher outra."),
       ),
       sec("link-vista", "Link de vista",
         steps("Clique em **Compartilhar** e em **Criar link**.", "Clique em **Copiar link** e envie."),

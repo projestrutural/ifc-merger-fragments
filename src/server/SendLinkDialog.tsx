@@ -3,17 +3,20 @@
 import { useEffect, useState } from "react";
 import { CopyButton, linkUrl, type OwnLink } from "./ShareDialog";
 import type { ServerInfo } from "./api";
+import { AccountLine, NO_LINKS, noLinksLeft, useServer } from "./context";
 
 const mb = (n: number) => `${(n / 1024 / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB`;
 export default function SendLinkDialog({ info, file, onCreate, onClose }: {
   info: ServerInfo; file: { bytes: Uint8Array; name: string };
   onCreate: (step: (t: string) => void) => Promise<OwnLink>; onClose: () => void;
 }) {
+  const { refresh } = useServer(), spent = noLinksLeft(info);
   const [busy, setBusy] = useState(false), [step, setStep] = useState(""), [err, setErr] = useState(""), [link, setLink] = useState<OwnLink | null>(null);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !busy) onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose, busy]);
   const create = async () => {
     setBusy(true); setErr("");
     try { setLink(await onCreate(setStep)); } catch (e) { setErr(e instanceof Error ? e.message : "Não foi possível criar o link."); }
+    if (info.nuvem) await refresh();
     setBusy(false); setStep("");
   };
   const url = link ? linkUrl(link.code, info) : "";
@@ -27,7 +30,9 @@ export default function SendLinkDialog({ info, file, onCreate, onClose }: {
         {!link && <>
           <p className="muted small">Este aparelho não consegue passar o arquivo direto para outro aplicativo. Posso guardar o arquivo no servidor e criar um link de download para enviar por WhatsApp, e-mail etc.</p>
           <p className="warn-box small">O arquivo fica guardado enquanto o link valer ({info.diasLink} dias); qualquer pessoa com o link pode baixá-lo.</p>
-          <button className="primary sm wide" disabled={busy} onClick={() => void create()}>{busy ? step || "Preparando…" : "Guardar no servidor e criar link"}</button>
+          <AccountLine />
+          {spent && <p className="warn-box small">{NO_LINKS}</p>}
+          <button className="primary sm wide" disabled={busy || spent} onClick={() => void create()}>{busy ? step || "Preparando…" : "Guardar no servidor e criar link"}</button>
         </>}
         {link && <>
           <div className="share-url"><input readOnly value={url} aria-label="Link de download" onFocus={(e) => e.currentTarget.select()} /><CopyButton primary text={url} label="Copiar link" /></div>

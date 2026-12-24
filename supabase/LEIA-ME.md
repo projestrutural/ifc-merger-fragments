@@ -14,8 +14,21 @@ O banco, o espaço dos arquivos e a função `ia` já estão criados, e `public/
    ```sql
    select merger.incluir_na_equipe('pessoa@empresa.com.br', 'Nome');
    ```
-   Uma conta que não foi incluída aqui não cria links nem usa a IA.
+   A equipe cria links sem limite, usa a IA e salva classificações.
 4. **IA (opcional).** Em **Edge Functions → Secrets**, crie `IA_PROVEDOR` (`claude`, `openai`, `gemini` ou `compativel`), `IA_CHAVE` e `IA_MODELO` (dispensável com `claude`).
+5. **Endereço do aplicativo.** Em **Authentication → URL Configuration**, ponha `https://projestrutural.github.io/ifc-merger-fragments/` em **Site URL** e também em **Redirect URLs**. É para onde levam os links dos e-mails.
+6. **Envio de e-mails.** Em **Authentication → Emails → SMTP Settings**, ligue **Enable Custom SMTP** e preencha servidor, porta, usuário, senha e remetente de um e-mail da empresa. Sem isso, o Supabase só envia para quem faz parte da organização no painel, e outras pessoas não conseguem confirmar a conta. Mantenha **Confirm email** ligado.
+
+## Contas de fora da equipe
+
+Qualquer pessoa cria uma conta com o próprio e-mail e pode criar **1 link**. Para liberar mais, há dois caminhos:
+
+- **Table Editor**: escolha o esquema `merger`, abra a tabela `contas` e mude `limite_links` na linha da pessoa. `0` bloqueia.
+- **SQL Editor**: `select merger.liberar_links('pessoa@exemplo.com', 10);`
+
+`limite_links` é o total que a conta pode criar. `links_criados` mostra quantos ela já criou; apagar um link não devolve a vez.
+
+Cada conta tem 100 MB por link liberado (mude em `limite_mb`), e todas juntas ocupam até 500 MB, para sobrar espaço à equipe. Os padrões ficam em `merger.config`: `links_por_conta`, `mb_por_link` e `limite_contas_mb`.
 
 A chave em `nuvem.json` é pública por natureza. **Nunca** coloque ali a chave secreta (`sb_secret_…` ou `service_role`).
 
@@ -40,6 +53,7 @@ Execute os arquivos de `migrations/` em ordem no SQL Editor, publique a função
 ## Quem pode o quê
 
 - As tabelas ficam fora da API. O aplicativo só chama funções do banco, e cada uma confere quem está pedindo.
+- Uma conta só apaga e apresenta os links que criou, e não muda o próprio limite.
 - Um modelo só é baixado por quem abriu um link válido ou entrou na apresentação com o código.
 - Cada participante só fala no próprio canal, e os outros seguem apenas o canal de quem conduz.
 - Cinco códigos errados bloqueiam aquele link por 1 minuto.

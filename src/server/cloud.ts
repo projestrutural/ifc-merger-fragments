@@ -2,7 +2,8 @@
 // the screens do not know the difference. Address and publishable key come from public/nuvem.json; both are public by
 // design, and what each person may do is decided in the database (supabase/migrations).
 // Two sessions: a visitor one (anonymous, made on demand), which opens links and takes part in presentations, and the
-// team one (e-mail and password), which creates links, starts presentations and uses the AI.
+// person's account (e-mail and password), which creates links and starts presentations. Anyone can sign up and make as many
+// links as the administrator allows (one at first); accounts of the team have no limit and use the AI.
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import { sha256Of } from "../lib/sha256";
 import { ApiError, type Access, type Room, type ServerInfo } from "./api";
@@ -11,6 +12,16 @@ export interface CloudConfig { url: string; chave: string }
 const PART = 32 * 1024 * 1024; // the free plan refuses files above 50 MB
 const BUCKET = "modelos";
 const NET = "Sem conexão com o servidor. Confira a rede e tente de novo.";
+
+const HOME = () => new URL(".", document.baseURI).href;
+/** Messages of Supabase Auth, in the words of the app. */
+const authError = (e: { code?: string; status?: number; message: string }) => new ApiError(!e.status ? NET : ({
+  invalid_credentials: "E-mail ou senha incorretos.", email_not_confirmed: "Este e-mail ainda não foi confirmado. Abra a mensagem que enviamos ou peça outra abaixo.",
+  user_already_exists: "Este e-mail já tem conta. Use Entrar ou Esqueci a senha.", email_exists: "Este e-mail já tem conta. Use Entrar ou Esqueci a senha.",
+  weak_password: "Escolha uma senha mais forte, com 8 caracteres ou mais.", same_password: "A senha nova precisa ser diferente da anterior.", email_address_invalid: "Este e-mail não é válido.",
+  email_address_not_authorized: "O envio de e-mails ainda não foi ativado neste servidor. Avise o administrador.", over_email_send_rate_limit: "Muitos e-mails enviados agora. Tente de novo mais tarde.", over_request_rate_limit: "Muitas tentativas. Aguarde alguns minutos.",
+  signup_disabled: "A criação de contas está desligada. Fale com o administrador.", otp_expired: "Este link venceu ou já foi usado. Peça outro.",
+} as Record<string, string>)[e.code ?? ""] ?? (e.status >= 500 ? "O servidor não conseguiu enviar o e-mail agora. Tente mais tarde ou avise o administrador." : e.message), e.status ?? 0);
 
 export class Cloud {
   private visitor: SupabaseClient; private team: SupabaseClient; private entering: Promise<void> | null = null; private uploads = new Map<string, SupabaseClient>();
@@ -22,7 +33,7 @@ export class Cloud {
     const base = { servidor: "supabase", versao: "1", nuvem: true, ia: true, tour: true, tourUrl: "../ifc-visita-3d/", enderecoPublico: new URL(".", document.baseURI).href.replace(/\/$/, "") };
     const { data } = await this.team.auth.getSession();
     if (data.session) try { const a = await this.rpc<{ equipe: boolean; diasLink: number; limiteArquivoMB: number }>("minha_conta", {}, this.team); return { ...base, ...a }; } catch { /* asked again when needed */ }
-    return { ...base, equipe: false, diasLink: 30, limiteArquivoMB: 600 };
+    return { ...base, equipe: false, diasLink: 30, limiteArquivoMB: 600, email: null };
   }
   private async token(who: SupabaseClient): Promise<string> {
     let { data } = await who.auth.getSession();
@@ -30,7 +41,7 @@ export class Cloud {
       this.entering ??= who.auth.signInAnonymously().then(({ error }) => { if (error) throw new ApiError(error.status === 429 ? "Muitos acessos novos desta rede agora. Tente de novo em alguns minutos." : `Não foi possível entrar como visitante: ${error.message}`, error.status ?? 0); }).finally(() => { this.entering = null; });
       await this.entering; ({ data } = await who.auth.getSession());
     }
-    if (!data.session) throw new ApiError("Entre com a conta da equipe para continuar.", 403, true);
+    if (!data.session) throw new ApiError("Entre com a sua conta para continuar.", 403, true);
     return data.session.access_token;
   }
   async rpc<T>(name: string, args: Record<string, unknown> = {}, who = this.visitor): Promise<T> {
@@ -39,7 +50,7 @@ export class Cloud {
     if (error) {
       if (!status) throw new ApiError(NET, 0);
       const ours = /^PT\d{3}$/.test(error.code), st = ours ? Number(error.code.slice(2)) : status; if (!ours) console.error(`${name}:`, error);
-      throw new ApiError(ours ? error.message : `O servidor respondeu ${status}.`, st, who === this.team && (st === 401 || st === 403));
+      throw new ApiError(ours ? error.message : `O servidor respondeu ${status}.`, st, who === this.team && st === 401);
     }
     const v = data as T & { erro?: string; status?: number } | null; if (v && typeof v === "object" && typeof v.erro === "string") throw new ApiError(v.erro, v.status ?? 400);
     return v as T;
@@ -50,9 +61,21 @@ export class Cloud {
     const p = path.split("/"), ok = { ok: true } as T, t = this.team;
     if (path === "entrar") {
       const { error } = await t.auth.signInWithPassword({ email: String(body.email ?? "").trim(), password: String(body.senha ?? "") });
-      if (error) throw new ApiError(error.status === 400 ? "E-mail ou senha incorretos." : error.status ? error.message : NET, error.status ?? 0);
-      if (!(await this.rpc<{ equipe: boolean }>("minha_conta", {}, t)).equipe) { await t.auth.signOut({ scope: "local" }); throw new ApiError("Esta conta ainda não faz parte da equipe. Peça a quem administra o Supabase para incluí-la.", 403); }
-      return ok;
+      if (error) throw authError(error); return ok;
+    }
+    if (path === "conta") return await this.info() as T;
+    if (path === "conta/sair") { await t.auth.signOut({ scope: "local" }); return ok; }
+    const email = String(body.email ?? "").trim();
+    if (path === "conta/criar") {
+      const { data, error } = await t.auth.signUp({ email, password: String(body.senha ?? ""), options: { emailRedirectTo: HOME() } }); if (error) throw authError(error);
+      if (data.user && !data.user.identities?.length) throw authError({ code: "user_already_exists", status: 422, message: "" }); // Supabase hides it, so that nobody finds out who has an account
+      return { entrou: !!data.session } as T;
+    }
+    if (path === "conta/reenviar") { const { error } = await t.auth.resend({ type: "signup", email, options: { emailRedirectTo: HOME() } }); if (error) throw authError(error); return ok; }
+    if (path === "conta/esqueci") { const { error } = await t.auth.resetPasswordForEmail(email, { redirectTo: HOME() }); if (error) throw authError(error); return ok; }
+    if (path === "conta/nova-senha") {
+      const s = await t.auth.setSession({ access_token: String(body.acesso), refresh_token: String(body.renova) }); if (s.error) throw authError({ code: "otp_expired", status: 403, message: "" });
+      const { error } = await t.auth.updateUser({ password: String(body.senha ?? "") }); if (error) throw authError(error); return ok;
     }
     if (path === "links") { await this.sweep(); return this.keep(await this.rpc<T & { envio: string }>("criar_link", { p_titulo: body.titulo, p_arquivos: body.arquivos, p_cena: body.cena }, t), t); }
     if (p[0] === "links" && p.length === 2) return this.rpc<T>("abrir_link", { p_codigo: p[1] });
@@ -67,7 +90,7 @@ export class Cloud {
       let r: Response; const token = await this.token(t);
       try { r = await fetch(`${this.c.url}/functions/v1/ia/${p[1]}`, { method: "POST", headers: { Authorization: `Bearer ${token}`, apikey: this.c.chave, "Content-Type": "application/json" }, body: JSON.stringify(body) }); } catch { throw new ApiError("Não foi possível falar com a IA. Confira a rede e se a função “ia” foi publicada no Supabase.", 0); }
       const v = await r.json().catch(() => null) as (T & { erro?: string }) | null;
-      if (!r.ok || !v) throw new ApiError(v?.erro ?? (r.status === 404 ? "A função “ia” ainda não foi publicada no Supabase." : `O servidor respondeu ${r.status}.`), r.status, r.status === 401 || r.status === 403);
+      if (!r.ok || !v) throw new ApiError(v?.erro ?? (r.status === 404 ? "A função “ia” ainda não foi publicada no Supabase." : `O servidor respondeu ${r.status}.`), r.status, r.status === 401);
       return v;
     }
     throw new ApiError("Recurso não encontrado.", 404);
