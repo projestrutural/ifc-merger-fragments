@@ -7,6 +7,7 @@ import { useExport } from "./useExport";
 import { sha256Of } from "./lib/sha256";
 import { findLive, useShare } from "./server/useShare";
 import ShareDialog from "./server/ShareDialog";
+import ToolIcon from "./ToolIcon";
 import SendLinkDialog, { FileLinkScreen } from "./server/SendLinkDialog";
 import { useServer } from "./server/context";
 import LiveBar from "./server/LiveBar";
@@ -942,17 +943,17 @@ export default function App() {
           ? <>{snapNote ? <b className="snap">🧲 {snapNote} · </b> : null}Arraste no 3D para mover <b>{models.find((m) => m.id === sel)!.name}</b> na horizontal · <b>Shift</b> ao começar: na vertical · <b>Ctrl+Z</b> desfaz · <b>Esc</b> sai</>
           : <>Escolha na lista de modelos qual mover · <b>Esc</b> sai</>}</div>}
         <ToolDock>
-          <button className={exp.resultReady && exp.view === "models" ? "on" : ""} onClick={() => { setTab("models"); setSheet(true); exp.setView("models"); }}>Modelos</button>
-          {exp.resultReady && <button className={exp.view === "result" ? "on" : ""} aria-pressed={exp.view === "result"} onClick={() => exp.setView("result")}>Resultado</button>}
-          <button onClick={() => viewer.current?.fit()}>Enquadrar</button>
-          <button className={section ? "on" : ""} aria-pressed={!!section} onClick={toggleSection}>Caixa de corte</button>
-          <button className={moveOn ? "on" : ""} aria-pressed={moveOn} disabled={!models.length} onClick={() => setMoveOn((o) => !o)} title="Arraste um modelo no 3D para reposicioná-lo">Mover modelo</button>
-          <button className={drawOn ? "on" : ""} aria-pressed={drawOn} onClick={() => setDrawOn((d) => !d)}>Desenhar</button>
-          <button className={measureOn ? "on" : ""} aria-pressed={measureOn} disabled={!models.length} onClick={() => setMeasureOn((o) => !o)}>Medir</button>
+          <button className={exp.resultReady && exp.view === "models" ? "on" : ""} onClick={() => { setTab("models"); setSheet(true); exp.setView("models"); }}><ToolIcon name="modelos" />Modelos</button>
+          {exp.resultReady && <button className={exp.view === "result" ? "on" : ""} aria-pressed={exp.view === "result"} onClick={() => exp.setView("result")}><ToolIcon name="resultado" />Resultado</button>}
+          <button onClick={() => viewer.current?.fit()}><ToolIcon name="enquadrar" />Enquadrar</button>
+          <button className={section ? "on" : ""} aria-pressed={!!section} onClick={toggleSection}><ToolIcon name="corte" />Caixa de corte</button>
+          <button className={moveOn ? "on" : ""} aria-pressed={moveOn} disabled={!models.length} onClick={() => setMoveOn((o) => !o)} title="Arraste um modelo no 3D para reposicioná-lo"><ToolIcon name="mover" />Mover modelo</button>
+          <button className={drawOn ? "on" : ""} aria-pressed={drawOn} onClick={() => setDrawOn((d) => !d)}><ToolIcon name="desenhar" />Desenhar</button>
+          <button className={measureOn ? "on" : ""} aria-pressed={measureOn} disabled={!models.length} onClick={() => setMeasureOn((o) => !o)}><ToolIcon name="medir" />Medir</button>
           <TourButton inside={share.info?.tour ? tour.openMine : undefined} models={models} site={geoS.tourSite} project={project.title} projectId={project.id} sketches={sketches} say={say} />
           <Textures viewer={() => viewer.current} models={models} project={project.id} onShare={share.info ? setTexShare : undefined} />
           <ClashTool viewer={() => viewer.current} models={models} tint={tint} say={say} onSave={(l) => setSketches((x) => [...x, ...l])} />
-          <label className="check"><input type="checkbox" checked={tint} onChange={() => void applyTint(!tint)} /> Cor por modelo</label>
+          <label className="check"><input type="checkbox" checked={tint} onChange={() => void applyTint(!tint)} /><ToolIcon name="cor" />Cor por modelo</label>
           <ZenButton />
         </ToolDock>
 

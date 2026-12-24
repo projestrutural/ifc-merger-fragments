@@ -1,5 +1,6 @@
 // Resizable Log and side panel (IFC Merger Online: the Log grows by dragging its top edge; the side panel can be
 // hidden and its width dragged). Sizes stay in this browser.
+import ToolIcon from "./ToolIcon";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 
 const Manual = lazy(() => import("./ManualPage"));
@@ -78,5 +79,5 @@ export function ToolDock({ children }: { children: ReactNode }) {
 export function ZenButton() {
   const [on, setOn] = useState(false);
   useEffect(() => { document.body.classList.toggle("zen", on); }, [on]);
-  return <button className={`zen-btn ${on ? "on" : ""}`} aria-pressed={on} aria-label={on ? "Mostrar controles" : "Ampliar a vista"} title={on ? "Mostrar controles" : "Ampliar a vista"} onClick={() => setOn((v) => !v)}>{on ? "⤡" : "⤢"}</button>;
+  return <button className={`zen-btn ${on ? "on" : ""}`} aria-pressed={on} aria-label={on ? "Mostrar controles" : "Ampliar a vista"} title={on ? "Mostrar controles" : "Ampliar a vista"} onClick={() => setOn((v) => !v)}><ToolIcon name={on ? "reduzir" : "ampliar"} /></button>;
 }

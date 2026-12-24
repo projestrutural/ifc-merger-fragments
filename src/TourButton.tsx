@@ -2,6 +2,7 @@
 // project, already converted. Both apps are served from projestrutural.github.io, so they share this browser's storage:
 // the package goes into IndexedDB (format in lib/tour-link.ts, the same file as in the visit) and the visit opens with
 // ?tour=<id>. Nothing is uploaded, and each app keeps working on its own.
+import ToolIcon from "./ToolIcon";
 import type { Model } from "./model";
 import type { Sketch } from "./lib/sketch";
 import { dropOtherTours, putTour, TOUR_VERSION, type Tour, type TourModel } from "./lib/tour-link";
@@ -47,5 +48,5 @@ export default function TourButton({ inside, models, site, project, projectId, s
       say(`⚠️ Não foi possível preparar o Tour virtual: ${msg}`, "err");
     }
   };
-  return <button disabled={!shown.length} title={inside ? "Andar por dentro dos modelos" : "Andar por dentro dos modelos no IFC Visita 3D (abre em outra aba)"} onClick={() => void go()}>🚶 Tour virtual</button>;
+  return <button disabled={!shown.length} title={inside ? "Andar por dentro dos modelos" : "Andar por dentro dos modelos no IFC Visita 3D (abre em outra aba)"} onClick={() => void go()}><ToolIcon name="tour" />Tour virtual</button>;
 }

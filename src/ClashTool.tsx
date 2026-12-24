@@ -1,6 +1,7 @@
 // Clash detection ("Interferências"): elements of group A whose surfaces cross elements of group B.
 // Boxes first (fast), then the triangles of the elements whose boxes overlap, both in a worker. Each clash can be shown
 // (both elements lit, camera on the spot), ignored, or kept as a comment (a cloud), which then goes to the BCF.
+import ToolIcon from "./ToolIcon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import * as THREE from "three";
@@ -160,7 +161,7 @@ export default function ClashTool({ viewer, models, tint, say, onSave }: {
   );
   const stage = typeof document !== "undefined" ? document.querySelector(".stage") : null;
   return (<>
-    <button className={open ? "on" : ""} aria-pressed={open} disabled={!ready.length} onClick={() => setOpen((o) => !o)} title="Encontrar elementos que se cruzam entre modelos ou categorias">Interferências</button>
+    <button className={open ? "on" : ""} aria-pressed={open} disabled={!ready.length} onClick={() => setOpen((o) => !o)} title="Encontrar elementos que se cruzam entre modelos ou categorias"><ToolIcon name="interferencias" />Interferências</button>
     {open && stage && createPortal(
       <div className="card clash-panel" role="dialog" aria-label="Interferências" onClick={(e) => e.stopPropagation()}>
         <div className="sel-head"><b>Interferências (clash)</b><button className="icon sm" aria-label="Fechar interferências" onClick={() => setOpen(false)}>✕</button></div>

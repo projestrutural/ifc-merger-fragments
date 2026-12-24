@@ -586,3 +586,8 @@ label.chip { cursor: pointer; }
 .account-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
 .account-line span { overflow-wrap: anywhere; }
 .account-line .ghost-btn { height: 30px; font-size: 12px; border: 1px solid var(--rule); }
+/* Toolbar icons (ToolIcon): beside the name, in the button's text colour. */
+.toolbar button:not(.dock-btn):not(.zen-btn), .toolbar .check { display: inline-flex; align-items: center; gap: 6px; }
+.ti { width: 16px; height: 16px; flex: none; vertical-align: -3px; }
+.zen-btn .ti { width: 18px; height: 18px; }
+@media (max-width: 767px) { .toolbar.open button .ti { width: 18px; height: 18px; } }
