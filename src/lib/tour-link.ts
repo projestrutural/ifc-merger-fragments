@@ -10,9 +10,12 @@ import type { Sketch } from "./sketch-types";
 /** `state` is the visit's VisitState, which the merger carries without looking inside. */
 export type FromVisit = { ifcTour: 1 } & ({ t: "inicio"; modelos: { n: number; layer: string; placement: TourPlacement }[] } | { t: "estado"; s: unknown } | { t: "sair" }
   // Together: the people of the same share link see each other and talk. `oi` = the visit is listening.
-  | { t: "oi" } | { t: "juntos"; nome: string; who: string } | { t: "pose"; p: GuestPose | null } | { t: "fala"; texto: string });
+  | { t: "oi" } | { t: "juntos"; nome: string; who: string } | { t: "pose"; p: GuestPose | null } | { t: "fala"; texto: string }
+  // Unreal Engine (Premium): `abrir` false = is it offered here?; true = the person wants it (the merger asks for the account and answers `pode`).
+  | { t: "unreal"; abrir: boolean });
 export type ToVisit = { ifcTour: 1 } & ({ t: "seguir"; on: boolean } | { t: "estado"; s: unknown }
-  | { t: "juntos"; /** opened by a link, with a server that joins people */ pode: boolean; ligado: boolean } | { t: "gente"; lista: Guest[] } | { t: "pose"; uid: string; p: GuestPose | null } | { t: "fala"; uid: string; nome: string; texto: string });
+  | { t: "juntos"; /** opened by a link, with a server that joins people */ pode: boolean; ligado: boolean } | { t: "gente"; lista: Guest[] } | { t: "pose"; uid: string; p: GuestPose | null } | { t: "fala"; uid: string; nome: string; texto: string }
+  | { t: "unreal"; mostra: boolean; /** address of the engine, when it is installed */ motor: string | null; /** only in the answer to `abrir` */ pode?: boolean });
 /** Somebody else in the same visit; `who` = the person chosen to appear as. */
 export interface Guest { uid: string; nome: string; who: string }
 /** Feet in metres in IFC axes, where the view points and, when seated, the height of the seat. */
@@ -47,7 +50,11 @@ async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBReq
 export const putTour = (t: Tour) => tx("readwrite", (s) => s.put(t));
 export const getTour = (id: string) => tx<Tour | undefined>("readonly", (s) => s.get(id));
 /** Only the package in use is kept: each one holds whole models. Notes on their way to a project stay, and those of files opened without the merger. */
-export async function dropOtherTours(id: string) { for (const k of await tx("readonly", (s) => s.getAllKeys())) if (k !== id && !/^(notes:|own:arq:)/.test(String(k)) && k !== `own:${id}`) await tx("readwrite", (s) => s.delete(k)); }
+export async function dropOtherTours(id: string) { for (const k of await tx("readonly", (s) => s.getAllKeys())) if (k !== id && !/^(notes:|own:arq:|cena:)/.test(String(k)) && k !== `own:${id}`) await tx("readwrite", (s) => s.delete(k)); }
+
+/** What Unreal Engine reads, in a tab of its own (it needs an isolated page, so it cannot run in a frame). Only the last one is kept. */
+export interface SceneForUnreal { id: string; made: number; title: string; /** format of lib/visit/cena.ts */ bytes: Blob }
+export async function putScene(s: SceneForUnreal) { for (const k of await tx("readonly", (o) => o.getAllKeys())) if (/^cena:/.test(String(k))) await tx("readwrite", (o) => o.delete(k)); await tx("readwrite", (o) => o.put(s)); }
 
 // ---- sketches and measures made in the visit ---------------------------------------------------------------------
 // Each change is left here for its project and announced. The merger takes it when that project is open, now or later.

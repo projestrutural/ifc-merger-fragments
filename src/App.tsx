@@ -13,6 +13,7 @@ import { useServer } from "./server/context";
 import LiveBar from "./server/LiveBar";
 import { useTour, type TourHook } from "./server/useTour";
 import { useMeet } from "./server/useMeet";
+import { useUnreal } from "./server/useUnreal";
 import { withoutIfc } from "./lib/lean";
 import type { FloorPart } from "./server/useShare";
 import { keepTextures, showTextures, type TexParts } from "./Textures";
@@ -650,7 +651,8 @@ export default function App() {
     title: project.title, setTitle: (title) => setProject((p) => ({ ...p, title })), section, setSection, sketches, setSketches, geo: geoS.geo, setGeo: geoS.setGeo,
     reviews: cmp.reviews, setReviews: cmp.setReviews, tint, applyTint, groundLevel, setGroundLevel,
     textures: texShare, showTextures: (t) => showTextures(t, say), floor: floorPart, showFloor, tour: tourRef });
-  const tour = useTour({ modelsRef, site: geoS.tourSite, title: project.title, url: share.info?.tourUrl, project: project.id, sketches, ensureIfc: share.ensureIfc, closed: share.leaveTour, say }); tourRef.current = tour;
+  const unreal = useUnreal();
+  const tour = useTour({ modelsRef, site: geoS.tourSite, title: project.title, url: share.info?.tourUrl, project: project.id, sketches, ensureIfc: share.ensureIfc, closed: share.leaveTour, unreal, say }); tourRef.current = tour;
   useMeet(tour, share.code ?? share.live?.code);
   useEffect(() => { if (!share.direct) return; const was = document.title; document.title = `${project.title} · Tour virtual IFC 3D`; return () => { document.title = was; }; }, [share.direct, project.title]);
   const saveCopy = async (title: string) => {
@@ -971,7 +973,7 @@ export default function App() {
       </main>
       {sendLink && share.info && <SendLinkDialog info={share.info} file={sendLink} onCreate={(step) => share.createFileLink(sendLink.bytes, sendLink.name, step)} onClose={() => setSendLink(null)} />}
       {shareOpen && share.info && <ShareDialog info={share.info} count={models.filter((m) => m.frag).length} left={models.filter((m) => m.status === WAIT3D).length} busy={busy || models.some((m) => m.status !== "" && m.status !== WAIT3D && m.status !== "Falhou")} onClose={() => setShareOpen(false)}
-        onCreate={(step, live) => share.create(step, live, project.id)} onDelete={share.remove} />}
+        noIfc={models.some((m) => m.lean)} onCreate={(step, live, ifc) => share.create(step, live, project.id, ifc)} onDelete={share.remove} />}
       {projOpen && (
         <ProjectsDialog onSaveCopy={share.code ? () => saveCopy(project.title) : undefined} current={project.id} busy={busy} onClose={() => setProjOpen(false)}
           onOpen={(id) => void openProject(id)} onNew={() => void newProject()}

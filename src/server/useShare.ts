@@ -34,7 +34,7 @@ export interface Sel { sha: string; id: number }
 export interface FileLink { nome: string; sha: string; expira: string }
 
 interface LeanFile { v: 2; info: LeanInfo; /** light loading: the element list */ meta?: ElementMeta[] }
-interface Known { frag: Blob; sha: string; fragSha: string; metaSha?: string; metaBlob?: Blob; /** already on the server */ up: boolean }
+interface Known { frag: Blob; sha: string; /** computed once */ ifcSha?: string; fragSha: string; metaSha?: string; metaBlob?: Blob; /** already on the server */ up: boolean }
 interface Args {
   viewer: MutableRefObject<Viewer | null>; models: Model[]; modelsRef: MutableRefObject<Model[]>; setModels: (f: (m: Model[]) => Model[]) => void;
   patch: (id: string, p: Partial<Model>) => void; say: (t: string, k?: "ok" | "warn" | "err") => void;
@@ -78,9 +78,8 @@ export function useShare(a: Args) {
     const d: Known = { frag: m.frag!, sha, fragSha: sha, metaBlob, metaSha: await sha256Of(metaBlob), up: false };
     known.current.set(m.id, d); return d;
   };
-  /** The IFC stays here: the .frag shows the same, in a small part of the space. */
+  /** By default the IFC stays here: the .frag shows the same, in a small part of the space. With it (Premium) the model is known by its IFC. */
   const filesOf = (m: Model, k: Known): (FileRef & { blob: Blob })[] => [
-    // Received from an older link, whose models are known by their IFC.
     ...(k.sha !== k.fragSha ? [{ sha: k.sha, tipo: "ifc" as const, tamanho: m.size, blob: m.ifc }] : []),
     { sha: k.fragSha, tipo: "frag", tamanho: k.frag.size, blob: k.frag },
     ...(k.metaSha && k.metaBlob ? [{ sha: k.metaSha, tipo: "meta" as const, tamanho: k.metaBlob.size, blob: k.metaBlob }] : [])];
@@ -103,21 +102,24 @@ export function useShare(a: Args) {
       texturas: Object.fromEntries(ks.map(({ m, k }) => [k.sha, x.textures[texKey(m)] ?? []])), chao: x.floor, tour: x.tour.current?.part((id) => sha.get(id)) ?? null };
   };
 
-  const create = async (step: (t: string) => void, withLive: boolean, projectId: string): Promise<Created> => {
+  const create = async (step: (t: string) => void, withLive: boolean, projectId: string, withIfc = false): Promise<Created> => {
     const x = ar.current;
     await ensureIfc();
     const ms = x.modelsRef.current.filter((m) => m.frag);
     if (!ms.length) throw new Error("Não há modelos com 3D para compartilhar.");
     if (ms.length > 20) throw new Error("O link aceita até 20 modelos. Junte alguns com o merge e tente de novo.");
     step("Identificando arquivos…");
-    for (const m of ms) await describe(m);
-    const cena = { ...parts(valid), vista: camera() };
-    const files = ms.flatMap((m) => filesOf(m, valid(m)!).map((f) => ({ ...f, name: m.name })));
+    if (withIfc && ms.some((m) => m.lean)) throw new Error("Um dos modelos veio de um link, sem o IFC. Adicione o arquivo original ou crie o link só com o 3D.");
+    const ks = new Map<string, Known>();
+    for (const m of ms) { const k = await describe(m); ks.set(m.id, { ...k, sha: withIfc ? (k.ifcSha ??= await sha256Of(m.ifc)) : k.fragSha, up: false }); }
+    const of = (m: Model) => (valid(m) ? ks.get(m.id) : undefined);
+    const cena = { ...parts(of), vista: camera() };
+    const files = ms.flatMap((m) => filesOf(m, ks.get(m.id)!).map((f) => ({ ...f, name: m.name })));
     const r = await srv.team<{ codigo: string; apagar: string; expira: string; envio: string; faltam: string[] }>("links", { titulo: x.title, arquivos: refs(files), cena });
     const link: OwnLink = { code: r.codigo, del: r.apagar, title: x.title, made: new Date().toISOString(), expires: r.expira, ...(cena.tour ? { tour: true } : {}) };
     try { await send(files, r, step); step("Finalizando…"); await api(`links/${link.code}/concluir`, { apagar: link.del }); }
     catch (e) { void api(`links/${link.code}/apagar`, { apagar: link.del }).catch(() => undefined); throw e; }
-    ms.forEach((m) => { const k = valid(m); if (k) k.up = true; }); bump();
+    if (!live) ms.forEach((m) => { const k = of(m); if (k) { k.up = true; known.current.set(m.id, k); } }); bump(); // a presentation under way keeps the names it gave its models
     saveOwnLinks([link, ...ownLinks()]);
     x.say(`🔗 Link criado (vale ${srv.info?.diasLink ?? 30} dias).${r.faltam.length < new Set(files.map((f) => f.sha)).size ? " Parte dos arquivos já estava no servidor." : ""}`, "ok");
     if (!withLive) return { link };

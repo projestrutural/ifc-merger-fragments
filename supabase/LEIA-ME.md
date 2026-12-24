@@ -30,6 +30,20 @@ Qualquer pessoa cria uma conta com o próprio e-mail e pode criar **1 link**. Pa
 
 Cada conta tem 100 MB por link liberado (mude em `limite_mb`), e todas juntas ocupam até 500 MB, para sobrar espaço à equipe. Os padrões ficam em `merger.config`: `links_por_conta`, `mb_por_link` e `limite_contas_mb`.
 
+### Recursos Premium
+
+Cada conta começa sem eles, e a equipe tem todos. Para liberar, marque a coluna na tabela `contas` ou use o SQL Editor:
+
+| Recurso | Coluna | O que libera |
+|---|---|---|
+| IFC no link | `incluir_ifc` | A opção **Incluir os arquivos IFC** ao criar um link. O banco recusa o envio de quem não tem. |
+| Unreal Engine | `unreal` | O botão **Unreal** do Tour virtual. |
+
+```sql
+select merger.liberar_premium('pessoa@exemplo.com');               -- os dois
+select merger.liberar_premium('pessoa@exemplo.com', true, false);  -- só o IFC no link
+```
+
 A chave em `nuvem.json` é pública por natureza. **Nunca** coloque ali a chave secreta (`sb_secret_…` ou `service_role`).
 
 ## Criar em outro projeto

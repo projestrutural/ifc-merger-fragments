@@ -5,7 +5,9 @@ import type { Cloud } from "./cloud";
 import type { Guest, GuestPose } from "../lib/tour-link";
 let cloud: Cloud | null = null;
 const BASE = () => new URL("api/", new URL(".", document.baseURI)).href;
-export interface ServerInfo { servidor: string; versao: string; equipe: boolean; ia: boolean; /** the tour app is served too */ tour?: boolean; /** its address, when not ifc-visita-3d/ inside this one */ tourUrl?: string; /** Supabase instead of the local server */ nuvem?: boolean; /** account in use (Supabase); `limiteLinks` null = team, no limit */ email?: string | null; limiteLinks?: number | null; linksCriados?: number; diasLink: number; limiteArquivoMB: number; enderecoPublico: string | null; enderecosRede?: string[] }
+/** Paid extras: the IFC inside a link; the tour drawn by Unreal Engine. */
+export type Premium = "ifc" | "unreal";
+export interface ServerInfo { servidor: string; versao: string; equipe: boolean; ia: boolean; /** the tour app is served too */ tour?: boolean; /** its address, when not ifc-visita-3d/ inside this one */ tourUrl?: string; /** Supabase instead of the local server */ nuvem?: boolean; /** account in use (Supabase); `limiteLinks` null = team, no limit */ email?: string | null; /** Premium, granted account by account (Supabase) */ recursos?: Record<Premium, boolean>; limiteLinks?: number | null; linksCriados?: number; diasLink: number; limiteArquivoMB: number; enderecoPublico: string | null; enderecosRede?: string[] }
 export class ApiError extends Error { constructor(msg: string, readonly status: number, readonly needsPassword = false) { super(msg); } }
 
 export async function api<T>(path: string, body?: unknown, method = body === undefined ? "GET" : "POST"): Promise<T> {

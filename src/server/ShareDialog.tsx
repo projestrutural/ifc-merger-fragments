@@ -2,7 +2,7 @@
 // so they can be copied or deleted later.
 import { useEffect, useState } from "react";
 import { copyText, type ServerInfo } from "./api";
-import { AccountLine, NO_LINKS, noLinksLeft, useServer } from "./context";
+import { AccountLine, granted, NO_LINKS, noLinksLeft, useServer } from "./context";
 
 export interface OwnLink { code: string; del: string; title: string; made: string; expires: string; /** made inside the Tour virtual: opens straight in it */ tour?: boolean }
 export interface Created { link: OwnLink; pin?: string; pinExpires?: string }
@@ -17,18 +17,18 @@ export function CopyButton({ text, label, primary }: { text: string; label: stri
   const [st, setSt] = useState<"" | "ok" | "fail">("");
   return <button className={primary ? "primary sm" : "ghost-btn"} onClick={() => void copyText(text).then((ok) => { setSt(ok ? "ok" : "fail"); setTimeout(() => setSt(""), 1800); })}>{st === "ok" ? "✓ Copiado" : st === "fail" ? "Selecione e copie" : label}</button>;
 }
-export default function ShareDialog({ info, count, left, busy: appBusy, onCreate, onDelete, onClose }: {
+export default function ShareDialog({ info, count, left, busy: appBusy, onCreate, onDelete, onClose, noIfc }: {
   info: ServerInfo; count: number; /** models still without 3D, which stay out */ left: number; busy: boolean;
-  onCreate: (step: (m: string) => void, live: boolean) => Promise<Created>; onDelete: (l: OwnLink) => Promise<void>; onClose: () => void;
+  onCreate: (step: (m: string) => void, live: boolean, ifc: boolean) => Promise<Created>; /** some model has no IFC here (it came by link) */ noIfc: boolean; onDelete: (l: OwnLink) => Promise<void>; onClose: () => void;
 }) {
-  const { refresh } = useServer(), spent = noLinksLeft(info);
+  const { refresh, premium } = useServer(), spent = noLinksLeft(info);
   useEffect(() => { if (info.nuvem) void refresh(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const [step, setStep] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [live, setLive] = useState(false);
+  const [step, setStep] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [live, setLive] = useState(false), [ifc, setIfc] = useState(false);
   const [made, setMade] = useState<Created | null>(null), [list, setList] = useState(ownLinks);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !busy) onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose, busy]);
   const create = async () => {
     setBusy(true); setErr("");
-    try { setMade(await onCreate(setStep, live)); setList(ownLinks()); } catch (e) { setErr(e instanceof Error ? e.message : "Falha ao criar o link."); }
+    try { setMade(await onCreate(setStep, live, ifc && granted(info, "ifc"))); setList(ownLinks()); } catch (e) { setErr(e instanceof Error ? e.message : "Falha ao criar o link."); }
     if (info.nuvem) await refresh();
     setBusy(false); setStep("");
   };
@@ -44,11 +44,12 @@ export default function ShareDialog({ info, count, left, busy: appBusy, onCreate
       <div className="card modal-box share-box" onClick={(e) => e.stopPropagation()}>
         <div className="line"><h3 className="push0">🔗 Compartilhar vista</h3><button className="icon sm push" aria-label="Fechar" disabled={busy} onClick={onClose}>✕</button></div>
         {!made && <>
-          <p className="muted small">Quem abrir o link vê {count === 1 ? "o modelo" : `os ${count} modelos`}, com posições, filtros, transparências, texturas, chão, caixa de corte, rascunhos e a mesma vista (inclusive dentro do Tour virtual), sem precisar de conta nem dos arquivos. O IFC não é enviado: vai só o 3D, em formato Fragments, bem menor.</p>
+          <p className="muted small">Quem abrir o link vê {count === 1 ? "o modelo" : `os ${count} modelos`}, com posições, filtros, transparências, texturas, chão, caixa de corte, rascunhos e a mesma vista (inclusive dentro do Tour virtual), sem precisar de conta nem dos arquivos.</p>
           <p className="warn-box small">Os modelos ficam guardados no servidor enquanto o link valer ({info.diasLink} dias); qualquer pessoa com o link pode vê-los.</p>
           {!info.enderecoPublico && <p className="warn-box small">Este servidor ainda não tem endereço para fora do escritório: o link só abre na mesma rede. No Raspberry Pi, use <code>sudo ifc-merger internet</code>.</p>}
           {left > 0 && <p className="warn-box small">{left} modelo(s) sem 3D ficam de fora do link. Use Gerar 3D antes, se precisar deles.</p>}
           <label className="check small"><input type="checkbox" checked={live} disabled={busy} onChange={(e) => setLive(e.target.checked)} /><span><b>Com apresentação ao vivo</b><br /><span className="muted">Gera também um código de acesso para conduzir a vista em tempo real.</span></span></label>
+          <label className="check small"><input type="checkbox" checked={ifc && granted(info, "ifc")} disabled={busy || noIfc} onChange={(e) => { if (!e.target.checked) setIfc(false); else void premium("ifc").then(setIfc); }} /><span><b>Incluir os arquivos IFC</b> <span className="premium">⭐ Premium</span><br /><span className="muted">{noIfc ? "Um dos modelos veio de um link, sem o IFC." : "Quem receber poderá gerar o IFC final, comparar revisões e ler os perfis de aço. Sem isso, vai só o 3D em Fragments, bem menor."}</span></span></label>
           <AccountLine />
           {spent && <p className="warn-box small">{NO_LINKS}</p>}
           <button className="primary sm wide" disabled={busy || appBusy || !count || spent} onClick={() => void create()}>{busy ? step || "Preparando…" : appBusy ? "Aguarde os modelos abrirem…" : "Criar link"}</button>

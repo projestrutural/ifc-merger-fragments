@@ -13,7 +13,8 @@ import { dropOtherTours, putTour, TOUR_VERSION, type FromVisit, type ToVisit, ty
 export interface TourPart { id: string; modelos: { sha: string; camada: string; placement: TourModel["placement"]; filters: TourModel["filters"]; hints: IfcHints }[]; site?: Tour["site"]; estado?: unknown }
 export interface TourRun { id: string; /** null: still choosing the models */ list: (Omit<TourPart["modelos"][number], "sha"> & { model: string })[] | null; site?: Tour["site"]; /** opened by a link or by the presenter */ start?: { estado?: unknown; following: boolean } }
 
-export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => Tour["site"]; title: string; /** address of the tour app, when not inside this one */ url?: string; project: string; sketches: Sketch[]; ensureIfc: () => Promise<void>; /** the visit was left */ closed: () => void; say: (t: string, k?: "ok" | "warn" | "err") => void }) {
+export interface UnrealGate { /** installed? null = no */ motor: () => Promise<string | null>; /** offered even before it is installed */ team: () => boolean; allowed: () => Promise<boolean> }
+export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => Tour["site"]; title: string; /** address of the tour app, when not inside this one */ url?: string; project: string; sketches: Sketch[]; ensureIfc: () => Promise<void>; /** the visit was left */ closed: () => void; /** Unreal Engine, a Premium extra */ unreal: UnrealGate; say: (t: string, k?: "ok" | "warn" | "err") => void }) {
   const ar = useRef(a); ar.current = a;
   const [run, setRunS] = useState<TourRun | null>(null), cur = useRef<TourRun | null>(null), setRun = (r: TourRun | null) => { cur.current = r; setRunS(r); };
   const frame = useRef<HTMLIFrameElement>(null), last = useRef<unknown>(null), follow = useRef(false), /** set by the live bar */ onLeft = useRef<() => void>(() => undefined), /** set by useMeet: the other people of the link */ onMeet = useRef<(m: FromVisit) => void>(() => undefined);
@@ -62,6 +63,10 @@ export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => T
       const m = e.data as FromVisit; if (!frame.current || e.source !== frame.current.contentWindow || e.origin !== location.origin || m?.ifcTour !== 1) return;
       const r = cur.current; if (!r) return;
       if (m.t === "oi" || m.t === "juntos" || m.t === "pose" || m.t === "fala") { onMeet.current(m); return; }
+      if (m.t === "unreal") {
+        const u = ar.current.unreal, ask = m.abrir;
+        void (async () => { const motor = await u.motor(), mostra = !!motor || u.team(), pode = ask ? await u.allowed() : undefined; if (cur.current?.id === r.id) post({ ifcTour: 1, t: "unreal", mostra, motor, ...(ask ? { pode } : {}) }); })(); return;
+      }
       if (m.t === "estado") { if (!follow.current) last.current = m.s; }
       else if (m.t === "sair") { const f = follow.current; close(); if (f) onLeft.current(); }
       else if (m.t === "inicio" && !r.list) { const p = packed.current; if (p?.id === r.id) setRun({ ...r, list: m.modelos.map((x) => { const y = p.models[x.n]!; return { model: p.ids[x.n]!, camada: x.layer, placement: x.placement, filters: y.filters, hints: y.hints }; }) }); }

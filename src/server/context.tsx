@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { api, ApiError, findServer, type ServerInfo } from "./api";
+import { api, ApiError, findServer, type Premium, type ServerInfo } from "./api";
 
 interface Ctx {
   /** null: no server behind this page (or still looking, see `ready`). */
@@ -8,9 +8,11 @@ interface Ctx {
   team: <T>(path: string, body?: unknown, method?: string) => Promise<T>;
   /** Supabase: reads again how many links the account made; `leave` signs out. */
   refresh: () => Promise<void>; leave: () => Promise<void>; signIn: () => void;
+  /** May this person use a Premium extra? Asks for the account first, and explains when it was not granted. */
+  premium: (r: Premium) => Promise<boolean>;
 }
 const none = () => Promise.reject(new Error("Sem servidor."));
-const C = createContext<Ctx>({ info: null, ready: true, team: none, refresh: none, leave: none, signIn: () => undefined });
+const C = createContext<Ctx>({ info: null, ready: true, team: none, refresh: none, leave: none, signIn: () => undefined, premium: () => Promise.resolve(false) });
 export const useServer = () => useContext(C);
 
 /** What the links of the account e-mails bring back in the address (#type=signup…, #type=recovery…, #error=…). Read once, and taken off the address at once. */
@@ -20,6 +22,9 @@ const landed = (() => {
   history.replaceState(null, "", location.pathname + location.search);
   return error ? { type: "error" as const } : type === "recovery" ? { type, acesso: q.get("access_token")!, renova: q.get("refresh_token") ?? "" } : { type: "signup" as const };
 })();
+const PREMIUM: Record<Premium, string> = { ifc: "Incluir o arquivo IFC no link", unreal: "O Tour virtual com o Unreal Engine" };
+/** The office server has no accounts: the team has everything. */
+export const granted = (i: ServerInfo | null, r: Premium) => !!i && (i.equipe || !!i.recursos?.[r]);
 type Mode = "entrar" | "criar" | "esqueci" | "nova";
 const MIN = 8;
 
@@ -45,6 +50,13 @@ export function ServerProvider({ children }: { children: ReactNode }) {
       return api<T>(path, body, method);
     }
   }, []);
+  const [locked, setLocked] = useState<{ r: Premium; email?: string | null } | null>(null), cur = useRef(info); cur.current = info;
+  const premium = useCallback(async (r: Premium) => {
+    let i = await api<ServerInfo>("conta").catch(() => cur.current); // granted a moment ago: no need to reload the page
+    if (!i) return false; if (!i.nuvem) i = cur.current ?? i;
+    if (!i.equipe && !(i.nuvem && i.email)) { if (!await new Promise<boolean>((ok) => { waiting.current.push(ok); setAsking(true); })) return false; i = await api<ServerInfo>("conta").catch(() => cur.current); if (i && !i.nuvem) return true; }
+    if (i?.nuvem) setInfo(i); if (granted(i, r)) return true; setLocked({ r, email: i?.email }); return false;
+  }, []);
   const finish = (ok: boolean) => { setAsking(false); go("entrar"); waiting.current.splice(0).forEach((r) => r(ok)); };
   const cloud = !!info?.nuvem, email = mail.trim();
   const entered = async () => { try { if (cloud) localStorage.setItem("ifm-equipe-email", email); } catch { /* private mode */ } if (cloud) await refresh(); else setInfo((i) => (i ? { ...i, equipe: true } : i)); finish(true); };
@@ -61,8 +73,13 @@ export function ServerProvider({ children }: { children: ReactNode }) {
   const leave = useCallback(async () => { await api("conta/sair", {}); await refresh(); }, [refresh]);
   const title = !cloud ? "🔒 Senha da equipe" : { entrar: "🔒 Entrar", criar: "👤 Criar conta", esqueci: "🔑 Trocar a senha", nova: "🔑 Escolha uma senha nova" }[mode], fresh = mode === "criar" || mode === "nova";
   return (
-    <C.Provider value={{ info, ready, team, refresh, leave, signIn: () => setAsking(true) }}>
+    <C.Provider value={{ info, ready, team, refresh, leave, signIn: () => setAsking(true), premium }}>
       {children}
+      {locked && <div className="modal" style={{ zIndex: 80 }} role="dialog" aria-modal="true" aria-label="Recurso Premium"><div className="card modal-box">
+        <h3>⭐ Recurso Premium</h3>
+        <p className="small">{PREMIUM[locked.r]} precisa de liberação para cada usuário.{locked.email ? <> A conta <b>{locked.email}</b> ainda não tem.</> : null} Peça a liberação ao administrador.</p>
+        <div className="row-btns end"><button className="primary sm" autoFocus onClick={() => setLocked(null)}>Entendi</button></div>
+      </div></div>}
       {asking && <div className="modal" style={{ zIndex: 80 }} role="dialog" aria-modal="true" aria-label={cloud ? "Conta" : "Senha da equipe"}>
         <form className="card modal-box" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
           <h3>{title}</h3>
