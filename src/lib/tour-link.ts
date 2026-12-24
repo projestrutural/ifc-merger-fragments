@@ -12,10 +12,13 @@ export type FromVisit = { ifcTour: 1 } & ({ t: "inicio"; modelos: { n: number; l
   // Together: the people of the same share link see each other and talk. `oi` = the visit is listening.
   | { t: "oi" } | { t: "juntos"; nome: string; who: string } | { t: "pose"; p: GuestPose | null } | { t: "fala"; texto: string }
   // Unreal Engine (Premium): `abrir` false = is it offered here?; true = the person wants it (the merger asks for the account and answers `pode`).
-  | { t: "unreal"; abrir: boolean });
+  | { t: "unreal"; abrir: boolean }
+  // Pictures by e-mail (Premium). `ver`: is it offered?; `pedir`: account and permission; `enviar`: the scene with the chosen views.
+  | { t: "imagens"; passo: "ver" | "pedir" } | { t: "imagens"; passo: "enviar"; cena: Blob; vistas: number; titulo: string });
 export type ToVisit = { ifcTour: 1 } & ({ t: "seguir"; on: boolean } | { t: "estado"; s: unknown }
   | { t: "juntos"; /** opened by a link, with a server that joins people */ pode: boolean; ligado: boolean } | { t: "gente"; lista: Guest[] } | { t: "pose"; uid: string; p: GuestPose | null } | { t: "fala"; uid: string; nome: string; texto: string }
-  | { t: "unreal"; mostra: boolean; /** address of the engine, when it is installed */ motor: string | null; /** only in the answer to `abrir` */ pode?: boolean });
+  | { t: "unreal"; mostra: boolean; /** address of the engine, when it is installed */ motor: string | null; /** only in the answer to `abrir` */ pode?: boolean }
+  | { t: "imagens"; /** offered here */ mostra?: boolean; /** answer to `pedir`, with where the pictures will go */ pode?: boolean; email?: string; /** sending: percentage; 101 = received */ envio?: number; erro?: string });
 /** Somebody else in the same visit; `who` = the person chosen to appear as. */
 export interface Guest { uid: string; nome: string; who: string }
 /** Feet in metres in IFC axes, where the view points and, when seated, the height of the seat. */

@@ -13,6 +13,7 @@ import { useServer } from "./server/context";
 import LiveBar from "./server/LiveBar";
 import { useTour, type TourHook } from "./server/useTour";
 import { useMeet } from "./server/useMeet";
+import { usePhotos } from "./server/usePhotos";
 import { useUnreal } from "./server/useUnreal";
 import { withoutIfc } from "./lib/lean";
 import type { FloorPart } from "./server/useShare";
@@ -651,8 +652,8 @@ export default function App() {
     title: project.title, setTitle: (title) => setProject((p) => ({ ...p, title })), section, setSection, sketches, setSketches, geo: geoS.geo, setGeo: geoS.setGeo,
     reviews: cmp.reviews, setReviews: cmp.setReviews, tint, applyTint, groundLevel, setGroundLevel,
     textures: texShare, showTextures: (t) => showTextures(t, say), floor: floorPart, showFloor, tour: tourRef });
-  const unreal = useUnreal();
-  const tour = useTour({ modelsRef, site: geoS.tourSite, title: project.title, url: share.info?.tourUrl, project: project.id, sketches, ensureIfc: share.ensureIfc, closed: share.leaveTour, unreal, say }); tourRef.current = tour;
+  const unreal = useUnreal(), photos = usePhotos(share.code ?? share.live?.code);
+  const tour = useTour({ modelsRef, site: geoS.tourSite, title: project.title, url: share.info?.tourUrl, project: project.id, sketches, ensureIfc: share.ensureIfc, closed: share.leaveTour, unreal, photos, say }); tourRef.current = tour;
   useMeet(tour, share.code ?? share.live?.code);
   useEffect(() => { if (!share.direct) return; const was = document.title; document.title = `${project.title} · Tour virtual IFC 3D`; return () => { document.title = was; }; }, [share.direct, project.title]);
   const saveCopy = async (title: string) => {

@@ -9,7 +9,7 @@ import { sha256Of } from "../lib/sha256";
 import type { Guest, GuestPose } from "../lib/tour-link";
 import { ApiError, type Access, type Meet, type MeetEvents, type Room, type ServerInfo } from "./api";
 
-export interface CloudConfig { url: string; chave: string }
+export interface CloudConfig { url: string; chave: string; /** a computer is on, calculating the pictures of the tour (imagens/) */ imagens?: boolean }
 const PART = 32 * 1024 * 1024; // the free plan refuses files above 50 MB
 const BUCKET = "modelos";
 const NET = "Sem conexão com o servidor. Confira a rede e tente de novo.";
@@ -31,7 +31,7 @@ export class Cloud {
     this.visitor = make("visitante"); this.team = make("equipe");
   }
   async info(): Promise<ServerInfo> {
-    const base = { servidor: "supabase", versao: "1", nuvem: true, ia: true, tour: true, tourUrl: "../ifc-visita-3d/", enderecoPublico: new URL(".", document.baseURI).href.replace(/\/$/, "") };
+    const base = { servidor: "supabase", versao: "1", nuvem: true, ia: true, tour: true, tourUrl: "../ifc-visita-3d/", imagens: !!this.c.imagens, enderecoPublico: new URL(".", document.baseURI).href.replace(/\/$/, "") };
     const { data } = await this.team.auth.getSession();
     if (data.session) try { const a = await this.rpc<{ equipe: boolean; diasLink: number; limiteArquivoMB: number }>("minha_conta", {}, this.team); return { ...base, ...a }; } catch { /* asked again when needed */ }
     return { ...base, equipe: false, diasLink: 30, limiteArquivoMB: 600, email: null };
@@ -127,6 +127,17 @@ export class Cloud {
     const b = f.gz ? await new Response(new Blob(parts).stream().pipeThrough(new DecompressionStream("gzip"))).blob() : new Blob(parts);
     if (await sha256Of(b) !== sha) throw new ApiError("O arquivo recebido não confere com o original.", 422);
     return b;
+  }
+  /** Asks for the realistic pictures: the scene goes to a bucket of its own and stays there only until they are ready. */
+  async pictures(scene: Blob, title: string, views: number, link: string | null, onPct: (pct: number) => void): Promise<string> {
+    const r = await this.rpc<{ id: string; arquivo: string; email: string }>("pedir_imagens", { p_titulo: title, p_vistas: views, p_tamanho: scene.size, p_link: link }, this.team), token = await this.token(this.team);
+    const st = await new Promise<number>((ok) => {
+      const x = new XMLHttpRequest(); x.open("POST", `${this.c.url}/storage/v1/object/imagens/${r.arquivo}`);
+      x.setRequestHeader("Authorization", `Bearer ${token}`); x.setRequestHeader("apikey", this.c.chave); x.setRequestHeader("Content-Type", "application/octet-stream");
+      x.upload.onprogress = (e) => onPct(Math.min(99, Math.floor((e.loaded / scene.size) * 100))); x.onload = () => ok(x.status); x.onerror = () => ok(0); x.send(scene);
+    });
+    if (st !== 200) throw new ApiError(st ? `O envio da cena falhou (${st}).` : NET, st);
+    await this.rpc("confirmar_imagens", { p_id: r.id }, this.team); return r.email;
   }
   meet(code: string, me: { nome: string; who: string }, on: MeetEvents): Meet { return new CloudMeet(this.visitor, () => this.token(this.visitor), code, me, on); }
   room(): Room { return new CloudRoom(this, this.visitor, () => this.token(this.visitor)); }

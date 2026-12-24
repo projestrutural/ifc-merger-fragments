@@ -1,0 +1,4 @@
+config.json
+cache/
+trabalhos/
+__pycache__/

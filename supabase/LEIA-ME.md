@@ -38,10 +38,11 @@ Cada conta começa sem eles, e a equipe tem todos. Para liberar, marque a coluna
 |---|---|---|
 | IFC no link | `incluir_ifc` | A opção **Incluir os arquivos IFC** ao criar um link. O banco recusa o envio de quem não tem. |
 | Unreal Engine | `unreal` | O botão **Unreal** do Tour virtual. |
+| Imagens por e-mail | `imagens` | O botão **Imagens** do Tour virtual. Precisa de um computador ligado: veja [`imagens/LEIA-ME.md`](../imagens/LEIA-ME.md). |
 
 ```sql
-select merger.liberar_premium('pessoa@exemplo.com');               -- os dois
-select merger.liberar_premium('pessoa@exemplo.com', true, false);  -- só o IFC no link
+select merger.liberar_premium('pessoa@exemplo.com');               -- todos
+select merger.liberar_premium('pessoa@exemplo.com', true, false, false);  -- só o IFC no link
 ```
 
 A chave em `nuvem.json` é pública por natureza. **Nunca** coloque ali a chave secreta (`sb_secret_…` ou `service_role`).

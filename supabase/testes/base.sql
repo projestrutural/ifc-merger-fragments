@@ -137,11 +137,11 @@ set role authenticated; select teste.sou('estranho@e');
 select teste.nega('select public.criar_link(''t'', teste.lista(''k.ifc'', ''k.frag''), teste.cena(''k''))', 'PT403', 'e-mail sem confirmar não cria link');
 select teste.sou('conta@e');
 select teste.ok(public.minha_conta() @> '{"equipe":false,"limiteLinks":1,"linksCriados":0,"email":"conta@e"}', 'a conta vê o próprio limite');
-select teste.ok(public.minha_conta()->'recursos' = '{"ifc":false,"unreal":false}', 'a conta começa sem os recursos Premium');
+select teste.ok(public.minha_conta()->'recursos' = '{"ifc":false,"unreal":false,"imagens":false}', 'a conta começa sem os recursos Premium');
 select teste.nega('select public.criar_link(''t'', teste.lista(''k.ifc'', ''k.frag''), teste.cena(''k''))', 'PT403', 'IFC no link é recusado sem liberação');
 select teste.nega('update merger.contas set incluir_ifc = true', '42501', 'a conta não libera o próprio Premium'); select teste.nega('select merger.liberar_premium(''conta@e'')', '42501', 'nem chama a liberação Premium');
-reset role; select teste.ok(merger.liberar_premium('CONTA@e', true, false) = 'conta@e: IFC no link liberado; Unreal Engine bloqueado.', 'administrador libera só o IFC'); update merger.contas set incluir_ifc = true where email = 'outra@e'; set role authenticated; select teste.sou('conta@e');
-select teste.ok(public.minha_conta()->'recursos' = '{"ifc":true,"unreal":false}', 'e a conta passa a ver o recurso');
+reset role; select teste.ok(merger.liberar_premium('CONTA@e', true, false, false) = 'conta@e: IFC no link liberado; Unreal Engine bloqueado; imagens por e-mail bloqueado.', 'administrador libera só o IFC'); update merger.contas set incluir_ifc = true where email = 'outra@e'; set role authenticated; select teste.sou('conta@e');
+select teste.ok(public.minha_conta()->'recursos' = '{"ifc":true,"unreal":false,"imagens":false}', 'e a conta passa a ver o recurso');
 do $$ declare r jsonb := public.criar_link('parou no meio', teste.lista('k.ifc', 'k.frag'), teste.cena('k')); begin null; end $$;
 do $$ declare r jsonb := public.criar_link('Meu', teste.lista('k.ifc', 'k.frag'), teste.cena('k')); begin perform teste.envia(r); perform teste.s('k', r->>'codigo'), teste.s('kapagar', r->>'apagar'); perform public.concluir_link(r->>'codigo', r->>'apagar'); perform public.concluir_link(r->>'codigo', r->>'apagar'); end $$;
 select teste.ok(public.minha_conta()->>'linksCriados' = '1', 'tentativa interrompida e repetição não gastam a vez');
@@ -162,7 +162,20 @@ reset role; select teste.ok(merger.liberar_links('CONTA@e', 3) like '%3 link%', 
 select teste.sou('conta@e'); select teste.ok(public.criar_link('Dois', teste.lista('m.ifc', 'm.frag'), teste.cena('m')) ? 'codigo', 'conta liberada cria outro');
 select teste.ok(public.criar_link('Só o 3D', jsonb_build_array(jsonb_build_object('sha', teste.sha('n.frag'), 'tipo', 'frag', 'tamanho', 1000), jsonb_build_object('sha', teste.sha('n.meta'), 'tipo', 'meta', 'tamanho', 100)),
   jsonb_build_object('modelos', jsonb_build_array(jsonb_build_object('nome', 'n', 'sha', teste.sha('n.frag'), 'frag', teste.sha('n.frag'), 'meta', teste.sha('n.meta'))))) ? 'codigo', 'link sem o IFC, só com o 3D, é aceito');
-reset role; update merger.contas set limite_mb = 1 where email = 'outra@e'; set role authenticated; select teste.sou('outra@e');
+-- imagens por e-mail
+select teste.nega('select public.pedir_imagens(''t'', 3, 1000)', 'PT403', 'imagens são recusadas sem liberação');
+reset role; select merger.liberar_premium('conta@e'); insert into auth.users (email, is_anonymous, email_confirmed_at) values ('pc@e', false, now()); select merger.autorizar_computador('pc@e', 'Escritório'); set role authenticated; select teste.sou('conta@e');
+select teste.nega('select public.pedir_imagens(''t'', 7, 1000)', 'PT400', 'no máximo 6 momentos'); select teste.nega('select public.pedir_imagens(''t'', 3, 99000000)', 'PT413', 'cena grande demais é recusada'); select teste.nega('select public.pegar_imagens()', 'PT403', 'conta comum não pega pedidos');
+do $$ declare r jsonb := public.pedir_imagens('Obra', 3, 1000, repeat('a', 32)); begin perform teste.s('ped', r->>'id'); perform teste.ok(r->>'email' = 'conta@e', 'as imagens vão para o e-mail da conta');
+  begin perform public.confirmar_imagens(r->>'id'); raise exception 'FALHOU: confirmou sem a cena'; exception when sqlstate 'PT409' then perform teste.ok(true, 'pedido sem a cena não entra na fila'); end;
+  insert into storage.objects (bucket_id, name, metadata) values ('imagens', r->>'arquivo', '{"size":1000}'); perform public.confirmar_imagens(r->>'id'); end $$;
+select teste.nega('select public.pedir_imagens(''t'', 3, 1000)', 'PT409', 'um pedido por vez'); select teste.nega('insert into storage.objects (bucket_id, name) values (''imagens'', ''x/cena'')', '42501', 'não envia arquivo fora do pedido');
+select teste.sou('outra@e'); select teste.ok((select count(*) from storage.objects where bucket_id = 'imagens') = 0, 'ninguém mais vê a cena'); select teste.nega('select public.terminar_imagens(teste.g(''ped''), true)', 'PT403', 'nem encerra o pedido');
+select teste.sou('pc@e'); do $$ declare r jsonb := public.pegar_imagens(); begin perform teste.ok(r->'pedido'->>'id' = teste.g('ped') and r->'pedido'->>'email' = 'conta@e' and r->'apagar' = '[]', 'o computador pega o pedido'); end $$;
+select teste.ok(public.pegar_imagens()->'pedido' = 'null', 'e ninguém pega o mesmo'); select teste.ok(public.terminar_imagens(teste.g('ped'), false, 'x') = 'fila', 'falha volta para a fila');
+select teste.ok(public.pegar_imagens()->'pedido'->>'tentativa' = '2', 'e é tentada de novo'); select teste.ok(public.terminar_imagens(teste.g('ped'), true) = 'pronto', 'pedido concluído');
+select teste.ok(public.pegar_imagens()->'apagar' = jsonb_build_array(teste.g('ped') || '/cena'), 'a cena pronta é listada para apagar'); do $$ declare n int; begin delete from storage.objects where bucket_id = 'imagens'; get diagnostics n = row_count; perform teste.ok(n = 1, 'e o computador apaga'); end $$;
+reset role; delete from auth.users where email = 'pc@e'; update merger.contas set limite_mb = 1 where email = 'outra@e'; set role authenticated; select teste.sou('outra@e');
 select teste.nega('select public.criar_link(''t'', jsonb_build_array(jsonb_build_object(''sha'', teste.sha(''g.ifc''), ''tipo'', ''ifc'', ''tamanho'', 1000), jsonb_build_object(''sha'', teste.sha(''g.frag''), ''tipo'', ''frag'', ''tamanho'', 2000000)), teste.cena(''g''))', 'PT413', 'modelo maior que o espaço da conta');
 do $$ declare r jsonb := public.criar_link('mentiu', teste.lista('g.ifc', 'g.frag'), teste.cena('g')); a text := teste.sha('g.ifc') || '/' || (r->>'envio'); begin
   insert into storage.objects (bucket_id, name, metadata) values ('modelos', a || '/0', '{"size":2000000}');

@@ -1,0 +1,15 @@
+{
+  "supabase": { "url": "https://dbvkchwrdqetlsbvtfuv.supabase.co", "chave": "sb_publishable_0SFECAagfuoU5JPW_NsFLQ_iUhHm8it" },
+  "conta": { "email": "imagens@suaempresa.com.br", "senha": "senha desta conta no Supabase" },
+  "email": { "servidor": "smtp.suaempresa.com.br", "porta": 587, "usuario": "imagens@suaempresa.com.br", "senha": "senha do e-mail", "remetente": "Tour virtual <imagens@suaempresa.com.br>", "responder": "", "avisar": "voce@suaempresa.com.br" },
+  "tour": "https://projestrutural.github.io/ifc-visita-3d/",
+  "aplicativo": "https://projestrutural.github.io/ifc-merger-fragments/",
+  "blender": "",
+  "placa": "auto",
+  "largura": 1920,
+  "amostras": 0,
+  "clarear": 0,
+  "intervalo_segundos": 60,
+  "limite_minutos": 150,
+  "guardar": false
+}

@@ -102,6 +102,7 @@ export const PART4: Chapter[] = [
       ),
       sec("tour-ao-vivo", "Tour virtual ao vivo",
         p("Com o servidor, o **Tour virtual** abre nesta mesma tela. Se houver uma apresentação, ele abre também para todos os que estão seguindo."),
+        p("**Imagens realistas por e-mail** (Premium): o tour guarda sozinho até 6 momentos do passeio. Em **Imagens**, tire os que não quiser, ou use **Guardar esta vista**, e clique em **Receber por e-mail**. As imagens são calculadas depois e chegam no e-mail da sua conta."),
         p("**Visitar juntos:** quem abre o mesmo link e entra no Tour virtual vê os outros em tempo real, cada um com o nome sobre o personagem, e conversa pelo botão **Bate-papo**. Não precisa de código nem de apresentação. A conversa não fica gravada."),
         list("Posição, olhar, passeio, voo, raio X, acabamentos, sol e portas acompanham quem conduz.", "Quem sai do tour deixa de seguir; **Voltar a seguir** leva de volta ao mesmo ponto.", "**Pedir para conduzir** funciona também dentro do tour.", "Quando quem conduz sai do tour, todos voltam aos modelos.", "**Compartilhar** dentro do tour cria um link que abre no ponto em que você está."),
       ),
