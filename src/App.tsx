@@ -14,6 +14,7 @@ import LiveBar from "./server/LiveBar";
 import { useTour, type TourHook } from "./server/useTour";
 import { useMeet } from "./server/useMeet";
 import { usePhotos } from "./server/usePhotos";
+import ShotsTool from "./server/ShotsTool";
 import { useUnreal } from "./server/useUnreal";
 import { withoutIfc } from "./lib/lean";
 import type { FloorPart } from "./server/useShare";
@@ -961,6 +962,7 @@ export default function App() {
           <button className={drawOn ? "on" : ""} aria-pressed={drawOn} onClick={() => setDrawOn((d) => !d)}><ToolIcon name="desenhar" />Desenhar</button>
           <button className={measureOn ? "on" : ""} aria-pressed={measureOn} disabled={!models.length} onClick={() => setMeasureOn((o) => !o)}><ToolIcon name="medir" />Medir</button>
           <TourButton inside={share.info?.tour ? tour.openMine : undefined} models={models} site={geoS.tourSite} project={project.title} projectId={project.id} sketches={sketches} say={say} />
+          <ShotsTool viewer={viewer} models={models} section={section} site={geoS.tourSite} title={project.title} url={share.info?.tourUrl} gate={photos} offered={!!share.info?.tour && photos.offered()} paused={!!tour.run || share.direct} say={say} />
           <Textures viewer={() => viewer.current} models={models} project={project.id} onShare={share.info ? setTexShare : undefined} />
           <ClashTool viewer={() => viewer.current} models={models} tint={tint} say={say} onSave={(l) => setSketches((x) => [...x, ...l])} />
           <label className="check"><input type="checkbox" checked={tint} onChange={() => void applyTint(!tint)} /><ToolIcon name="cor" />Cor por modelo</label>

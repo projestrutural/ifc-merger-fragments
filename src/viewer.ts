@@ -771,6 +771,11 @@ export class Viewer {
     return url;
   }
 
+  /** Small picture of what is on the screen now. */
+  thumb(w = 200): string {
+    this.draw(); const s = this.renderer.domElement, c = document.createElement("canvas"); c.width = w; c.height = Math.round(w * 0.625); const h = Math.min(s.height, s.width * 0.625), g = c.getContext("2d")!;
+    g.drawImage(s, (s.width - h / 0.625) / 2, (s.height - h) / 2, h / 0.625, h, 0, 0, c.width, c.height); return c.toDataURL("image/jpeg", 0.75);
+  }
   /** Metres covered by one screen pixel at the orbit centre (snap distances that feel the same at any zoom). */
   metresPerPixel() {
     const d = this.camera.position.distanceTo(this.controls.target);

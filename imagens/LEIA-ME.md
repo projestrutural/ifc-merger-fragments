@@ -2,6 +2,8 @@
 
 Recurso Premium. Enquanto a pessoa anda ou faz o passeio guiado, o tour guarda sozinho até 12 momentos. Ela confere, tira os que não quiser e pede as imagens. Um computador com o Blender calcula e envia o e-mail.
 
+No IFC Merger, o botão **Imagens** guarda cada vista em que a pessoa para, com a caixa de corte. A página do tour, fora da tela, monta a cena com os acabamentos e o pedido segue o mesmo caminho.
+
 ```
 Tour virtual ──cena + momentos──▶ Supabase (fila) ──▶ este programa ──▶ Blender (Cycles) ──▶ e-mail
 ```

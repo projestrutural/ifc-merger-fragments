@@ -14,7 +14,7 @@ export type FromVisit = { ifcTour: 1 } & ({ t: "inicio"; modelos: { n: number; l
   // Unreal Engine (Premium): `abrir` false = is it offered here?; true = the person wants it (the merger asks for the account and answers `pode`).
   | { t: "unreal"; abrir: boolean }
   // Pictures by e-mail (Premium). `ver`: is it offered?; `pedir`: account and permission; `enviar`: the scene with the chosen views.
-  | { t: "imagens"; passo: "ver" | "pedir" } | { t: "imagens"; passo: "enviar"; cena: Blob; vistas: number; titulo: string });
+  | { t: "imagens"; passo: "ver" | "pedir" } | { t: "imagens"; passo: "enviar"; cena: Blob; vistas: number; titulo: string } | { t: "imagens"; passo: "falhou"; erro: string });
 export type ToVisit = { ifcTour: 1 } & ({ t: "seguir"; on: boolean } | { t: "estado"; s: unknown }
   | { t: "juntos"; /** opened by a link, with a server that joins people */ pode: boolean; ligado: boolean } | { t: "gente"; lista: Guest[] } | { t: "pose"; uid: string; p: GuestPose | null } | { t: "fala"; uid: string; nome: string; texto: string }
   | { t: "unreal"; mostra: boolean; /** address of the engine, when it is installed */ motor: string | null; /** only in the answer to `abrir` */ pode?: boolean }
@@ -33,8 +33,11 @@ export interface TourModel {
   /** how the doors open and where the file says the building is, read from the IFC text */ hints: IfcHints; /** the merger's name for it: owner of its sketches */ key?: string;
   /** discipline chosen by whoever opened the tour first */ layer?: string;
 }
+/** A view of the merger: metres of the files in three's axes (x, z, −y); `campo` = vertical field in degrees; `corte` = section box in IFC axes. */
+export interface PhotoView { p: [number, number, number]; alvo: [number, number, number]; campo: number; corte?: { min: [number, number, number]; max: [number, number, number] } }
 export interface Tour {
   v: number; id: string; made: number; state: "preparing" | "ready" | "failed"; error?: string;
+  /** not a visit: only packs the scene for pictures of these views, chosen in the merger */ photos?: PhotoView[];
   title: string; /** address that opens this project in the merger again */ back: string; theme: "light" | "dark"; models: TourModel[]; /** project in the merger, and its sketches and measures (points in the frame of their owner model) */ project?: string; sketches?: Sketch[];
   /** starts by itself: from a shared link (at `start`) or following the presenter */ auto?: { following: boolean; start?: unknown };
   /** place set in the merger; it wins over what the files say. `north` = degrees clockwise from the plan's Y axis */ site?: { lat: number; lon: number; north: number; /** point of the merger's plan (m) that sits on the coordinates */ x?: number; y?: number; /** the photorealistic city was fitted by hand in the merger: Z of the models (m) where its ellipsoid height is zero */ zero?: number };

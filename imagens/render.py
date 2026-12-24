@@ -147,6 +147,9 @@ for m in H["malhas"]:
     if len(I) and (I.min() < 0 or I.max() >= n): raise SystemExit("A cena veio danificada.")
     j = juntas.setdefault(int(m["m"]), [[], [], [], 0]); j[0].append(P); j[1].append(I + j[3]); j[2].append(C); j[3] += n
 for k, (P, I, C, _) in juntas.items(): malha(f"obra {k} {H['materiais'][k].get('tipo')}", eixos(np.concatenate(P)), np.concatenate(I), [MATS[k]], np.concatenate(C))
+if not any(m.get("tipo") == "site" for m in H["materiais"]) and juntas:  # sem terreno: um piso claro sob o ponto mais baixo, para as sombras
+    q = np.array([[*m["de"], *m["ate"]] for m in H["malhas"]], float); x0, y0, z0 = q[:, 0].min(), q[:, 1].min() - .02, q[:, 2].min(); x1, z1 = q[:, 3].max(), q[:, 5].max(); g = 400; P = eixos(np.array([[x0 - g, y0, z0 - g], [x0 - g, y0, z1 + g], [x1 + g, y0, z1 + g], [x1 + g, y0, z0 - g]]))
+    malha("piso de fundo", P, np.array([0, 1, 2, 0, 2, 3]), [liso("fundo claro", (.5, .51, .52), .8)])
 aviso("triângulos", sum(int(m["i"]) for m in H["malhas"]) // 3)
 
 # ---- luminárias: linhas de luz rentes ao teto, em volta dos pontos de vista
@@ -201,6 +204,19 @@ def povo(vista):
         except (OSError, ValueError, IndexError) as e: aviso("pessoa:", e)
     return l
 
+# ---- caixa de corte: fora dela tudo some; o avesso das faces, que o corte deixa à vista, fica cinza como em um desenho
+corte = None
+if any(v.get("corte") for v in H["vistas"]):
+    corte = bpy.data.objects.new("corte", None); sc.collection.objects.link(corte)
+    for m in list(bpy.data.materials):
+        t = m.node_tree; o = next((x for x in t.nodes if x.type == "OUTPUT_MATERIAL"), None) if t else None
+        if not o or not o.inputs[0].is_linked: continue
+        antes = o.inputs[0].links[0].from_socket; N, K = t.nodes.new, t.links.new; c = N("ShaderNodeTexCoord"); c.object = corte; a = N("ShaderNodeVectorMath"); a.operation = "ABSOLUTE"; K(c.outputs["Object"], a.inputs[0]); s = N("ShaderNodeSeparateXYZ"); K(a.outputs[0], s.inputs[0])
+        x = N("ShaderNodeMath"); x.operation = "MAXIMUM"; K(s.outputs[0], x.inputs[0]); K(s.outputs[1], x.inputs[1]); y = N("ShaderNodeMath"); y.operation = "MAXIMUM"; K(x.outputs[0], y.inputs[0]); K(s.outputs[2], y.inputs[1]); f = N("ShaderNodeMath"); f.operation = "GREATER_THAN"; f.inputs[1].default_value = 1; K(y.outputs[0], f.inputs[0])
+        nada = N("ShaderNodeBsdfTransparent"); fim = N("ShaderNodeMixShader"); K(f.outputs[0], fim.inputs[0]); K(nada.outputs[0], fim.inputs[2])
+        if re.search(r" (wall|floor|ceiling|concrete|archConcrete|roof)$", m.name):
+            g = N("ShaderNodeNewGeometry"); g.name = "costas"; cz = N("ShaderNodeBsdfDiffuse"); cz.inputs[0].default_value = (.16, .17, .19, 1); av = N("ShaderNodeMixShader"); av.name = "avesso"; K(g.outputs["Backfacing"], av.inputs[0]); K(antes, av.inputs[1]); K(cz.outputs[0], av.inputs[2]); antes = av.outputs[0]
+        K(antes, fim.inputs[1]); K(fim.outputs[0], o.inputs[0])
 # ---- céu, sol, câmera e cálculo
 w = bpy.data.worlds.new("ceu"); sc.world = w; w.use_nodes = True; t = w.node_tree; ceu = t.nodes.new("ShaderNodeTexSky")
 for tipo in ("MULTIPLE_SCATTERING", "NISHITA", "HOSEK_WILKIE"):
@@ -208,10 +224,12 @@ for tipo in ("MULTIPLE_SCATTERING", "NISHITA", "HOSEK_WILKIE"):
     except TypeError: pass
 if hasattr(ceu, "sun_disc"): ceu.sun_disc = False
 bg = t.nodes["Background"]; hs = t.nodes.new("ShaderNodeHueSaturation"); hs.inputs["Saturation"].default_value = .55; t.links.new(ceu.outputs[0], hs.inputs["Color"]); t.links.new(hs.outputs[0], bg.inputs[0]); bg.inputs[1].default_value = .7
-ve = t.nodes.new("ShaderNodeBackground"); t.links.new(ceu.outputs[0], ve.inputs[0]); lp = t.nodes.new("ShaderNodeLightPath"); mx = t.nodes.new("ShaderNodeMixShader"); t.links.new(lp.outputs["Is Camera Ray"], mx.inputs[0]); t.links.new(bg.outputs[0], mx.inputs[1]); t.links.new(ve.outputs[0], mx.inputs[2]); t.links.new(mx.outputs[0], t.nodes["World Output"].inputs[0])
+ve = t.nodes.new("ShaderNodeBackground"); 
+# abaixo do horizonte, onde não há terreno, um cinza claro no lugar do escuro do céu
+tc = t.nodes.new("ShaderNodeTexCoord"); sx = t.nodes.new("ShaderNodeSeparateXYZ"); t.links.new(tc.outputs["Generated"], sx.inputs[0]); hz = t.nodes.new("ShaderNodeMapRange"); hz.inputs[1].default_value = -.02; hz.inputs[2].default_value = .01; t.links.new(sx.outputs[2], hz.inputs[0]); mc = t.nodes.new("ShaderNodeMix"); mc.data_type = "RGBA"; mc.clamp_result = False; t.links.new(hz.outputs[0], mc.inputs[0]); mc.inputs[6].default_value = (6, 6.2, 6.5, 1); t.links.new(ceu.outputs[0], mc.inputs[7]); t.links.new(mc.outputs[2], ve.inputs[0]); lp = t.nodes.new("ShaderNodeLightPath"); mx = t.nodes.new("ShaderNodeMixShader"); t.links.new(lp.outputs["Is Camera Ray"], mx.inputs[0]); t.links.new(bg.outputs[0], mx.inputs[1]); t.links.new(ve.outputs[0], mx.inputs[2]); t.links.new(mx.outputs[0], t.nodes["World Output"].inputs[0])
 sol = bpy.data.lights.new("sol", "SUN"); sol.angle = .009; sol.color = (1, .94, .86); so = bpy.data.objects.new("sol", sol); sc.collection.objects.link(so)
 co = bpy.data.cameras.new("camera"); cam = bpy.data.objects.new("camera", co); sc.collection.objects.link(cam); co.sensor_fit = "VERTICAL"; co.clip_start = .05; co.clip_end = 5000; sc.camera = cam
-r, cy = sc.render, sc.cycles; cy.max_bounces = 8; cy.diffuse_bounces = 5; cy.glossy_bounces = 4; cy.transparent_max_bounces = 16; cy.sample_clamp_indirect = 6; cy.caustics_reflective = cy.caustics_refractive = False; cy.use_adaptive_sampling = True
+r, cy = sc.render, sc.cycles; cortada = corte is not None; cy.max_bounces = 8; cy.diffuse_bounces = 5; cy.glossy_bounces = 4; cy.transparent_max_bounces = 128 if cortada else 16; cy.sample_clamp_indirect = 6; cy.caustics_reflective = cy.caustics_refractive = False; cy.use_adaptive_sampling = True
 placa = None
 if CF.get("placa", "auto") != "cpu":
     pr = bpy.context.preferences.addons["cycles"].preferences
@@ -236,7 +254,14 @@ for n, v in enumerate(H["vistas"][:12]):
     gente = povo(v); s = Vector(eixos(np.array([v["sol"]], float))[0]); s = s.normalized() if s.length > .1 else Vector((.4, -.5, .7)); alto = max(.05, math.asin(max(-1, min(1, s.z)))); s = Vector((s.x, s.y, 0)).normalized() * math.cos(alto) + Vector((0, 0, math.sin(alto)))
     so.rotation_euler = s.to_track_quat("Z", "Y").to_euler(); sol.energy = 9 * min(1, alto / .35 + .15); ve.inputs[1].default_value = .22
     if hasattr(ceu, "sun_elevation"): ceu.sun_elevation = alto; ceu.sun_rotation = math.atan2(s.x, s.y)
-    cam.matrix_world = R @ Matrix.Translation(Vector(v["p"])) @ Euler((0, float(v["giro"]), 0)).to_matrix().to_4x4() @ Euler((float(v["olhar"]), 0, 0)).to_matrix().to_4x4(); co.angle = math.radians(max(25, min(80, float(v["campo"]))))
+    cam.matrix_world = R @ Matrix.Translation(Vector(v["p"])) @ Euler((0, float(v["giro"]), 0)).to_matrix().to_4x4() @ Euler((max(-1.55, min(1.55, float(v["olhar"]))), 0, 0)).to_matrix().to_4x4(); co.angle = math.radians(max(15, min(80, float(v["campo"]))))
+    if corte:
+        q = v.get("corte"); a, b = (np.array(q["min"], float), np.array(q["max"], float)) if q else (np.full(3, -1e5), np.full(3, 1e5)); a, b = eixos(np.array([a, b])); a, b = np.minimum(a, b), np.maximum(a, b); corte.location = Vector((a + b) / 2); corte.scale = Vector(np.maximum(.01, (b - a) / 2)); bpy.context.view_layer.update()
+        for m in bpy.data.materials:  # sem corte, o avesso volta a ser a própria superfície
+            if not m.node_tree or "avesso" not in m.node_tree.nodes: continue
+            t = m.node_tree; f = t.nodes["avesso"].inputs[0]
+            if q and not f.is_linked: t.links.new(t.nodes["costas"].outputs["Backfacing"], f)
+            elif not q and f.is_linked: t.links.remove(f.links[0]); f.default_value = 0
     sc.view_settings.exposure = 0; sc.view_settings.exposure = e = medir() + float(CF.get("clarear") or 0)
     r.resolution_x, r.resolution_y = largura, altura; cy.samples = amostras; cy.adaptive_threshold = .02 if placa else .04; cy.use_denoising = True; r.image_settings.file_format = "JPEG"; r.image_settings.quality = 92; r.filepath = os.path.join(saida, f"imagem-{n + 1}.jpg"); bpy.ops.render.render(write_still=True)
     for o in gente: me = o.data; bpy.data.objects.remove(o); bpy.data.meshes.remove(me)
