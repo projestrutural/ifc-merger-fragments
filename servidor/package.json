@@ -1,0 +1,10 @@
+{
+  "name": "ifc-merger-servidor",
+  "private": true,
+  "version": "1.1.0",
+  "type": "module",
+  "description": "Servidor local do IFC Merger Fragments (Raspberry Pi 4): links de vista, apresentação ao vivo e IA",
+  "engines": { "node": ">=18.15" },
+  "scripts": { "start": "node src/index.mjs", "test": "node --test test/servidor.test.mjs" },
+  "dependencies": { "ws": "8.18.3" }
+}

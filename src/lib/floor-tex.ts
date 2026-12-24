@@ -8,11 +8,13 @@ import { texColor } from "./tex-sources";
 /** lib: "ph:slug" or "acg:id" (older choices kept only slug = Poly Haven). */
 export interface FloorTex { slug: string; name: string; size: number; lib?: string }
 const KEY = "ifm-floor-tex";
-let cur: THREE.Texture | null = null, loading = "";
+let cur: THREE.Texture | null = null, loading = "", shown: FloorTex | null = null;
+/** The realistic floor on the screen now. */
+export const floorTexShown = () => shown ?? floorTexInfo();
 export const floorTexInfo = (): FloorTex | null => { try { return JSON.parse(localStorage.getItem(KEY) ?? "null") as FloorTex | null; } catch { return null; } };
 
-async function build(t: FloorTex): Promise<THREE.Texture> {
-  const bmp = await createImageBitmap(await texColor(t.lib ?? `ph:${t.slug}`));
+async function build(t: FloorTex, image?: Blob): Promise<THREE.Texture> {
+  const bmp = await createImageBitmap(image ?? await texColor(t.lib ?? `ph:${t.slug}`));
   const n = Math.max(1, Math.min(16, Math.round(FLOOR_TILE / Math.max(0.1, t.size)))), cell = Math.max(64, Math.floor(Math.min(bmp.width, 2048 / n)));
   const c = document.createElement("canvas"); c.width = c.height = cell * n;
   const x = c.getContext("2d")!; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) x.drawImage(bmp, i * cell, j * cell, cell, cell);
@@ -34,8 +36,9 @@ setCustomFloor(() => {
   const p = new THREE.CanvasTexture(c); p.wrapS = p.wrapT = THREE.RepeatWrapping; return p;
 });
 /** Chooses (or re-sizes) the realistic floor; resolves once the picture is on. */
-export async function chooseFloorTex(t: FloorTex) {
-  const tex = await build(t);
-  try { localStorage.setItem(KEY, JSON.stringify(t)); } catch { /* private mode */ }
+/** `keep` false: shown for a link or presentation, without changing this person's own floor. */
+export async function chooseFloorTex(t: FloorTex, keep = true, image?: Blob) {
+  const tex = await build(t, image); shown = t;
+  if (keep) try { localStorage.setItem(KEY, JSON.stringify(t)); } catch { /* private mode */ }
   cur = tex; loading = t.slug; swap(tex);
 }

@@ -1,6 +1,7 @@
 import { Component, lazy, Suspense, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import { ServerProvider } from "./server/context";
 import "./styles.css";
 // ?ajuda opens the user manual (as /ajuda in IFC Merger Online).
 const Manual = lazy(() => import("./ManualPage"));
@@ -23,4 +24,4 @@ class Guard extends Component<{ children: ReactNode }, { error: Error | null }> 
     );
   }
 }
-createRoot(document.getElementById("root")!).render(<Guard>{help ? <Suspense fallback={null}><Manual /></Suspense> : <App />}</Guard>);
+createRoot(document.getElementById("root")!).render(<Guard>{help ? <Suspense fallback={null}><Manual /></Suspense> : <ServerProvider><App /></ServerProvider>}</Guard>);

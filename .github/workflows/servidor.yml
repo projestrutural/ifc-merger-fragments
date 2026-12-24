@@ -1,0 +1,51 @@
+# Publica o pacote do Raspberry Pi na versão "servidor" deste repositório. No Raspberry Pi: sudo ifc-merger atualizar
+name: Pacote do servidor (Raspberry Pi)
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * *" # uma vez por dia, para trazer também as mudanças do ifc-visita-3d
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: servidor
+jobs:
+  pacote:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/ifc-visita-3d
+          path: tour
+      - id: v
+        name: Há algo novo?
+        run: |
+          nova="$(node -p 'require("./servidor/package.json").version')+$(git rev-parse --short=8 HEAD).$(git -C tour rev-parse --short=8 HEAD)"
+          atual="$(gh release download servidor -p versao.txt -O - 2>/dev/null || true)"
+          echo "publicada: ${atual:-nenhuma} · agora: $nova"
+          [ "$nova" = "$atual" ] || echo "novo=1" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        if: steps.v.outputs.novo
+        with:
+          node-version: 22
+      - if: steps.v.outputs.novo
+        run: npm install --no-audit --no-fund && npm run build
+      - if: steps.v.outputs.novo
+        working-directory: tour
+        run: npm ci --no-audit --no-fund && npm run build
+      - if: steps.v.outputs.novo
+        working-directory: servidor
+        run: npm ci --no-audit --no-fund && npm test
+      - if: steps.v.outputs.novo
+        run: npm run pacote-servidor
+        env:
+          TOUR_DIST: tour/dist
+      - if: steps.v.outputs.novo
+        run: |
+          gh release view servidor >/dev/null 2>&1 || gh release create servidor --latest=false --title "Servidor para Raspberry Pi" --notes "Atualizado a cada mudança publicada. No Raspberry Pi: sudo ifc-merger atualizar"
+          gh release upload servidor pacote/ifc-merger-servidor.zip pacote/ifc-merger-servidor.zip.sha256 --clobber
+          gh release upload servidor pacote/versao.txt --clobber

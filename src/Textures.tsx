@@ -13,6 +13,7 @@ import type { TexIfc } from "./lib/texture-ifc";
 import { loadTex, projectKey, saveTex } from "./lib/texture-store";
 import TextureGallery from "./TextureGallery";
 import { isOnline, texColor } from "./lib/tex-sources";
+import { pictureOf, recipe, type TexShare } from "./server/texture-share";
 import { suggest, texBlob, texCanvas, TEXTURES, type LibTex } from "./lib/texture-lib";
 
 /** size: metres of one repeat of the image; scale: extra factor on it; rot: degrees. */
@@ -59,7 +60,24 @@ export async function texturesForIfc(m: { name: string; size: number }): Promise
 }
 
 // Shared state between the manager (mounted once) and the row in the selection card.
-type Bus = { viewer: () => Viewer | null; models: Model[]; rules: Map<string, TexRule[]>; set: (file: string, r: TexRule[]) => void };
+type Bus = { viewer: () => Viewer | null; models: Model[]; rules: Map<string, TexRule[]>; set: (file: string, r: TexRule[], keep?: boolean) => void };
+/** Files whose textures came from a link or a presenter: shown, but not kept in this browser unless a copy is saved. */
+const received = new Map<string, string>();
+/** Textures by file (name|size) as they travel in a link. */
+export type TexParts = Record<string, TexShare[]>;
+export async function showTextures(parts: TexParts, say: (t: string, k?: "ok" | "warn" | "err") => void) {
+  const plain: string[] = [];
+  await Promise.all(Object.entries(parts).map(async ([file, list]) => {
+    const sig = JSON.stringify(list); if (received.get(file) === sig) return; received.set(file, sig);
+    const out = await Promise.all(list.map(async (t): Promise<TexRule | null> => {
+      try { const p = await pictureOf(t); if (p.plain) plain.push(t.nome.split(" → ")[0]!); return { id: t.id, file, ids: t.ids, label: t.nome, size: t.m, scale: t.escala, rot: t.giro, ...(t.lib ? { lib: t.lib } : {}), image: p.image }; } catch { return null; }
+    }));
+    if (received.get(file) === sig) bus?.set(file, out.filter((x): x is TexRule => !!x), false); // a newer list may have come meanwhile
+  }));
+  if (plain.length) say(`🧱 O site das texturas não respondeu; usando a versão simplificada de: ${[...new Set(plain)].join(", ")}.`, "warn");
+}
+/** With "Salvar cópia", the received textures stay in this browser too. */
+export async function keepTextures(models: { name: string; size: number }[], project: string) { for (const m of models) { const f = keyOf(m), r = bus?.rules.get(f); if (r) await saveTex(projectKey(project, f), r); } }
 let bus: Bus | null = null; const subs = new Set<() => void>();
 const ping = () => subs.forEach((f) => f());
 
@@ -94,14 +112,14 @@ function look(g: THREE.Group, r: TexRule) {
 }
 
 /** Mounted once in the app: keeps the texture meshes in step with the models. */
-export default function Textures({ viewer, models, project }: { viewer: () => Viewer | null; models: Model[]; project: string }) {
+export default function Textures({ viewer, models, project, onShare }: { viewer: () => Viewer | null; models: Model[]; project: string; /** recipes of the open models, for links and presentations */ onShare?: (t: TexParts) => void }) {
   const [rules, setRules] = useState<Map<string, TexRule[]>>(new Map()), [shown, setShown] = useState(project);
   // Another project: its own textures (the meshes of the previous one go away with the empty map).
-  if (shown !== project) { setShown(project); setRules(new Map()); }
+  if (shown !== project) { setShown(project); setRules(new Map()); received.clear(); }
   proj = project;
   const groups = useRef(new Map<string, THREE.Group>()), sig = useRef(new Map<string, string>());
   setViewerGetter(viewer);
-  bus = { viewer, models, rules, set: (file, r) => { setRules((x) => new Map(x).set(file, r)); void save(file, r); } };
+  bus = { viewer, models, rules, set: (file, r, keep = true) => { setRules((x) => new Map(x).set(file, r)); if (keep) void save(file, r); } };
   useEffect(() => { ping(); });
 
   // Rules of newly opened files.
@@ -111,10 +129,21 @@ export default function Textures({ viewer, models, project }: { viewer: () => Vi
       setRules((x) => (x.has(f) ? x : new Map(x).set(f, []))); // once per file
       void load(f).then(async (r) => {
         const got = r.length ? r : await fromIfc(f, m.ifc);
-        if (got.length) { setRules((x) => new Map(x).set(f, got)); if (!r.length) void save(f, got); }
+        if (got.length && !received.has(f)) { setRules((x) => new Map(x).set(f, got)); if (!r.length) void save(f, got); }
       });
     }
   }, [models, project]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The recipes travel with the link; computed only when the textures change.
+  useEffect(() => {
+    if (!onShare) return; let alive = true;
+    void (async () => {
+      const out: TexParts = {};
+      for (const m of models) { const f = keyOf(m), l = rules.get(f); if (l) out[f] = await Promise.all(l.map(async (r) => ({ id: r.id, ids: r.ids, nome: r.label, m: r.size, escala: r.scale ?? 1, giro: r.rot ?? 0, ...(await recipe(r)) }))); }
+      if (alive) onShare(out);
+    })().catch(() => undefined);
+    return () => { alive = false; };
+  }, [rules, models.map(keyOf).join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // (Re)build the meshes when rules, loading or what is hidden change.
   useEffect(() => {
@@ -134,7 +163,8 @@ export default function Textures({ viewer, models, project }: { viewer: () => Vi
           const geo = await build(v, mod, r.ids.filter((i) => !out.has(i)), r.size); if (!alive) return;
           g = new THREE.Group(); g.matrixAutoUpdate = false; g.visible = mod.visible;
           if (geo) {
-            const tex = new THREE.Texture(await createImageBitmap(r.image, { imageOrientation: "flipY" })); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.needsUpdate = true;
+            const bmp = await createImageBitmap(r.image, { imageOrientation: "flipY" }); if (!alive) { geo.dispose(); return; }
+            const tex = new THREE.Texture(bmp); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.needsUpdate = true;
             const mat = new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: 0.85, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
             mat.clippingPlanes = (v as unknown as { activePlanes: THREE.Plane[] }).activePlanes;
             g.add(new THREE.Mesh(geo, mat));

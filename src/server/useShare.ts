@@ -1,0 +1,234 @@
+// Share links (30 days) and the scene that travels with them and with the live presentation, translated from
+// IFC Merger Online's MergerApp (makeLink, applyScene, applyLive, sendModel). Models are matched by the SHA-256 of the IFC.
+// Here the converted .frag travels too, so whoever opens the link sees the 3D without converting anything.
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
+import type { Viewer } from "../viewer";
+import { WAIT3D, type Model } from "../model";
+import type { Placement } from "../lib/ifc-merge";
+import { EMPTY_FILTERS, type ElementFilters, type ElementMeta } from "../lib/ifc-categories";
+import { fitAspect, type CameraView, type Sketch } from "../lib/sketch";
+import type { ReviewEntry } from "../lib/review";
+import { parseReviews } from "../lib/review";
+import { parseGeo, type Geo } from "../lib/geo";
+import type { SectionState } from "../SectionPanel";
+import { sha256Of } from "../lib/sha256";
+import { api, downloadFile, uploadFile, type Access, type FileRef } from "./api";
+import { ownLinks, saveOwnLinks, type Created, type OwnLink } from "./ShareDialog";
+import { useServer } from "./context";
+import type { TourHook, TourPart } from "./useTour";
+import type { TexParts } from "../Textures";
+import type { TexShare } from "./texture-share";
+import type { FloorState } from "../AppearanceMenu";
+import type { FloorTex } from "../lib/floor-tex";
+
+export interface SceneModel { nome: string; sha: string; frag: string; meta?: string; tamanho: number; cor: string; placement: Placement; visible: boolean; opacity: number; light?: boolean; skipTypes?: string[]; filters: ElementFilters; ghost: number[] }
+export interface Parts { modelos?: SceneModel[]; corte?: SectionState | null; rascunhos?: Sketch[]; geo?: Geo | null; pareceres?: ReviewEntry[]; tint?: boolean; nivel?: number | null; /** textures of each model, by the SHA-256 of its IFC */ texturas?: Record<string, TexShare[]>; chao?: FloorPart | null; tour?: TourPart | null }
+/** Floor of the scene; the realistic one goes as a recipe, like the other textures. */
+export interface FloorPart { piso: FloorState; tex?: FloorTex & Pick<TexShare, "simples" | "cor"> }
+export interface LiveSession { code: string; id: string; chave: string; expira: string; sessao: string; dono?: string; pin?: string; projeto?: string }
+export interface Sel { sha: string; id: number }
+
+interface Known { frag: Blob; sha: string; fragSha: string; metaSha?: string; metaBlob?: Blob; /** already on the server */ up: boolean }
+interface Args {
+  viewer: MutableRefObject<Viewer | null>; models: Model[]; modelsRef: MutableRefObject<Model[]>; setModels: (f: (m: Model[]) => Model[]) => void;
+  patch: (id: string, p: Partial<Model>) => void; say: (t: string, k?: "ok" | "warn" | "err") => void;
+  show: (m: Model, frag: Uint8Array, first: boolean) => Promise<void>; applyFilters: (m: Model, f: ElementFilters) => Promise<void>;
+  setPlacement: (m: Model, p: Placement) => void; setOpacity: (m: Model, o: number) => void; setGhost: (m: Model, ids: number[]) => void; removeQuiet: (id: string) => Promise<void>;
+  title: string; setTitle: (t: string) => void;
+  section: SectionState | null; setSection: (s: SectionState | null) => void; sketches: Sketch[]; setSketches: (s: Sketch[]) => void;
+  geo: Geo | null; setGeo: (g: Geo | null) => void; reviews: ReviewEntry[]; setReviews: (r: ReviewEntry[]) => void;
+  tint: boolean; applyTint: (on: boolean) => Promise<void>; groundLevel: number | null; setGroundLevel: (n: number | null) => void;
+  textures: TexParts; showTextures: (t: TexParts) => Promise<void>; floor: FloorPart | null; showFloor: (f: FloorPart | null) => Promise<void>;
+  tour: MutableRefObject<TourHook | null>;
+}
+const codeInUrl = () => { const c = new URLSearchParams(location.search).get("v"); return c && /^[A-Za-z0-9_-]{10,64}$/.test(c) ? c : null; };
+const newId = () => Math.random().toString(36).slice(2, 10);
+const LIVE = "ifm-live-";
+export const storeLive = (s: LiveSession) => { try { sessionStorage.setItem(LIVE + s.code, JSON.stringify(s)); } catch { /* private mode */ } };
+export const dropLive = (code: string) => { try { sessionStorage.removeItem(LIVE + code); } catch { /* private mode */ } };
+/** A presentation this tab was in before a reload. */
+export function findLive(f: (s: LiveSession) => boolean): LiveSession | null {
+  try { for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i)!; if (!k.startsWith(LIVE)) continue; const s = JSON.parse(sessionStorage.getItem(k)!) as LiveSession; if (Date.parse(s.expira) > Date.now() && f(s)) return s; } } catch { /* none */ }
+  return null;
+}
+
+export function useShare(a: Args) {
+  const srv = useServer();
+  const ar = useRef(a); ar.current = a;
+  const [code, setCode] = useState<string | null>(codeInUrl);
+  const [opening, setOpening] = useState(!!codeInUrl()), [openErr, setOpenErr] = useState("");
+  const [live, setLive] = useState<LiveSession | null>(null);
+  const known = useRef(new Map<string, Known>());
+  const [rev, setRev] = useState(0); const bump = () => setRev((n) => n + 1);
+  const ifcChain = useRef<Promise<void>>(Promise.resolve());
+  const valid = (m: Model) => { const k = known.current.get(m.id); return k && k.frag === m.frag ? k : undefined; };
+  const upOf = (m: Model) => { const k = valid(m); return k?.up ? k : undefined; };
+  const bySha = (sha: string) => ar.current.modelsRef.current.find((m) => valid(m)?.sha === sha);
+
+  /** Fingerprints of a model's files (computed once). */
+  const describe = async (m: Model): Promise<Known> => {
+    const k = valid(m); if (k) return k;
+    const metaBlob = m.light && m.meta ? new Blob([JSON.stringify(m.meta)]) : undefined;
+    const d: Known = { frag: m.frag!, sha: await sha256Of(m.ifc), fragSha: await sha256Of(m.frag!), ...(metaBlob ? { metaBlob, metaSha: await sha256Of(metaBlob) } : {}), up: false };
+    known.current.set(m.id, d); return d;
+  };
+  const filesOf = (m: Model, k: Known): (FileRef & { blob: Blob })[] => [
+    { sha: k.sha, tipo: "ifc", tamanho: m.size, blob: m.ifc }, { sha: k.fragSha, tipo: "frag", tamanho: k.frag.size, blob: k.frag },
+    ...(k.metaSha && k.metaBlob ? [{ sha: k.metaSha, tipo: "meta" as const, tamanho: k.metaBlob.size, blob: k.metaBlob }] : [])];
+  const send = async (files: (FileRef & { blob: Blob; name: string })[], r: { envio: string; faltam: string[] }, step: (t: string) => void) => {
+    const todo = files.filter((f, i) => r.faltam.includes(f.sha) && files.findIndex((x) => x.sha === f.sha) === i);
+    for (const [n, f] of todo.entries()) {
+      const what = `Enviando ${f.name} (${n + 1}/${todo.length})`; step(`${what}…`);
+      await uploadFile(f.sha, f.blob, f.tipo !== "frag", r.envio, (p) => step(`${what} ${p}%`));
+    }
+  };
+  const refs = (l: FileRef[]) => l.map(({ sha, tipo, tamanho }) => ({ sha, tipo, tamanho }));
+  const sceneModel = (m: Model, k: Known): SceneModel => ({ nome: m.name, sha: k.sha, frag: k.fragSha, ...(k.metaSha ? { meta: k.metaSha } : {}), tamanho: m.size, cor: m.color, placement: m.placement, visible: m.visible, opacity: m.opacity, ...(m.light ? { light: true, skipTypes: m.skipTypes ?? [] } : {}), filters: m.filters ?? EMPTY_FILTERS, ghost: m.ghost });
+  const camera = useCallback((): CameraView | null => { const v = ar.current.viewer.current; return v ? { ...v.camView(), aspect: v.camera.aspect, fov: v.camera.fov } : null; }, []);
+  /** The scene as it is now; only models that are on the server. */
+  const texKey = (m: { name: string; size: number }) => `${m.name}|${m.size}`;
+  const parts = (withModel: (m: Model) => Known | undefined = upOf): Required<Parts> => {
+    const x = ar.current, ks = x.modelsRef.current.flatMap((m) => { const k = withModel(m); return k ? [{ m, k }] : []; });
+    const sha = new Map(ks.map(({ m, k }) => [m.id, k.sha]));
+    return { modelos: ks.map(({ m, k }) => sceneModel(m, k)), corte: x.section, rascunhos: x.sketches.filter((s) => !s.model || sha.has(s.model)).map((s) => (s.model ? { ...s, model: sha.get(s.model)! } : s)), geo: x.geo, pareceres: x.reviews, tint: x.tint, nivel: x.groundLevel,
+      texturas: Object.fromEntries(ks.map(({ m, k }) => [k.sha, x.textures[texKey(m)] ?? []])), chao: x.floor, tour: x.tour.current?.part((id) => sha.get(id)) ?? null };
+  };
+
+  const create = async (step: (t: string) => void, withLive: boolean, projectId: string): Promise<Created> => {
+    const x = ar.current;
+    await ensureIfc();
+    const ms = x.modelsRef.current.filter((m) => m.frag);
+    if (!ms.length) throw new Error("Não há modelos com 3D para compartilhar.");
+    if (ms.length > 20) throw new Error("O link aceita até 20 modelos. Junte alguns com o merge e tente de novo.");
+    step("Identificando arquivos…");
+    for (const m of ms) await describe(m);
+    const files = ms.flatMap((m) => filesOf(m, valid(m)!).map((f) => ({ ...f, name: m.name })));
+    const r = await srv.team<{ codigo: string; apagar: string; expira: string; envio: string; faltam: string[] }>("links", { titulo: x.title, arquivos: refs(files), cena: { ...parts(valid), vista: camera() } });
+    const link: OwnLink = { code: r.codigo, del: r.apagar, title: x.title, made: new Date().toISOString(), expires: r.expira };
+    try { await send(files, r, step); step("Finalizando…"); await api(`links/${link.code}/concluir`, { apagar: link.del }); }
+    catch (e) { void api(`links/${link.code}/apagar`, { apagar: link.del }).catch(() => undefined); throw e; }
+    ms.forEach((m) => { const k = valid(m); if (k) k.up = true; }); bump();
+    saveOwnLinks([link, ...ownLinks()]);
+    x.say(`🔗 Link criado (vale ${srv.info?.diasLink ?? 30} dias).${r.faltam.length < new Set(files.map((f) => f.sha)).size ? " Parte dos arquivos já estava no servidor." : ""}`, "ok");
+    if (!withLive) return { link };
+    step("Iniciando apresentação…");
+    try { const s = await start(link.code, projectId); return { link, pin: s.pin, pinExpires: s.expira }; }
+    catch (e) { x.say(`⚠️ O link foi criado, mas a apresentação não começou: ${e instanceof Error ? e.message : e}`, "warn"); return { link }; }
+  };
+  const start = async (c: string, projectId?: string) => {
+    const r = await srv.team<{ id: string; pin: string; chave: string; dono: string; expira: string }>(`links/${c}/apresentar`, {});
+    const s: LiveSession = { code: c, ...r, sessao: newSession(), ...(projectId ? { projeto: projectId } : {}) };
+    storeLive(s); setLive(s);
+    ar.current.say(`📡 Apresentação iniciada. Código de acesso: ${r.pin} (vale 12 horas). Envie por outro meio, não junto com o link.`, "ok");
+    return s;
+  };
+  const join = async (c: string, pin: string) => {
+    const r = await api<{ id: string; chave: string; expira: string }>(`links/${c}/entrar`, { pin });
+    const s: LiveSession = { code: c, ...r, sessao: newSession() }; storeLive(s); setLive(s);
+  };
+  const endLive = useCallback(() => setLive((s) => { if (s) dropLive(s.code); return null; }), []);
+  const remove = async (l: OwnLink) => {
+    try { await api(`links/${l.code}/apagar`, { apagar: l.del }); } catch (e) { if ((e as { status?: number }).status !== 404) throw e; } // already gone
+    saveOwnLinks(ownLinks().filter((o) => o.code !== l.code)); ar.current.say("🗑️ Link apagado.");
+  };
+
+  // ---- receiving ----
+  /** The IFC files come after the 3D is on the screen; merge, materials and "Salvar cópia" wait for them. */
+  const ensureIfc = useCallback(async () => {
+    await ifcChain.current; await new Promise((ok) => setTimeout(ok, 0));
+    const left = ar.current.modelsRef.current.filter((m) => m.awaitIfc);
+    if (left.length) throw new Error(`O IFC de ${left.map((m) => m.name).join(", ")} não chegou do servidor. Recarregue a página e tente de novo.`);
+  }, []);
+  const addShared = async (sm: SceneModel, access: Access, first: boolean) => {
+    const x = ar.current, id = newId();
+    const m: Model = { id, name: sm.nome, size: sm.tamanho, ifc: new Blob([]), awaitIfc: true, placement: sm.placement, color: sm.cor, visible: sm.visible, opacity: sm.opacity, ghost: sm.ghost ?? [], filters: sm.filters, excluded: [], out: 0, elements: 0, status: "Baixando", pct: 0, ...(sm.light ? { light: true, skipTypes: sm.skipTypes ?? [] } : {}) };
+    x.setModels((l) => [...l, m]);
+    try {
+      const frag = await downloadFile(sm.frag, access, (pct) => x.patch(id, { pct }));
+      const meta = sm.meta ? JSON.parse(await (await downloadFile(sm.meta, access)).text()) as ElementMeta[] : undefined;
+      known.current.set(id, { frag, sha: sm.sha, fragSha: sm.frag, ...(sm.meta ? { metaSha: sm.meta } : {}), up: true });
+      x.patch(id, { frag, status: "Abrindo", pct: undefined, ...(meta ? { meta } : {}) });
+      await ar.current.show({ ...m, frag, ...(meta ? { meta } : {}) }, new Uint8Array(await frag.arrayBuffer()), first);
+    } catch (e) { known.current.delete(id); x.patch(id, { status: "Falhou", pct: undefined, awaitIfc: false }); x.say(`⚠️ ${sm.nome}: não foi possível receber — ${e instanceof Error ? e.message : e}`, "err"); return; }
+    ifcChain.current = ifcChain.current.then(async () => {
+      if (!known.current.has(id)) return;
+      for (let k = 0; k < 3; k++) try { const ifc = await downloadFile(sm.sha, access); ar.current.patch(id, { ifc, awaitIfc: false }); return; } catch { await new Promise((ok) => setTimeout(ok, 1500 * (k + 1))); }
+      ar.current.say(`⚠️ O IFC de ${sm.nome} não chegou; a vista funciona, mas merge, materiais e cópia deste modelo não.`, "warn");
+    });
+  };
+  const same = (p: unknown, q: unknown) => JSON.stringify(p) === JSON.stringify(q);
+  const modelIdOf = (sha: string) => bySha(sha)?.id;
+  const settle = () => new Promise<void>((ok) => setTimeout(ok, 0));
+  const applyParts = async (p: Parts, access: Access, liveNow: boolean) => {
+    if (p.modelos) {
+      const want = new Set(p.modelos.map((m) => m.sha));
+      // Models already open here (the presenter came back after a reload): recognised by their contents, not received twice.
+      for (const m of ar.current.modelsRef.current) if (m.frag && !m.awaitIfc && !valid(m) && p.modelos.some((sm) => sm.tamanho === m.size && !bySha(sm.sha))) { const k = await describe(m); if (want.has(k.sha)) k.up = true; }
+      for (const m of ar.current.modelsRef.current.slice()) { const k = valid(m); if (k?.up && !want.has(k.sha)) { known.current.delete(m.id); await ar.current.removeQuiet(m.id); if (liveNow) ar.current.say(`🗑️ O apresentador removeu ${m.name}.`); } }
+      await settle();
+      for (const sm of p.modelos) {
+        let m = bySha(sm.sha);
+        if (m && valid(m)!.fragSha !== sm.frag) { known.current.delete(m.id); await ar.current.removeQuiet(m.id); await settle(); m = undefined; } // 3D generated again by the presenter
+        if (!m) { if (liveNow) ar.current.say(`⬇️ Recebendo ${sm.nome} do apresentador…`); await addShared(sm, access, !ar.current.modelsRef.current.length); await settle(); continue; }
+        if (!same(m.placement, sm.placement)) ar.current.setPlacement(m, sm.placement);
+        if (m.visible !== sm.visible) { ar.current.patch(m.id, { visible: sm.visible }); ar.current.viewer.current?.setVisible(m.id, sm.visible); }
+        if (m.opacity !== sm.opacity) ar.current.setOpacity(m, sm.opacity);
+        if (!same(m.filters ?? EMPTY_FILTERS, sm.filters)) await ar.current.applyFilters(m, sm.filters);
+        if (!same(m.ghost, sm.ghost)) ar.current.setGhost(m, sm.ghost);
+      }
+      const order = new Map(p.modelos.map((m, i) => [m.sha, i]));
+      ar.current.setModels((l) => { const at = (m: Model) => order.get(known.current.get(m.id)?.sha ?? "") ?? 999; const s = [...l].sort((x, y) => at(x) - at(y)); return s.every((m, i) => m === l[i]) ? l : s; });
+    }
+    if (p.corte !== undefined) ar.current.setSection(p.corte);
+    if (p.rascunhos) { const ids = new Map([...known.current].map(([id, k]) => [k.sha, id])); ar.current.setSketches(p.rascunhos.map((s) => (s.model ? { ...s, model: ids.get(s.model) ?? s.model } : s))); }
+    if (p.geo !== undefined) ar.current.setGeo(parseGeo(p.geo));
+    if (p.pareceres) ar.current.setReviews(parseReviews(p.pareceres));
+    if (p.nivel !== undefined) ar.current.setGroundLevel(p.nivel);
+    if (p.tint !== undefined && p.tint !== ar.current.tint) { await settle(); await ar.current.applyTint(p.tint); }
+    // Pictures come from the texture sites: the scene does not wait for them.
+    if (p.texturas) { const t: TexParts = {}; for (const [sha, l] of Object.entries(p.texturas)) { const m = bySha(sha); if (m) t[texKey(m)] = l; } void ar.current.showTextures(t).catch(() => undefined); }
+    if (p.chao !== undefined) void ar.current.showFloor(p.chao).catch(() => undefined);
+    if (p.tour !== undefined) { const t = ar.current.tour.current; await settle(); if (!p.tour) { if (liveNow) t?.close(); } else if (srv.info?.tour) t?.openShared(p.tour, modelIdOf, liveNow); }
+  };
+
+  // Opens the link of the address once the 3D view is ready.
+  const started = useRef(false);
+  useEffect(() => {
+    if (!code || started.current || !srv.ready) return;
+    started.current = true;
+    if (!srv.info) { setOpening(false); setOpenErr("O servidor deste link não respondeu. Confira a internet e tente de novo em alguns minutos."); return; }
+    void (async () => {
+      try {
+        const r = await api<{ titulo: string; expira: string; cena: Parts & { vista: CameraView | null } }>(`links/${code}`);
+        ar.current.setTitle(r.titulo);
+        await applyParts(r.cena, { code }, false);
+        const c = camera(), v = r.cena.vista;
+        if (v && c) setTimeout(() => { const g = fitAspect(v, c.aspect ?? 1, c.fov ?? 45); ar.current.viewer.current?.setView(g.position, g.target); }, 300);
+        ar.current.say(`🔗 Vista compartilhada aberta (vale até ${new Date(r.expira).toLocaleDateString("pt-BR")}). Para guardar no seu navegador: Projetos → Salvar cópia nos meus projetos.`, "ok");
+        const s = findLive((x) => x.code === code); if (s) setLive(s);
+      } catch (e) { setOpenErr(e instanceof Error ? e.message : "Não foi possível abrir o link."); }
+      setOpening(false);
+    })();
+  }, [code, srv.ready, srv.info]); // eslint-disable-line react-hooks/exhaustive-deps
+  const leaveShare = useCallback(() => { setLive(null); setCode(null); setOpenErr(""); setOpening(false); history.replaceState(null, "", location.pathname); }, []);
+
+  // ---- live presentation ----
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const applyLive = (p: Parts, s: LiveSession) => { queue.current = queue.current.then(() => applyParts(p, { room: s.id, key: s.chave }, true)).catch((e) => ar.current.say(`⚠️ Falha ao atualizar a vista: ${e instanceof Error ? e.message : e}`, "warn")); return queue.current; };
+  /** Models on this screen the others do not have yet. */
+  const pending = () => ar.current.modelsRef.current.filter((m) => m.frag && !m.status && !upOf(m));
+  const loading = () => ar.current.modelsRef.current.some((m) => m.status && m.status !== WAIT3D && m.status !== "Falhou");
+  const sendModel = async (m: Model, s: LiveSession) => {
+    await ensureIfc().catch(() => undefined);
+    const k = await describe(m), files = filesOf(m, k).map((f) => ({ ...f, name: m.name }));
+    const r = await api<{ envio: string; faltam: string[] }>(`apresentacoes/${s.id}/arquivos`, { chave: s.chave, sessao: s.sessao, arquivos: refs(files) });
+    if (r.faltam.length) ar.current.say(`⬆️ Enviando ${m.name} aos participantes…`);
+    await send(files, r, () => undefined);
+    k.up = true; bump();
+    if (r.faltam.length) ar.current.say(`✅ ${m.name} enviado; os participantes vão recebê-lo.`, "ok");
+  };
+  const selOf = (p: { modelId: string; localId: number } | null): Sel | null => { const m = p && ar.current.modelsRef.current.find((x) => x.id === p.modelId), k = m && upOf(m); return k ? { sha: k.sha, id: p!.localId } : null; };
+  return { info: srv.info, code, opening, openErr, live, setLive, rev, create, remove, start, join, endLive, ensureIfc, leaveShare, camera, parts, applyLive, pending, loading, sendModel, selOf, modelIdOf };
+}
+export type Share = ReturnType<typeof useShare>;
+const newSession = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");

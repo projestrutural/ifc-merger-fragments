@@ -153,7 +153,7 @@ export const PART2: Chapter[] = [
         ),
       ),
       sec("classificar", "Classificar e salvar a classificação",
-        p("Tipos óbvios (pilares, vigas, lajes, estacas…) são classificados sozinhos. Os itens sem grupo podem ser corrigidos na própria lista. (A classificação por IA do IFC Merger Online depende do servidor dele e ainda não existe nesta versão.)"),
+        p("Tipos óbvios (pilares, vigas, lajes, estacas…) são classificados sozinhos. Os itens sem grupo podem ser corrigidos na própria lista. Com o servidor da empresa, há também **Classificar com IA**."),
         p("Depois de revisar, digite um nome em **Nome da classificação** e clique em **Salvar classificação** para reutilizá-la em outros arquivos do mesmo padrão."),
       ),
       sec("exportar-bom", "Exportar",

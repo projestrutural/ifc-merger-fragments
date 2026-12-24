@@ -8,9 +8,12 @@
     "dev": "npm run assets && vite",
     "build": "npm run assets && node scripts/acg-mirror.mjs && tsc --noEmit && vite build && node scripts/manual-pdf.mjs",
     "preview": "vite preview --port 4173",
-    "manual-pdf": "node scripts/manual-pdf.mjs"
+    "manual-pdf": "node scripts/manual-pdf.mjs",
+    "pacote-servidor": "node scripts/pacote-servidor.mjs",
+    "teste-supabase": "bash scripts/teste-supabase.sh"
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.121.0",
     "@thatopen/fragments": "3.6.2",
     "3d-tiles-renderer": "^0.5.5",
     "exceljs": "^4.4.0",

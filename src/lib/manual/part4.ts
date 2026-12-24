@@ -1,4 +1,4 @@
-import { type Chapter, img, list, p, sec, table, tip } from "./types";
+import { type Chapter, img, list, p, sec, steps, table, tip } from "./types";
 
 export const PART4: Chapter[] = [
   {
@@ -67,8 +67,37 @@ export const PART4: Chapter[] = [
           ["Meus projetos sumiram", "Eles ficam só no navegador em que foram criados e são apagados ao limpar os dados do navegador."],
           ["O satélite fica cinza", "O navegador não conseguiu baixar as imagens (sem internet, ou chave do Google recusada). O Log mostra o aviso."],
           ["O 3D do Cesium não aparece", "Confira o token do Cesium ion no menu Mapa e a internet. O Log mostra a mensagem do Cesium."],
-          ["Onde estão Compartilhar, Apresentação ao vivo e a ajuda da IA?", "Esses recursos dependem de um servidor e ainda não existem nesta versão, que roda inteira no navegador."],
+          ["Onde estão Compartilhar, Ao vivo e a ajuda da IA?", "Aparecem só quando há um servidor ligado ao aplicativo: a nuvem (Supabase) ou o servidor da empresa (Raspberry Pi). Na página do GitHub, que roda inteira no navegador, eles não existem."],
+          ["O link não abre fora do escritório", "O servidor precisa ter o acesso de fora configurado (**sudo ifc-merger internet**, no Raspberry Pi)."],
+          ["Pediu a senha da equipe", "Fora da rede do escritório, criar links, apresentar e usar a IA pedem essa senha. Quem só abre um link não precisa dela."],
         ]),
+      ),
+    ],
+  },
+  {
+    id: "servidor", title: "Compartilhar, ao vivo e IA",
+    intro: "Recursos que dependem de um servidor: a nuvem (Supabase) ou o servidor da empresa (Raspberry Pi). Na nuvem, criar links, apresentar e usar a IA pedem a conta da equipe; quem recebe um link não precisa de conta.",
+    sections: [
+      sec("ia-filtros", "Ajuda da IA nos filtros",
+        steps("Na guia **Elementos**, abra **Ajuda da IA** e escreva o objetivo, ou escolha um dos prontos.", "Clique em **Sugerir** e leia o que a IA propõe desligar e por quê.", "Clique em **Aplicar sugestão** ou em **Descartar**. Nada muda antes disso."),
+        p("Vai para a IA só um resumo do modelo (tipos, pavimentos, famílias e quantidades). O arquivo IFC não é enviado a ela."),
+      ),
+      sec("ia-materiais", "Classificar com IA",
+        p("Na guia **Materiais**, **Classificar com IA** propõe um grupo para os itens que ficaram sem grupo. O que você ou as regras já classificaram não muda. Passe o mouse sobre o item para ver o motivo e corrija na própria lista."),
+        p("**Salvar classificação** guarda no servidor, e toda a equipe pode aplicá-la em outros modelos."),
+      ),
+      sec("link-vista", "Link de vista",
+        steps("Clique em **Compartilhar** e em **Criar link**.", "Clique em **Copiar link** e envie."),
+        list("O link vale **30 dias** e mostra posições, filtros, transparências, texturas, chão, corte, rascunhos, pareceres, localização e a mesma câmera.", "Qualquer pessoa com o link pode ver os modelos, sem senha.", "**Apagar link** encerra o link antes do prazo. A janela lista os links criados neste navegador.", "As **texturas** vão como receita: código e página no Poly Haven ou AmbientCG, medida, escala, rotação e elementos. Cada tela baixa a imagem do site; se ele não responder, entra uma versão simplificada na mesma cor. Só imagens suas viajam, reduzidas a 512 px.", "Link criado dentro do **Tour virtual** abre direto no tour, no mesmo ponto.", "Tema e fundo do 3D são de cada pessoa e não vão no link."),
+        p("Quem recebe pode guardar tudo no próprio navegador em **Projetos**, com **Salvar cópia nos meus projetos**."),
+      ),
+      sec("ao-vivo", "Apresentação ao vivo",
+        steps("Em **Compartilhar**, marque **Com apresentação ao vivo** antes de criar o link; ou abra um link e use **Ao vivo**, **Apresentar**.", "Envie o link e, por outro meio, o **código de acesso** de 4 letras ou números (vale 12 horas).", "Os convidados abrem o link, clicam em **Ao vivo**, digitam nome e código e passam a seguir a sua vista."),
+        list("Câmera, seleção, modelos visíveis, filtros, corte e rascunhos acompanham quem conduz.", "Quem mexe na vista para de seguir; **Voltar a seguir** retoma.", "**Pedir para conduzir** pede a vez; quem conduz escolhe **Aceitar** ou **Recusar**. Quem criou a apresentação pode **Retomar condução** quando quiser.", "Modelos adicionados por quem conduz chegam a todos; os dos outros ficam só na tela deles.", "Ao **Encerrar**, o link passa a guardar o estado final."),
+      ),
+      sec("tour-ao-vivo", "Tour virtual ao vivo",
+        p("Com o servidor, o **Tour virtual** abre nesta mesma tela. Se houver uma apresentação, ele abre também para todos os que estão seguindo."),
+        list("Posição, olhar, passeio, voo, raio X, acabamentos, sol e portas acompanham quem conduz.", "Quem sai do tour deixa de seguir; **Voltar a seguir** leva de volta ao mesmo ponto.", "**Pedir para conduzir** funciona também dentro do tour.", "Quando quem conduz sai do tour, todos voltam aos modelos.", "**Compartilhar** dentro do tour cria um link que abre no ponto em que você está."),
       ),
     ],
   },
