@@ -20,7 +20,7 @@ Primeira versão utilizável do novo IFC Merger, feita sobre o formato aberto [F
 - Ajustes do modelo: DX, DY, DZ, ângulo, centro de rotação e "Copiar encaixe de…".
 - Guia Elementos igual à do IFC Merger Online: escolha do modelo; organizar por Pavimento (com as categorias de cada pavimento e a marca "parcial"), Categoria ou Família/tipo; Buscar; Ligar tudo e Desligar tudo; contagem do que está fora (também no cartão do modelo); lista Ocultados com Mostrar e Mostrar todos; aviso ao desligar aberturas; perfis de filtro (Só estrutura, Sem mobiliário e os seus, salvos no navegador). O que fica desligado sai da vista e do IFC final; espaços saem só da vista. Espaços, mobiliário, louças e genéricos começam desligados (genéricos ficam ligados quando o modelo só tem genéricos).
 - Seleção de elemento com atributos e conjuntos de propriedades.
-- Merge com a mesma lógica do IFC Merger Online (unidades, GUIDs duplicados, posições e filtros), incluindo modelos abertos no modo leve. Depois do merge a vista mostra o resultado como um modelo só (botões Resultado e Modelos na barra da vista). Baixar IFC salva o arquivo; Enviar… usa o compartilhamento do aparelho (o .zip entra no lugar quando o aparelho recusa .ifc). Com rascunhos ou pareceres, abre "Baixar ou enviar": um .zip com o IFC, um .bcf (tópicos com vista e imagem) e um IFC só com os desenhos dos rascunhos. O link de 30 dias do original precisa do servidor dele e não existe aqui.
+- Merge com a mesma lógica do IFC Merger Online (unidades, GUIDs duplicados, posições e filtros), incluindo modelos abertos no modo leve. Depois do merge a vista mostra o resultado como um modelo só (botões Resultado e Modelos na barra da vista). Baixar IFC salva o arquivo; Enviar… usa o compartilhamento do aparelho (o .zip entra no lugar quando o aparelho recusa .ifc). Com rascunhos ou pareceres, abre "Baixar ou enviar": um .zip com o IFC, um .bcf (tópicos com vista e imagem) e um IFC só com os desenhos dos rascunhos. O link de 30 dias precisa do servidor local (veja abaixo).
 - Projeto salvo automaticamente no navegador, com os `.frag`: "Continuar" reabre sem reconverter.
 - Chão como no IFC Merger Online (menu Aparência, só na visualização): cinza liso, concreto, grama, xadrez ou imagem própria (arquivo ou Ctrl+V) com largura, rotação e centro em coordenadas do projeto; Mostrar chão; fica guardado neste navegador. O chão e o grid ficam no ponto mais baixo dos modelos de arquitetura ("ARQ"/"ARC" no nome, ou com portas e janelas), para estrutura e fundações enterradas ficarem abaixo; só com estrutura, no topo das fundações (blocos e sapatas, ou estacas); transparência do chão ajustável (os elementos enterrados aparecem esmaecidos por baixo); o nível pode ser ajustado à mão e fica salvo no projeto.
 - Arquivo repetido é pulado comparando o conteúdo (SHA-256), mesmo com outro nome; o terreno (IfcSite) não é desenhado mas fica no arquivo final; aberturas também não são desenhadas e ficam no arquivo.
@@ -37,6 +37,13 @@ Primeira versão utilizável do novo IFC Merger, feita sobre o formato aberto [F
 - Painel lateral com largura ajustável (arrastar a borda direita) e botão « para ocultar; Log com altura ajustável (arrastar a borda de cima). O projeto guarda a câmera da última visita. Com o mapa ligado, no celular a câmera para sem inércia.
 - Tema claro e escuro, fundo do 3D e grid. Layout de computador e celular.
 
+## Nuvem (Supabase)
+
+Links de 30 dias, apresentação ao vivo (também no Tour virtual), classificações da equipe e IA, com o aplicativo publicado no GitHub Pages. A pasta `supabase/` tem o banco, a função da IA e o guia de ativação ([supabase/LEIA-ME.md](supabase/LEIA-ME.md)). O endereço do projeto e a chave **publicável** ficam em `public/nuvem.json`; vazio, o aplicativo fica sem esses recursos.
+
+## Servidor local (Raspberry Pi 4)
+A pasta [`servidor/`](servidor/LEIA-ME.md) serve este mesmo aplicativo e acrescenta ajuda da IA nos filtros, classificação de materiais com IA, links de vista por 30 dias, "Salvar cópia nos meus projetos", apresentação ao vivo (inclusive no Tour virtual) e texturas compartilhadas, com acesso de fora do escritório por https. O aplicativo procura o servidor no próprio endereço (`api/estado`); no GitHub Pages esses recursos não aparecem. Pacote de instalação: `npm run pacote-servidor`.
+
 ## Desenvolvimento
 ```
 npm install
@@ -50,3 +57,5 @@ O workflow `.github/workflows/pages.yml` publica `dist/` no GitHub Pages a cada 
 
 ## Próximos passos
 Ver o plano "Plano – novo aplicativo IFC com Fragments (That Open)": materiais, caixa de corte, rascunhos/BCF, comparação de revisões, mapa, compartilhamento e apresentação ao vivo, leitura com n−1 núcleos.
+
+As atualizações continuam por este repositório: cada mudança na `main` publica a página do GitHub Pages e, pelo fluxo `servidor.yml`, o pacote do Raspberry Pi (versão `servidor`, com o Tour virtual do repositório `ifc-visita-3d`). No Raspberry Pi: `sudo ifc-merger atualizar`.

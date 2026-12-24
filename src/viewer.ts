@@ -415,6 +415,13 @@ export class Viewer {
 
   /** Current camera in scene metres relative to the origin (three axes), saved with the project. */
   camView(): { position: P3; target: P3 } { const o = this.origin ?? new THREE.Vector3(), c = this.camera.position.clone().sub(o), t = this.controls.target.clone().sub(o); return { position: [c.x, c.y, c.z], target: [t.x, t.y, t.z] }; }
+  /** Puts the camera at once (following a live presentation), same axes as camView. */
+  setView(pos: readonly number[], target: readonly number[]) {
+    const o = this.origin ?? new THREE.Vector3();
+    this.fly = null;
+    this.camera.position.set(pos[0]! + o.x, pos[1]! + o.y, pos[2]! + o.z); this.controls.target.set(target[0]! + o.x, target[1]! + o.y, target[2]! + o.z);
+    this.controls.update(); this.fragments.update(); this.request();
+  }
   /** Flies to a camera given in scene metres relative to the origin (BCF and review views). */
   lookFrom(pos: P3, target: P3) {
     const o = this.origin ?? new THREE.Vector3();

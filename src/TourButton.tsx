@@ -10,10 +10,11 @@ import { defaultFilters, EMPTY_FILTERS } from "./lib/ifc-categories";
 
 const VISIT = "https://projestrutural.github.io/ifc-visita-3d/";
 
-export default function TourButton({ models, site, project, projectId, sketches, say }: { models: Model[]; site: () => Tour["site"]; project: string; projectId: string; sketches: Sketch[]; say: (t: string, k?: "ok" | "warn" | "err") => void }) {
+export default function TourButton({ inside, models, site, project, projectId, sketches, say }: { /** with a server the tour opens on this screen, with link and presentation */ inside?: () => void; models: Model[]; site: () => Tour["site"]; project: string; projectId: string; sketches: Sketch[]; say: (t: string, k?: "ok" | "warn" | "err") => void }) {
   const shown = models.filter((m) => m.visible && m.frag);
   const go = async () => {
     if (!shown.length) return;
+    if (inside) { inside(); return; }
     const here = new URL(location.href);
     // Only on the same site can the visit read the package (a copy on this computer opens the visit empty).
     if (here.hostname !== "projestrutural.github.io" && here.hostname !== "localhost") { window.open(VISIT, "_blank"); say("🚶 O Tour virtual só recebe os modelos quando o aplicativo está em projestrutural.github.io. Abri a visita sem modelos.", "warn"); return; }
@@ -46,5 +47,5 @@ export default function TourButton({ models, site, project, projectId, sketches,
       say(`⚠️ Não foi possível preparar o Tour virtual: ${msg}`, "err");
     }
   };
-  return <button disabled={!shown.length} title="Andar por dentro dos modelos no IFC Visita 3D (abre em outra aba)" onClick={() => void go()}>🚶 Tour virtual</button>;
+  return <button disabled={!shown.length} title={inside ? "Andar por dentro dos modelos" : "Andar por dentro dos modelos no IFC Visita 3D (abre em outra aba)"} onClick={() => void go()}>🚶 Tour virtual</button>;
 }

@@ -556,3 +556,30 @@ label.chip { cursor: pointer; }
 .sel-grid .ghost, .tex-scope button { height: auto; min-height: 32px; white-space: normal; overflow: visible; }
 .fl-water { background: linear-gradient(160deg, #2f7fa8, #4aa3cc 55%, #2a7399); }
 .app-menu .floors { grid-template-columns: repeat(6, 1fr); }
+
+/* Local server: AI help, share links, live presentation */
+.ai-box { border: 1px solid var(--rule); border-radius: 8px; } .ai-head { width: 100%; padding: 8px; color: var(--ink); } .ai-body { display: grid; gap: 8px; padding: 8px; border-top: 1px solid var(--rule); } .ai-body p { margin: 0; } .ai-body .row-btns { margin: 0; }
+.ai-body textarea { width: 100%; min-height: 48px; font: inherit; font-size: 13px; resize: vertical; } .ai-sug { display: grid; gap: 6px; padding: 8px; border-radius: 8px; background: var(--soft); }
+.ai-list { display: grid; gap: 6px; max-height: 200px; overflow-y: auto; overflow-wrap: anywhere; }
+.modal-box p { margin: 0; } .push0 { flex: 1; min-width: 0; } .share-box { max-height: 90vh; overflow-y: auto; } .share-box code, .ai-body code { font-size: 11px; overflow-wrap: anywhere; }
+.share-url { display: flex; gap: 8px; } .share-url input { flex: 1; min-width: 0; font-family: ui-monospace, monospace; font-size: 12px; } .share-url button { flex: none; }
+.pin-box { display: grid; justify-items: center; text-align: center; gap: 6px; padding: 12px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 7%, transparent); } .pin-box .ghost-btn { height: 30px; font-size: 12px; border: 1px solid var(--rule); }
+.pin { font-family: ui-monospace, monospace; font-size: 34px; letter-spacing: .35em; padding-left: .35em; line-height: 1.1; } .pin-in { font-family: ui-monospace, monospace; font-size: 20px !important; letter-spacing: .4em; }
+.own-links { display: grid; gap: 6px; border-top: 1px solid var(--rule); padding-top: 10px; } .own-link { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; align-items: center; font-size: 13px; } .own-link .ghost-btn { height: 28px; padding: 0 8px; font-size: 12px; border: 1px solid var(--rule); }
+.live-block { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--rule); border-radius: 8px; } .modal-box .ghost-btn.wide { border: 1px solid var(--rule); }
+.live-bar, .live-ask { position: fixed; left: 50%; transform: translateX(-50%); bottom: 76px; z-index: 20; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 14px; border-radius: 999px; font-size: 13px; white-space: nowrap; max-width: calc(100vw - 16px); } .live-bar .ghost-btn, .live-ask .ghost-btn { height: 30px; font-size: 12px; border: 1px solid var(--rule); }
+.live-ask { bottom: 128px; border-color: var(--accent); } .live-name { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; } .live-people { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; font-size: 13px; max-height: 200px; overflow-y: auto; }
+.ghost-btn.on { color: var(--accent); font-weight: 600; } .cls-chip { display: inline-flex; align-items: center; } .share-msg { cursor: default; } .share-msg .ghost { margin-top: 8px; text-decoration: none; }
+.has-server .top button { white-space: nowrap; }
+@media (min-width: 768px) and (max-width: 1439px) { .has-server .steps { display: none; } }
+@media (min-width: 768px) and (max-width: 1099px) { .has-server .top .ghost-btn .lbl { display: none; } }
+@media (max-width: 767px) {
+  .live-bar { top: 56px; bottom: auto; left: 0; right: 0; transform: none; max-width: none; height: 44px; border-radius: 0; justify-content: center; box-shadow: none; border-width: 0 0 1px; }
+  .live-on .stage { margin-top: 44px; } .live-ask { top: 108px; bottom: auto; } .has-server .title { width: 96px; } .has-server .actions { gap: 0; }
+}
+
+/* Tour virtual inside the app (company's server): the header stays, for the link and the presentation */
+.tour-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; z-index: 30; background: #dfe7ee; }
+.touring .steps, .touring .actions > .pop-wrap, .touring .actions > .primary, .touring .actions > .accent, .touring .actions > [aria-label="Projetos"], .touring .actions > [aria-label="Enviar arquivo"] { display: none; }
+.touring .top { z-index: 31; } .touring .live-bar { top: 64px; bottom: auto; z-index: 40; } .touring .live-ask { top: 116px; bottom: auto; z-index: 40; }
+.tour-back { color: var(--accent); font-weight: 600; } @media (max-width: 767px) { .touring .live-bar { top: 56px; } .touring .live-ask { top: 108px; } }

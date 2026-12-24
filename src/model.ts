@@ -7,6 +7,8 @@ export interface Model {
   filters: ElementFilters | null; meta?: ElementMeta[]; ghost: number[]; excluded: number[]; out: number; elements: number; status: string; pct?: number;
   /** Light loading (big files): element list read from the IFC, 3D built only of what is kept; skipTypes = classes built without 3D. */
   light?: boolean; skipTypes?: string[];
+  /** Opened from a share link: the IFC is still coming from the server (the 3D is already on the screen). */
+  awaitIfc?: boolean;
 }
 export const fmtN = (n: number) => (Math.round(n * 1000) / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 

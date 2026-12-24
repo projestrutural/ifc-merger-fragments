@@ -1,0 +1,107 @@
+-- Regras de acesso e fluxo completo. Uso: npm run teste-supabase (veja LEIA-ME.md). Qualquer falha interrompe.
+\set ON_ERROR_STOP on
+\set QUIET on
+create schema teste; grant usage on schema teste to authenticated, anon;
+create function teste.sou(quem text) returns void language plpgsql security definer as $$ declare u auth.users; begin
+  select * into u from auth.users where email = quem; perform set_config('request.jwt.claims', jsonb_build_object('sub', u.id, 'email', u.email, 'is_anonymous', u.is_anonymous)::text, false); end $$;
+create function teste.ok(v boolean, nome text) returns void language plpgsql as $$ begin if v is not true then raise exception 'FALHOU: %', nome; end if; raise notice 'ok  %', nome; end $$;
+create function teste.nega(q text, codigo text, nome text) returns void language plpgsql as $$ begin
+  begin execute q; exception when others then if sqlstate = codigo then raise notice 'ok  %', nome; return; end if; raise exception 'FALHOU: % (veio % %)', nome, sqlstate, sqlerrm; end; raise exception 'FALHOU: % (foi aceito)', nome; end $$;
+create function teste.sha(n text) returns text language sql immutable as $$ select encode(sha256(n::bytea), 'hex') $$;
+create table teste.v (k text primary key, v text); grant all on teste.v to authenticated;
+create function teste.g(chave text) returns text language sql as $$ select v from teste.v where k = chave $$;
+create function teste.s(chave text, valor text) returns void language sql as $$ insert into teste.v values (chave, valor) on conflict (k) do update set v = excluded.v $$;
+create function teste.lista(variadic n text[]) returns jsonb language sql as $$ select jsonb_agg(jsonb_build_object('sha', teste.sha(x), 'tipo', case when x like '%frag' then 'frag' else 'ifc' end, 'tamanho', 1000)) from unnest(n) x $$;
+create function teste.cena(variadic n text[]) returns jsonb language sql as $$ select jsonb_build_object('modelos', jsonb_agg(jsonb_build_object('sha', teste.sha(x || '.ifc'), 'frag', teste.sha(x || '.frag'))), 'vista', '{"position":[1,2,3]}'::jsonb, 'tint', true, 'invasor', 1) from unnest(n) x $$;
+create function teste.envia(r jsonb) returns void language plpgsql as $$ declare f text; begin for f in select jsonb_array_elements_text(r->'faltam') loop insert into storage.objects (bucket_id, name, metadata) values ('modelos', f || '/' || (r->>'envio') || '/0', '{"size":1000}'); perform public.concluir_arquivo(f, r->>'envio', 1, false); end loop; end $$;
+insert into auth.users (email, is_anonymous) values ('ana@e', false), ('estranho@e', false), ('v1', true), ('v2', true), ('v3', true);
+do $$ begin perform merger.incluir_na_equipe('ANA@e', 'Ana'); end $$;
+set role anon;
+select teste.nega('select public.abrir_link(''x'')', '42501', 'sem sessão não chama nada');
+set role authenticated;
+select teste.nega('select * from merger.links', '42501', 'tabelas fechadas para a API');
+select teste.sou('estranho@e');
+select teste.nega('select public.criar_link(''t'', teste.lista(''a.ifc''), teste.cena(''a''))', 'PT403', 'conta fora da equipe não cria link');
+select teste.nega('select public.vez_da_ia()', 'PT403', 'conta fora da equipe não usa a IA');
+select teste.nega('select merger.incluir_na_equipe(''estranho@e'')', '42501', 'ninguém se inclui na equipe');
+select teste.sou('ana@e');
+select teste.nega('select public.criar_link(''t'', teste.lista(''a.ifc''), teste.cena(''a''))', 'PT400', 'cena que cita arquivo não enviado');
+do $$ declare r jsonb; begin r := public.criar_link(' Prédio ', teste.lista('a.ifc', 'a.frag'), teste.cena('a')); perform teste.s('link', r->>'codigo'), teste.s('apagar', r->>'apagar'), teste.s('envio', r::text);
+  perform teste.ok(jsonb_array_length(r->'faltam') = 2, 'link criado pede os dois arquivos'); end $$;
+select teste.nega('select public.concluir_link(teste.g(''link''), teste.g(''apagar''))', 'PT409', 'não conclui sem os arquivos');
+select teste.sou('v1');
+select teste.nega('select teste.envia(teste.g(''envio'')::jsonb)', '42501', 'visitante não grava no envio de outro');
+select teste.nega('select public.abrir_link(teste.g(''link''))', 'PT404', 'link sem concluir não abre');
+select teste.sou('ana@e');
+select teste.nega('insert into storage.objects (bucket_id, name) values (''modelos'', ''solto'')', '42501', 'nem a equipe grava fora do envio');
+select teste.envia(teste.g('envio')::jsonb), public.concluir_link(teste.g('link'), teste.g('apagar'));
+select teste.sou('v1');
+select teste.nega('select public.arquivo(teste.sha(''a.ifc''))', 'PT403', 'arquivo fechado antes de abrir o link');
+select teste.ok((select count(*) from storage.objects) = 0, 'Storage fechado antes de abrir o link');
+do $$ declare r jsonb := public.abrir_link(teste.g('link')); begin perform teste.ok(r->>'titulo' = 'Prédio' and not r->'cena' ? 'invasor' and r->'cena'->'vista' is not null, 'visitante abre o link, só com as partes conhecidas'); end $$;
+select teste.ok((select count(*) from storage.objects) = 2 and public.arquivo(teste.sha('a.ifc'))->>'partes' = '1', 'visitante baixa os arquivos do link');
+select teste.nega('select public.apagar_link(teste.g(''link''), ''errada'')', 'PT404', 'visitante não apaga o link');
+select teste.nega('select public.comecar_apresentacao(teste.g(''link''))', 'PT403', 'visitante não inicia apresentação');
+-- apresentação
+select teste.sou('ana@e');
+do $$ declare r jsonb := public.comecar_apresentacao(teste.g('link')); e jsonb; begin perform teste.s('sala', r->>'id'), teste.s('pin', r->>'pin'); perform teste.ok(r->>'pin' ~ '^[2-9A-HJ-NP-Z]{4}$', 'código de 4 caracteres');
+  e := public.sala_entrar(r->>'id', 'sessao-da-ana-0001', r->>'dono', 'Ana'); perform teste.s('ana', e->>'uid'); perform teste.ok(e->>'condutor' = e->>'uid', 'quem cria conduz'); end $$;
+select teste.sou('v1');
+select teste.nega('select public.sala_entrar(teste.g(''sala''), ''sessao-do-v1-000001'', null, ''V1'')', 'PT403', 'sem o código não entra na sala');
+select teste.ok(public.entrar_apresentacao(teste.g('link'), '0000')->>'status' = '403', 'código errado') from generate_series(1, 5);
+select teste.ok(public.entrar_apresentacao(teste.g('link'), teste.g('pin'))->>'status' = '429', 'cinco erros travam por 1 minuto');
+reset role; update merger.tentativas set ate = null, n = 0; set role authenticated;
+select teste.ok(public.entrar_apresentacao(teste.g('link'), lower(teste.g('pin')))->>'id' = teste.g('sala'), 'código certo entra');
+do $$ declare e jsonb := public.sala_entrar(teste.g('sala'), 'sessao-do-v1-000001', 'x', 'V1'); begin perform teste.s('v1', e->>'uid'); perform teste.ok(e->>'condutor' = teste.g('ana') and jsonb_array_length(e->'partes'->'modelos') = 1, 'visitante recebe o estado e segue'); end $$;
+select teste.ok(jsonb_array_length(public.sala_pessoas(teste.g('sala'))) = 2, 'lista de participantes');
+select teste.ok(public.sala_estado(teste.g('sala'), 'sessao-do-v1-000001', '{"tint":false}') = 0, 'quem segue não muda o estado');
+select teste.nega('select public.sala_estado(teste.g(''sala''), ''sessao-da-ana-0001'', ''{"tint":false}'')', 'PT403', 'a sessão de outra pessoa não serve');
+-- canais: cada um só fala no próprio
+select set_config('realtime.topic', 'sala:' || teste.g('sala') || ':' || teste.g('ana'), false);
+select teste.nega('insert into realtime.messages (topic, extension) values (realtime.topic(), ''broadcast'')', '42501', 'visitante não fala no canal de quem conduz');
+select set_config('realtime.topic', 'sala:' || teste.g('sala'), false);
+select teste.nega('insert into realtime.messages (topic, extension) values (realtime.topic(), ''broadcast'')', '42501', 'ninguém fala no canal da sala: só o banco');
+insert into realtime.messages (topic, extension) values (realtime.topic(), 'presence');
+select teste.ok((select count(*) from realtime.messages) > 0, 'participante ouve a sala');
+select set_config('realtime.topic', 'sala:' || teste.g('sala') || ':' || teste.g('v1'), false);
+insert into realtime.messages (topic, extension) values (realtime.topic(), 'broadcast');
+select teste.sou('v2');
+select teste.ok((select count(*) from realtime.messages) = 0, 'quem não entrou não ouve a sala');
+select teste.nega('select public.sala_sincronizar(teste.g(''sala''))', 'PT410', 'quem não entrou não lê o estado');
+-- estado, tour, condução
+select teste.sou('ana@e');
+select teste.nega('select public.sala_estado(teste.g(''sala''), ''sessao-da-ana-0001'', jsonb_build_object(''modelos'', teste.cena(''zz'')->''modelos''))', 'PT400', 'estado que cita arquivo desconhecido');
+select teste.ok(public.sala_estado(teste.g('sala'), 'sessao-da-ana-0001', jsonb_build_object('tint', false, 'tour', jsonb_build_object('id', 'tour1', 'modelos', jsonb_build_array(jsonb_build_object('sha', teste.sha('a.ifc')))))) = 1, 'condutor muda o estado e abre o tour');
+select teste.ok(public.sala_pulso(teste.g('sala'), 'sessao-da-ana-0001', '{"position":[9,9,9]}', null, 'tour1', '{"p":[1,2,3]}'), 'condutor grava a posição');
+select teste.ok(public.sala_sincronizar(teste.g('sala'), array['tour'])->'partes' = jsonb_build_object('tour', jsonb_build_object('id', 'tour1', 'modelos', jsonb_build_array(jsonb_build_object('sha', teste.sha('a.ifc'))), 'estado', '{"p":[1,2,3]}'::jsonb)), 'posição do tour fica para quem entrar depois');
+select public.sala_estado(teste.g('sala'), 'sessao-da-ana-0001', jsonb_build_object('rascunhos', repeat('x', 300000)));
+reset role; select teste.ok((select payload ? 'chaves' and not payload ? 'partes' from realtime.messages where payload->>'t' = 'estado' order by id desc limit 1), 'estado grande vira aviso, sem estourar a mensagem'); set role authenticated;
+select teste.sou('v1'); select public.sala_pedir(teste.g('sala'), 'sessao-do-v1-000001');
+select teste.nega('select public.sala_anexar(teste.g(''sala''), ''sessao-do-v1-000001'', teste.lista(''b.ifc''))', 'PT403', 'quem segue não envia modelo');
+select teste.sou('ana@e'); select public.sala_responder(teste.g('sala'), 'sessao-da-ana-0001', teste.g('v1'), true);
+select teste.ok(not public.sala_pulso(teste.g('sala'), 'sessao-da-ana-0001', '{}', null, null, null), 'antigo condutor deixa de mover a sala');
+select teste.sou('v1');
+do $$ declare r jsonb := public.sala_anexar(teste.g('sala'), 'sessao-do-v1-000001', teste.lista('b.ifc', 'b.frag')); begin perform teste.envia(r); end $$;
+select teste.ok(public.sala_estado(teste.g('sala'), 'sessao-do-v1-000001', jsonb_build_object('modelos', teste.cena('a', 'b')->'modelos')) = 3, 'novo condutor acrescenta um modelo');
+select teste.nega('select public.sala_encerrar(teste.g(''sala''), ''sessao-do-v1-000001'')', 'PT403', 'só quem criou encerra');
+select teste.sou('ana@e');
+select public.sala_vaga(teste.g('sala'), 'sessao-da-ana-0001'); select teste.ok(public.sala_sincronizar(teste.g('sala'))->>'condutor' = teste.g('v1'), 'condutor presente não perde a vez');
+reset role; update merger.salas set visto = now() - interval '1 minute'; set role authenticated;
+select public.sala_vaga(teste.g('sala'), 'sessao-da-ana-0001'); select teste.ok(public.sala_sincronizar(teste.g('sala'))->>'condutor' = teste.g('ana'), 'condutor sumiu: volta para quem criou');
+select public.sala_encerrar(teste.g('sala'), 'sessao-da-ana-0001');
+select teste.sou('v2'); select teste.ok(jsonb_array_length(public.abrir_link(teste.g('link'))->'cena'->'modelos') = 2, 'o link guarda o estado final'); select teste.ok(public.arquivo(teste.sha('b.ifc')) is not null, 'e os modelos que entraram na apresentação');
+-- reaproveitamento, cota e limpeza
+select teste.sou('ana@e');
+select teste.ok(jsonb_array_length(public.criar_link('2', teste.lista('a.ifc', 'a.frag'), teste.cena('a'))->'faltam') = 0, 'modelo já guardado não sobe de novo');
+reset role; update merger.config set valor = '0' where chave = 'limite_total_mb'; set role authenticated;
+select teste.nega('select public.criar_link(''t'', teste.lista(''c.ifc'', ''c.frag''), teste.cena(''c''))', 'PT507', 'nuvem cheia avisa');
+reset role; update merger.config set valor = '950' where chave = 'limite_total_mb'; set role authenticated;
+select teste.ok(cardinality(public.limpar()) = 0, 'limpeza não toca no que está em uso');
+select public.salvar_classificacao('Obra', '{"x":"viga"}'); select teste.ok(public.classificacoes() = '{"Obra":{"x":"viga"}}', 'classificação salva'); select teste.ok(public.salvar_classificacao('Obra', null) = '{}', 'classificação apagada');
+select public.apagar_link(teste.g('link'), teste.g('apagar'));
+reset role; update merger.links set expira = now() - interval '1 second'; update merger.arquivos set criado = now() - interval '2 hours'; set role authenticated;
+select teste.sou('v2'); select teste.ok((select count(*) from storage.objects) = 0, 'link vencido fecha os arquivos na hora'); delete from storage.objects;
+select teste.nega('select public.limpar()', 'PT403', 'visitante não limpa');
+reset role; update auth.users set created_at = now() - interval '90 days' where email in ('v3', 'estranho@e'); set role authenticated;
+select teste.sou('ana@e'); do $$ declare l text[] := public.limpar(); begin perform teste.ok(cardinality(l) = 4, 'limpeza devolve os arquivos sem uso'); delete from storage.objects where name = any (l); end $$;
+reset role; select teste.ok((select count(*) from storage.objects) = 0, 'espaço liberado'); select teste.ok(not exists (select 1 from auth.users where email = 'v3') and (select count(*) from auth.users) = 4, 'só visitantes antigos são removidos'); drop schema teste cascade;

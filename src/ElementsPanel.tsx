@@ -1,6 +1,7 @@
-// Port of the Elements tab of IFC Merger Online (ElementsPanel.tsx + HiddenGroups.tsx), without the AI helper.
+// Port of the Elements tab of IFC Merger Online (ElementsPanel.tsx + HiddenGroups.tsx), with the AI helper when the local server is there.
 import { useMemo, useState } from "react";
 import ModelTree from "./ModelTree";
+import AiSuggest from "./server/AiSuggest";
 import {
   applyProfile, EMPTY_FILTERS, excludedIds, familyKey, groupBy, restoreIds, setStorey, setStoreyType, storeyTree,
   type ElementFilters, type ElementMeta, type FilterProfile,
@@ -62,6 +63,7 @@ export default function ElementsPanel({ models, picked, onPick, onGhost, profile
       {mode !== "tree" && <select aria-label="Modelo" value={id} onChange={(e) => onPick(e.target.value)}>
         {models.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
       </select>}
+      <AiSuggest modelId={id} modelName={mode === "tree" && models.length > 1 ? cur?.name : undefined} meta={list} filters={f} onApply={(nf) => onChange(id, nf)} />
       <div className="seg">{MODES.map(([k, l]) => <button key={k} className={mode === k ? "on" : ""} onClick={() => setMode(k)}>{l}</button>)}</div>
       <input className="search" aria-label="Buscar" placeholder={mode === "tree" ? "Buscar: nome, categoria, propriedade ou campo=valor…" : "Buscar…"} value={q} onChange={(e) => setQ(e.target.value)} />
       {mode === "tree" ? <ModelTree models={models} onChange={onChange} onSelect={onSelect} selected={selected} q={q} /> : <>

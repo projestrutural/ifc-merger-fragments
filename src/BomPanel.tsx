@@ -1,12 +1,13 @@
 // "Materiais" tab, translated from IFC Merger Online (BomPanel.tsx): concrete structure (volume, formwork, estimated
 // steel), structural masonry (blocks by size, mortar, grout) and steel structure by profile (length, kg/m, weight),
 // total or per storey, saved classifications, Excel (with a criteria sheet) and CSV.
-// "Classificar com IA" needs IFC Merger Online's server and is not available in this static version.
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
-import { BLOCK_FAMILIES, blockSize, bomNotes, buildBom, isSteelMember, linearWeight, byStorey, totalOf, classKey, classifyByRules, dimsLabel, sizeFromName, type BlockDims, classItems, DEFAULT_RATES, GROUPS, SLABS, summarize, type Assignment, type BomRow, type Group, type Slab } from "./lib/bom";
+// With the local server (Raspberry Pi) there is "Classificar com IA", and saved classifications are shared by the whole team.
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { BLOCK_FAMILIES, blockSize, bomNotes, buildBom, isSteelMember, linearWeight, byStorey, totalOf, classKey, classifyByRules, dimsLabel, sizeFromName, type BlockDims, classItems, DEFAULT_RATES, GROUPS, sanitizeAssign, SLABS, summarize, type Assignment, type BomRow, type Group, type Slab } from "./lib/bom";
 import { downloadCsv, downloadXlsx } from "./lib/bom-export";
 import type { ElementMeta } from "./lib/ifc-categories";
 import { STEEL_DENSITY } from "./lib/steel-profile";
+import { useServer } from "./server/context";
 
 const MODES = ["Estrutura de concreto", "Alvenaria estrutural", "Estrutura metálica"] as const;
 type Mode = (typeof MODES)[number];
@@ -49,6 +50,33 @@ export default function BomPanel({ models, measure, measuring }: Props) {
   }, []);
   useEffect(() => { setAsg(list ? classifyByRules(list) : {}); setRows(null); }, [list]);
   const pending = items.filter((i) => !asg[i.key]).length;
+  // AI: only the items still without a group are sent, in batches; what the person or the rules already chose stays.
+  const srv = useServer();
+  const [ai, setAi] = useState(""), [err, setErr] = useState(""), aiFor = useRef<ElementMeta[] | undefined>(undefined);
+  aiFor.current = list;
+  useEffect(() => { setErr(""); setAi(""); }, [list]);
+  const classify = async () => {
+    const todo = items.filter((i) => !asg[i.key]), keys = new Set(items.map((i) => i.key)), of = list;
+    setErr("");
+    for (let k = 0; k < todo.length; k += 100) {
+      setAi(todo.length > 100 ? `Classificando ${Math.min(k + 100, todo.length)} de ${todo.length}…` : "Classificando…");
+      try {
+        const r = await srv.team<{ itens: { chave: string; grupo: string; laje?: string; motivo: string }[]; aviso?: string }>("ia/classificar", { modo: md, itens: todo.slice(k, k + 100).map((i) => ({ chave: i.key, tipo: i.type, familia: i.family, nome: i.name, qtd: i.count, dims: i.dims, volume: i.volume })) });
+        if (aiFor.current !== of) return; // another model was chosen meanwhile
+        const got = sanitizeAssign(r.itens.map((x) => ({ key: x.chave, group: x.grupo, slab: x.laje, reason: x.motivo ? `IA: ${x.motivo}` : "IA" })), keys);
+        setAsg((a) => ({ ...got, ...a })); setRows(null);
+        if (r.aviso) { setErr(r.aviso); break; }
+      } catch (e) { if (aiFor.current === of) setErr(e instanceof Error ? e.message : "Não foi possível falar com a IA."); break; }
+    }
+    if (aiFor.current === of) setAi("");
+  };
+  const [shared, setShared] = useState<Record<string, Assignment>>({}), [saving, setSaving] = useState("");
+  useEffect(() => { if (srv.info?.equipe) void srv.team<Record<string, Assignment>>("classificacoes").then(setShared).catch(() => undefined); }, [srv.info?.equipe]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dropProfile = async (n: string) => {
+    if (!window.confirm(`Apagar a classificação “${n}”${n in shared ? " do servidor, para toda a equipe" : ""}?`)) return;
+    try { if (n in shared) setShared(await srv.team("classificacoes", { nome: n }, "DELETE")); } catch (e) { setErr(e instanceof Error ? e.message : "Não foi possível apagar."); return; }
+    if (n in profiles) { const { [n]: _x, ...rest } = profiles; setProfiles(rest); localStorage.setItem(PROFILES_KEY, JSON.stringify(rest)); }
+  };
   const sizes = useMemo(() => {
     const out: Record<string, BlockDims> = {};
     for (const m of list ?? []) { const k = classKey(m); if (!out[k]) { const b = blockSize(m.dims); if (b) out[k] = b; } }
@@ -94,8 +122,9 @@ export default function BomPanel({ models, measure, measuring }: Props) {
   const saveProfile = () => {
     const n = pname.trim(); if (!n) return;
     const p = { ...profiles, [n]: asg }; setProfiles(p); localStorage.setItem(PROFILES_KEY, JSON.stringify(p)); setPname("");
+    if (srv.info) { setErr(""); setSaving("Salvando no servidor…"); void srv.team<Record<string, Assignment>>("classificacoes", { nome: n, itens: asg }, "PUT").then((t) => { setShared(t); setSaving(`✓ “${n}” salva no servidor para toda a equipe.`); }).catch((e) => { setSaving(""); setErr(`Salva só neste navegador: ${e instanceof Error ? e.message : e}`); }); }
   };
-  const applyProfile = (n: string) => { const p = profiles[n]; if (p) { setAsg((a) => ({ ...a, ...Object.fromEntries(Object.entries(p).filter(([k]) => items.some((i) => i.key === k))) })); setRows(null); } };
+  const applyProfile = (n: string) => { const p = shared[n] ?? profiles[n]; if (p) { setAsg((a) => ({ ...a, ...Object.fromEntries(Object.entries(p).filter(([k]) => items.some((i) => i.key === k))) })); setRows(null); } };
 
   if (!models.length) return <p className="muted pad">Adicione arquivos IFC para gerar a lista de materiais.</p>;
   return (
@@ -106,7 +135,9 @@ export default function BomPanel({ models, measure, measuring }: Props) {
       <div className="seg">{MODES.map((k) => <button key={k} className={md === k ? "on" : ""} onClick={() => setMode(k)}>{k}</button>)}</div>
       {!list ? <p className="muted small">Carregando elementos…</p> : measuring === id ? <p className="muted small">Medindo volumes, áreas e perfis…</p> : (
         <>
-          <p className="muted small">{pending > 0 ? `${pending} item(ns) sem grupo: escolha o grupo de cada um.` : "Tudo classificado."} (A classificação com IA do IFC Merger Online precisa do servidor dele e não está nesta versão.)</p>
+          <p className="muted small">{pending > 0 ? `${pending} item(ns) sem grupo: escolha o grupo de cada um.` : "Tudo classificado."}</p>
+          {srv.info?.ia && <button className="primary sm wide" disabled={!!ai || !pending} onClick={() => void classify()}>{ai || `✨ Classificar com IA ${pending ? `(${pending} sem grupo)` : "(tudo classificado)"}`}</button>}
+          {err && <p role="alert" className="err-text small">{err}</p>}
           <div className="bom-items">
             {items.map((i) => {
               const a = asg[i.key];
@@ -132,7 +163,8 @@ export default function BomPanel({ models, measure, measuring }: Props) {
             <input aria-label="Nome da classificação" placeholder="Nome da classificação" value={pname} onChange={(e) => setPname(e.target.value)} />
             <button className="ghost-btn" disabled={!pname.trim()} onClick={saveProfile}>Salvar classificação</button>
           </div>
-          {Object.keys(profiles).length > 0 && <div className="row-btns">{Object.keys(profiles).map((n) => <button key={n} className="ghost-btn" onClick={() => applyProfile(n)}>Aplicar “{n}”</button>)}</div>}
+          {saving && <p role="status" className="muted small">{saving}</p>}
+          {(() => { const all = [...new Set([...Object.keys(shared), ...Object.keys(profiles)])]; return all.length > 0 && <div className="row-btns">{all.map((n) => <span key={n} className="cls-chip"><button className="ghost-btn" onClick={() => applyProfile(n)}>Aplicar “{n}”</button><button className="icon sm" aria-label={`Apagar classificação ${n}`} onClick={() => void dropProfile(n)}>✕</button></span>)}</div>; })()}
           {md === "Estrutura metálica" ? null : md === "Alvenaria estrutural" ? (
             <div className="bom-params">
               <label><span className="muted small">Junta horizontal (cm)</span><input type="number" step="0.1" value={jh} onChange={(e) => { setJh(Number(e.target.value) || 0); setRows(null); }} /></label>

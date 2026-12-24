@@ -1,4 +1,7 @@
 node_modules
+servidor/app
+servidor/dados
+pacote
 dist
 public/wasm
 public/fragments-worker.mjs

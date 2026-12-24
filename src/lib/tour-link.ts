@@ -1,9 +1,15 @@
 // The bridge between IFC Merger and the 3D visit ("Tour virtual"). The SAME file lives in both repositories; change both together.
-// The two apps are served from the same address (projestrutural.github.io), so they see the same browser storage:
+// The two apps are served from the same address (projestrutural.github.io, or the company's own server), so they see the same browser storage:
 // the merger leaves the converted models here and opens the visit with ?tour=<id>. Nothing goes through the internet.
 // Neither needs the other: without a package the visit opens IFC files by itself, and the merger never reads anything from here.
 import type { IfcHints } from "./door-hints";
 import type { Sketch } from "./sketch-types";
+
+// Inside the merger (`&dentro=1`, only with the company's server) the visit runs in a frame and the two pages talk with postMessage.
+// The merger keeps the link and the live room; the visit only tells where the visitor is and shows where the presenter is.
+/** `state` is the visit's VisitState, which the merger carries without looking inside. */
+export type FromVisit = { ifcTour: 1 } & ({ t: "inicio"; modelos: { n: number; layer: string; placement: TourPlacement }[] } | { t: "estado"; s: unknown } | { t: "sair" });
+export type ToVisit = { ifcTour: 1 } & ({ t: "seguir"; on: boolean } | { t: "estado"; s: unknown });
 
 /** Raised when a package can no longer be read by an older visit. New optional fields do not raise it. */
 export const TOUR_VERSION = 1;
@@ -12,10 +18,12 @@ export interface TourModel {
   name: string; size: number; /** converted by Fragments 3.6 */ frag: Blob; placement: TourPlacement;
   /** what the person switched off in the merger */ filters: { types: string[]; storeys: string[]; families: string[]; ids?: number[]; storeyTypes?: string[] };
   /** how the doors open and where the file says the building is, read from the IFC text */ hints: IfcHints; /** the merger's name for it: owner of its sketches */ key?: string;
+  /** discipline chosen by whoever opened the tour first */ layer?: string;
 }
 export interface Tour {
   v: number; id: string; made: number; state: "preparing" | "ready" | "failed"; error?: string;
   title: string; /** address that opens this project in the merger again */ back: string; theme: "light" | "dark"; models: TourModel[]; /** project in the merger, and its sketches and measures (points in the frame of their owner model) */ project?: string; sketches?: Sketch[];
+  /** starts by itself: from a shared link (at `start`) or following the presenter */ auto?: { following: boolean; start?: unknown };
   /** place set in the merger; it wins over what the files say. `north` = degrees clockwise from the plan's Y axis */ site?: { lat: number; lon: number; north: number; /** point of the merger's plan (m) that sits on the coordinates */ x?: number; y?: number; /** the photorealistic city was fitted by hand in the merger: Z of the models (m) where its ellipsoid height is zero */ zero?: number };
 }
 
