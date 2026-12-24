@@ -13,6 +13,7 @@ import { useServer } from "./server/context";
 import LiveBar from "./server/LiveBar";
 import { useTour, type TourHook } from "./server/useTour";
 import { useMeet } from "./server/useMeet";
+import { withoutIfc } from "./lib/lean";
 import type { FloorPart } from "./server/useShare";
 import { keepTextures, showTextures, type TexParts } from "./Textures";
 import { chooseFloorTex, floorTexShown } from "./lib/floor-tex";
@@ -231,7 +232,7 @@ export default function App() {
   // A view opened from a share link is not saved by itself: the link is the project ("Salvar cópia nos meus projetos").
   const saveNow = useRef<() => Promise<void>>(async () => {});
   const stored = useRef<(id: string, title: string, created: number) => StoredProject>(null!);
-  stored.current = (id, title, created) => ({ id, title, created, updated: Date.now(), models: modelsRef.current.filter((m) => m.frag).map((m) => ({ id: m.id, name: m.name, ifc: m.ifc, frag: m.frag!, placement: m.placement, hiddenCats: m.filters?.types ?? [], filters: m.filters ?? undefined, ghost: m.ghost, color: m.color, visible: m.visible, opacity: m.opacity, ...(m.light ? { light: true, skipTypes: m.skipTypes, meta: m.meta } : {}) })), section: section ?? undefined, sketches, groundLevel, reviews: cmp.reviews, geo: geoS.geo ?? undefined });
+  stored.current = (id, title, created) => ({ id, title, created, updated: Date.now(), models: modelsRef.current.filter((m) => m.frag).map((m) => ({ id: m.id, name: m.name, ifc: m.ifc, frag: m.frag!, placement: m.placement, hiddenCats: m.filters?.types ?? [], filters: m.filters ?? undefined, ghost: m.ghost, color: m.color, visible: m.visible, opacity: m.opacity, ...(m.light ? { light: true, skipTypes: m.skipTypes, meta: m.meta } : {}), ...(m.lean ? { lean: m.lean, size: m.size } : {}) })), section: section ?? undefined, sketches, groundLevel, reviews: cmp.reviews, geo: geoS.geo ?? undefined });
   useEffect(() => {
     if (inShare.current || !models.length || models.some((m) => !m.frag)) { saveNow.current = async () => {}; return; }
     const fromTour = tourMark();
@@ -331,6 +332,7 @@ export default function App() {
   }, [patch, say]);
   /** Builds the 3D leaving out the classes switched off now (light loading and reloads). */
   const generate3d = useCallback(async (m: Model) => {
+    if (m.lean) { say(`⚠️ ${m.name} veio de um link, que traz só o 3D. Para recarregar com outros elementos, adicione o arquivo IFC original.`, "warn"); return; }
     const types = new Set(m.meta?.map((x) => x.type) ?? []);
     const skip = (m.filters?.types ?? []).filter((t) => types.has(t));
     if (m.frag) await viewer.current?.remove(m.id);
@@ -374,7 +376,7 @@ export default function App() {
     if (!p) { say("O projeto salvo não foi encontrado neste navegador.", "err"); return; }
     setOpening(true);
     setProject({ id: p.id, title: p.title, created: p.created ?? p.updated });
-    const ms: Model[] = p.models.map((m) => ({ ...m, ghost: m.ghost ?? [], opacity: m.opacity ?? 1, filters: m.filters ?? { ...EMPTY_FILTERS, types: m.hiddenCats }, size: m.ifc.size, excluded: [], out: 0, elements: 0, status: "Abrindo" }));
+    const ms: Model[] = p.models.map((m) => ({ ...m, ghost: m.ghost ?? [], opacity: m.opacity ?? 1, filters: m.filters ?? { ...EMPTY_FILTERS, types: m.hiddenCats }, size: m.size ?? m.ifc.size, excluded: [], out: 0, elements: 0, status: "Abrindo" }));
     setModels(ms);
     setSel(ms[0]?.id ?? null);
     const t0 = performance.now();
@@ -466,7 +468,7 @@ export default function App() {
     setProject({ id: newProjectId(), title: "Novo projeto" });
   }, [clearPick]);
   /** Out of a shared view: from here on the work is saved in this browser again. */
-  const closeShare = () => { tourRef.current?.close(); if (!inShare.current) return; share.leaveShare(); inShare.current = false; };
+  const closeShare = () => { const was = inShare.current; if (was) share.leaveShare(); tourRef.current?.close(); inShare.current = false; };
   const openProject = async (id: string) => {
     setProjOpen(false);
     await clearScene(); closeShare(); share.setLive(null);
@@ -525,7 +527,7 @@ export default function App() {
       const info: SelInfo = { type: val(top, "_category") ?? "", name: val(top, "Name") ?? "", id: p.localId, model: model.name, ...c, insertionLocal: null, insertionScene: null };
       setSelInfo(info);
       // Insertion point: read from the IFC text in a worker (the .frag has no placements).
-      const w = model.awaitIfc ? null : new Worker(new URL("./workers/placement.worker.ts", import.meta.url), { type: "module" });
+      const w = model.awaitIfc || model.lean ? null : new Worker(new URL("./workers/placement.worker.ts", import.meta.url), { type: "module" });
       if (w) w.onmessage = (ev: MessageEvent<PlacementReply>) => {
         w.terminate();
         if (pickedRef.current !== p) return;
@@ -648,8 +650,9 @@ export default function App() {
     title: project.title, setTitle: (title) => setProject((p) => ({ ...p, title })), section, setSection, sketches, setSketches, geo: geoS.geo, setGeo: geoS.setGeo,
     reviews: cmp.reviews, setReviews: cmp.setReviews, tint, applyTint, groundLevel, setGroundLevel,
     textures: texShare, showTextures: (t) => showTextures(t, say), floor: floorPart, showFloor, tour: tourRef });
-  const tour = useTour({ modelsRef, site: geoS.tourSite, title: project.title, url: share.info?.tourUrl, project: project.id, sketches, ensureIfc: share.ensureIfc, say }); tourRef.current = tour;
+  const tour = useTour({ modelsRef, site: geoS.tourSite, title: project.title, url: share.info?.tourUrl, project: project.id, sketches, ensureIfc: share.ensureIfc, closed: share.leaveTour, say }); tourRef.current = tour;
   useMeet(tour, share.code ?? share.live?.code);
+  useEffect(() => { if (!share.direct) return; const was = document.title; document.title = `${project.title} · Tour virtual IFC 3D`; return () => { document.title = was; }; }, [share.direct, project.title]);
   const saveCopy = async (title: string) => {
     await share.ensureIfc();
     const id = newProjectId();
@@ -658,7 +661,7 @@ export default function App() {
     say(`💾 Cópia salva nos seus projetos: “${title}”.`, "ok");
   };
   const mergeRef = useRef(exp.merge); mergeRef.current = exp.merge;
-  const runMerge = async () => { try { await share.ensureIfc(); setTimeout(() => void mergeRef.current(), 0); } catch (e) { say(`⚠️ ${e instanceof Error ? e.message : e}`, "warn"); } };
+  const runMerge = async () => { const none = withoutIfc(modelsRef.current); if (none) { say(`⚠️ Este projeto veio de um link, que traz só o 3D. Para gerar o IFC final, adicione os arquivos IFC originais de ${none}.`, "warn"); return; } try { await share.ensureIfc(); setTimeout(() => void mergeRef.current(), 0); } catch (e) { say(`⚠️ ${e instanceof Error ? e.message : e}`, "warn"); } };
   // The presenter reloaded the page and reopened the same project: back to the room.
   useEffect(() => { if (inShare.current || share.live || !share.info || !models.length || models.some((m) => !m.frag || m.status)) return; const s = findLive((x) => x.projeto === project.id); if (s) share.setLive(s); }, [project.id, models, share.info]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -694,7 +697,8 @@ export default function App() {
       const ids = m.meta.filter((x) => STRUCTURAL_TYPES.has(x.type) && x.geom !== false).map((x) => x.id);
       const stats = m.frag ? await v.measure(id, ids) : new Map();
       let steel = new Map<number, ElementMeta>();
-      if (!m.light && !m.awaitIfc) {
+      if (m.lean) say(`ℹ️ ${m.name} veio de um link, que traz só o 3D: os volumes são medidos, mas os perfis de aço dependem do arquivo IFC original.`, "warn");
+      if (!m.light && !m.awaitIfc && !m.lean) {
         const r = await new Promise<MetaReply>((ok) => {
           const w = new Worker(new URL("./workers/meta.worker.ts", import.meta.url), { type: "module" });
           w.onmessage = (e: MessageEvent<MetaReply>) => { w.terminate(); ok(e.data); };
@@ -720,7 +724,7 @@ export default function App() {
 
   return (
     <div
-      className={`app ${share.info ? "has-server" : ""} ${share.live ? "live-on" : ""} ${tour.run ? "touring" : ""}`}
+      className={`app ${share.info ? "has-server" : ""} ${share.live ? "live-on" : ""} ${tour.run ? "touring" : ""} ${share.direct ? "tour-direct" : ""}`}
       onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDrag(true); } }}
       onDragLeave={(e) => { if (!e.relatedTarget) setDrag(false); }}
       onDrop={(e) => { e.preventDefault(); setDrag(false); if (e.dataTransfer.files.length) void addFiles(e.dataTransfer.files); }}
@@ -730,8 +734,8 @@ export default function App() {
         <div className="brand">
           <div className="logo">JB</div>
           <div>
-            <input className="title" value={project.title} onChange={(e) => setProject((p) => ({ ...p, title: e.target.value }))} aria-label="Título do projeto" />
-            <div className="muted small">{project.saved ? `Salvo às ${project.saved}` : "IFC Merger · Fragments"}</div>
+            <input className="title" value={project.title} onChange={(e) => setProject((p) => ({ ...p, title: e.target.value }))} aria-label="Título do projeto" readOnly={share.direct} />
+            <div className="muted small">{share.direct ? "Tour virtual IFC 3D" : project.saved ? `Salvo às ${project.saved}` : "IFC Merger · Fragments"}</div>
           </div>
         </div>
         <nav className="steps" aria-label="Etapas">
@@ -757,7 +761,7 @@ export default function App() {
           {merged && <button className="accent" onClick={exp.download} aria-label="Baixar IFC">⬇<span className="lbl"> Baixar IFC</span></button>}
           {merged && <button className="ghost-btn" onClick={exp.send} aria-label="Enviar arquivo">📤<span className="lbl"> Enviar…</span></button>}
           {share.info && models.length > 0 && !share.code && <button className="ghost-btn" onClick={() => setShareOpen(true)} aria-label="Compartilhar">🔗<span className="lbl"> Compartilhar</span></button>}
-          {tour.run && <button className="ghost-btn tour-back" onClick={() => { const f = share.live; tour.close(); if (f) tour.onLeft.current(); }} aria-label="Voltar aos modelos">✕<span className="lbl"> Voltar aos modelos</span></button>}
+          {tour.run && <button className="ghost-btn tour-back" onClick={() => { const f = share.live; tour.close(); if (f) tour.onLeft.current(); }} aria-label={share.direct ? "Abrir no IFC Merger" : "Voltar aos modelos"}>{share.direct ? "Abrir no IFC Merger" : <>✕<span className="lbl"> Voltar aos modelos</span></>}</button>}
           <LiveBar tour={tour} share={share} inputs={[models, section, sketches, geoS.geo, cmp.reviews, tint, groundLevel, texShare, floorPart, tour.run]} selKey={picked ? `${picked.modelId}:${picked.localId}` : ""} say={say}
             setCamera={(v) => viewer.current?.setView(v.position, v.target)} getSel={() => share.selOf(pickedRef.current)}
             applySel={async (s) => { const m = s && share.modelIdOf(s.sha); if (!m) { await clearPick(); return; } if (pickedRef.current?.modelId === m && pickedRef.current.localId === s.id) return; await showPickedRef.current(await viewer.current!.pickById(m, s.id)); }}
@@ -769,6 +773,7 @@ export default function App() {
       <main className="stage" onClick={onPick} onPointerDownCapture={(e) => { pressed.current = { x: e.clientX, y: e.clientY }; }} onClickCapture={closeMenus}>
         <div ref={host} className="canvas" />
         {tour.view}
+        {share.direct && !tour.run && !share.openErr && <div className="tour-frame tour-wait" role="status">Abrindo o Tour virtual…</div>}
         {geoS.credit && <div className="sat-credit">{geoS.credit}</div>}
         {geoS.fit && geoS.geo?.show && <GeoFitPanel run={geoS.fitRun} geo={geoS.geo} onChange={(g) => { geoS.setGeoTurn(g); geoS.recenter(); }} onUndo={geoS.undoFit} onLog={say} onClose={() => geoS.setFit(false)}
           transp={geoS.transp} onTransp={geoS.setTransp} mapTransp={geoS.mapTransp} onMapTransp={geoS.setMapTransp} siteElev={geoS.siteElev} viewer={() => viewer.current} models={models} setPick={(f) => { geoPick.current = f; }} />}

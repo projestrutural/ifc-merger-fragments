@@ -5,7 +5,8 @@ import type { Viewer } from "./viewer";
 import type { Placement } from "./lib/ifc-merge";
 import { applyPlacement, type Footprint } from "./lib/alignment";
 import type { PlanSeg } from "./lib/plan-match";
-import { parseStoreys, type Storey } from "./lib/z-match";
+import { storeysIn } from "./lib/lean";
+import { type Storey } from "./lib/z-match";
 import { hypotheses, type FullPlacement, type Hypothesis } from "./lib/placement-hypotheses";
 import { EMPTY_FILTERS, excludedIds } from "./lib/ifc-categories";
 import type { FitJob, FitReply } from "./workers/fit.worker";
@@ -41,7 +42,7 @@ export function usePlacementTools({ viewer, models, modelsRef, say, setPlacement
     const r = await p, out = new Set(excludedIds(m.meta ?? [], m.filters ?? EMPTY_FILTERS));
     return { cols: r.cols.filter((c) => c.id === undefined || !out.has(c.id)), segs: r.segs.filter((c) => c.id === undefined || !out.has(c.id)) };
   };
-  const storeysOf = (m: Model) => { let p = storeyCache.current.get(m.id); if (!p) { p = m.ifc.arrayBuffer().then((b) => parseStoreys(new Uint8Array(b))); storeyCache.current.set(m.id, p); } return p; };
+  const storeysOf = (m: Model) => { let p = storeyCache.current.get(m.id); if (!p) { p = storeysIn(m); storeyCache.current.set(m.id, p); } return p; };
   /**
    * Tries the original position and every placement already used (other models now, earlier moves in this session),
    * plus a fresh estimate against the base in its own file coordinates composed with the base's placement.

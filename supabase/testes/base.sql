@@ -155,6 +155,8 @@ select teste.nega('select public.criar_link(''t'', teste.lista(''k.ifc'', ''k.fr
 select teste.ok(cardinality(public.limpar()) = 2, 'a conta recebe para remover só os arquivos dela'); do $$ declare n int; begin delete from storage.objects; get diagnostics n = row_count; perform teste.ok(n = 2, 'e só remove os dela'); end $$;
 reset role; select teste.ok(merger.liberar_links('CONTA@e', 3) like '%3 link%', 'administrador libera mais links'); set role authenticated;
 select teste.sou('conta@e'); select teste.ok(public.criar_link('Dois', teste.lista('m.ifc', 'm.frag'), teste.cena('m')) ? 'codigo', 'conta liberada cria outro');
+select teste.ok(public.criar_link('Só o 3D', jsonb_build_array(jsonb_build_object('sha', teste.sha('n.frag'), 'tipo', 'frag', 'tamanho', 1000), jsonb_build_object('sha', teste.sha('n.meta'), 'tipo', 'meta', 'tamanho', 100)),
+  jsonb_build_object('modelos', jsonb_build_array(jsonb_build_object('nome', 'n', 'sha', teste.sha('n.frag'), 'frag', teste.sha('n.frag'), 'meta', teste.sha('n.meta'))))) ? 'codigo', 'link sem o IFC, só com o 3D, é aceito');
 reset role; update merger.contas set limite_mb = 1 where email = 'outra@e'; set role authenticated; select teste.sou('outra@e');
 select teste.nega('select public.criar_link(''t'', jsonb_build_array(jsonb_build_object(''sha'', teste.sha(''g.ifc''), ''tipo'', ''ifc'', ''tamanho'', 1000), jsonb_build_object(''sha'', teste.sha(''g.frag''), ''tipo'', ''frag'', ''tamanho'', 2000000)), teste.cena(''g''))', 'PT413', 'modelo maior que o espaço da conta');
 do $$ declare r jsonb := public.criar_link('mentiu', teste.lista('g.ifc', 'g.frag'), teste.cena('g')); a text := teste.sha('g.ifc') || '/' || (r->>'envio'); begin

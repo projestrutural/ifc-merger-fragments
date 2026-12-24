@@ -6,7 +6,7 @@ import ToolIcon from "./ToolIcon";
 import type { Model } from "./model";
 import type { Sketch } from "./lib/sketch";
 import { dropOtherTours, putTour, TOUR_VERSION, type Tour, type TourModel } from "./lib/tour-link";
-import { ifcHints } from "./lib/door-hints";
+import { hintsOf } from "./lib/lean";
 import { defaultFilters, EMPTY_FILTERS } from "./lib/ifc-categories";
 
 const VISIT = "https://projestrutural.github.io/ifc-visita-3d/";
@@ -36,7 +36,7 @@ export default function TourButton({ inside, models, site, project, projectId, s
       for (const m of shown) list.push({
         key: m.id, name: m.name, size: m.size, frag: m.frag!, placement: m.placement,
         filters: m.filters ?? (m.meta ? defaultFilters(m.meta).filters : EMPTY_FILTERS),
-        hints: await ifcHints(m.ifc),
+        hints: await hintsOf(m),
       });
       await putTour({ ...base, state: "ready", models: list });
       await dropOtherTours(id);

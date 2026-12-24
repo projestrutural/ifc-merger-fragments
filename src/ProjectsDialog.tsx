@@ -36,7 +36,7 @@ export default function ProjectsDialog({ onSaveCopy, current, busy, onOpen, onNe
         <div className="line">
           <h3>📂 Projetos neste navegador</h3>
           <div className="row">
-            {onSaveCopy ? <button className="primary sm" onClick={() => void saveCopy()} disabled={busy || copy !== ""}>{copy === "busy" ? "Recebendo os IFC e salvando…" : copy === "ok" ? "✓ Cópia salva" : "💾 Salvar cópia nos meus projetos"}</button> : <button className="ghost-btn" onClick={onNew} disabled={busy}>+ Novo projeto</button>}
+            {onSaveCopy ? <button className="primary sm" onClick={() => void saveCopy()} disabled={busy || copy !== ""}>{copy === "busy" ? "Salvando…" : copy === "ok" ? "✓ Cópia salva" : "💾 Salvar cópia nos meus projetos"}</button> : <button className="ghost-btn" onClick={onNew} disabled={busy}>+ Novo projeto</button>}
             <button className="icon" aria-label="Fechar" onClick={onClose}>✕</button>
           </div>
         </div>

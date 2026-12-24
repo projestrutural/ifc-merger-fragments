@@ -13,6 +13,7 @@ import { parseGeo, type Geo } from "../lib/geo";
 import type { SectionState } from "../SectionPanel";
 import { sha256Of } from "../lib/sha256";
 import { downloadBlob } from "../lib/download";
+import { leanOf, type LeanInfo } from "../lib/lean";
 import { api, downloadFile, uploadFile, type Access, type FileRef } from "./api";
 import { ownLinks, saveOwnLinks, type Created, type OwnLink } from "./ShareDialog";
 import { useServer } from "./context";
@@ -22,8 +23,9 @@ import type { TexShare } from "./texture-share";
 import type { FloorState } from "../AppearanceMenu";
 import type { FloorTex } from "../lib/floor-tex";
 
+/** `sha` tells the models apart: it is that of the .frag, the only file sent. In links made before 24/12/2026 it is that of the IFC, which was sent too. `meta`: what else is needed (LeanFile). */
 export interface SceneModel { nome: string; sha: string; frag: string; meta?: string; tamanho: number; cor: string; placement: Placement; visible: boolean; opacity: number; light?: boolean; skipTypes?: string[]; filters: ElementFilters; ghost: number[] }
-export interface Parts { modelos?: SceneModel[]; corte?: SectionState | null; rascunhos?: Sketch[]; geo?: Geo | null; pareceres?: ReviewEntry[]; tint?: boolean; nivel?: number | null; /** textures of each model, by the SHA-256 of its IFC */ texturas?: Record<string, TexShare[]>; chao?: FloorPart | null; tour?: TourPart | null }
+export interface Parts { modelos?: SceneModel[]; corte?: SectionState | null; rascunhos?: Sketch[]; geo?: Geo | null; pareceres?: ReviewEntry[]; tint?: boolean; nivel?: number | null; /** textures of each model, by its `sha` */ texturas?: Record<string, TexShare[]>; chao?: FloorPart | null; tour?: TourPart | null }
 /** Floor of the scene; the realistic one goes as a recipe, like the other textures. */
 export interface FloorPart { piso: FloorState; tex?: FloorTex & Pick<TexShare, "simples" | "cor"> }
 export interface LiveSession { code: string; id: string; chave: string; expira: string; sessao: string; dono?: string; pin?: string; projeto?: string }
@@ -31,6 +33,7 @@ export interface Sel { sha: string; id: number }
 /** A download link ("Enviar…"): the generated IFC or the package, nothing to show in 3D. */
 export interface FileLink { nome: string; sha: string; expira: string }
 
+interface LeanFile { v: 2; info: LeanInfo; /** light loading: the element list */ meta?: ElementMeta[] }
 interface Known { frag: Blob; sha: string; fragSha: string; metaSha?: string; metaBlob?: Blob; /** already on the server */ up: boolean }
 interface Args {
   viewer: MutableRefObject<Viewer | null>; models: Model[]; modelsRef: MutableRefObject<Model[]>; setModels: (f: (m: Model[]) => Model[]) => void;
@@ -71,12 +74,15 @@ export function useShare(a: Args) {
   /** Fingerprints of a model's files (computed once). */
   const describe = async (m: Model): Promise<Known> => {
     const k = valid(m); if (k) return k;
-    const metaBlob = m.light && m.meta ? new Blob([JSON.stringify(m.meta)]) : undefined;
-    const d: Known = { frag: m.frag!, sha: await sha256Of(m.ifc), fragSha: await sha256Of(m.frag!), ...(metaBlob ? { metaBlob, metaSha: await sha256Of(metaBlob) } : {}), up: false };
+    const metaBlob = new Blob([JSON.stringify({ v: 2, info: await leanOf(m), ...(m.light && m.meta ? { meta: m.meta } : {}) } satisfies LeanFile)]), sha = await sha256Of(m.frag!);
+    const d: Known = { frag: m.frag!, sha, fragSha: sha, metaBlob, metaSha: await sha256Of(metaBlob), up: false };
     known.current.set(m.id, d); return d;
   };
+  /** The IFC stays here: the .frag shows the same, in a small part of the space. */
   const filesOf = (m: Model, k: Known): (FileRef & { blob: Blob })[] => [
-    { sha: k.sha, tipo: "ifc", tamanho: m.size, blob: m.ifc }, { sha: k.fragSha, tipo: "frag", tamanho: k.frag.size, blob: k.frag },
+    // Received from an older link, whose models are known by their IFC.
+    ...(k.sha !== k.fragSha ? [{ sha: k.sha, tipo: "ifc" as const, tamanho: m.size, blob: m.ifc }] : []),
+    { sha: k.fragSha, tipo: "frag", tamanho: k.frag.size, blob: k.frag },
     ...(k.metaSha && k.metaBlob ? [{ sha: k.metaSha, tipo: "meta" as const, tamanho: k.metaBlob.size, blob: k.metaBlob }] : [])];
   const send = async (files: (FileRef & { blob: Blob; name: string })[], r: { envio: string; faltam: string[] }, step: (t: string) => void) => {
     const todo = files.filter((f, i) => r.faltam.includes(f.sha) && files.findIndex((x) => x.sha === f.sha) === i);
@@ -105,9 +111,10 @@ export function useShare(a: Args) {
     if (ms.length > 20) throw new Error("O link aceita até 20 modelos. Junte alguns com o merge e tente de novo.");
     step("Identificando arquivos…");
     for (const m of ms) await describe(m);
+    const cena = { ...parts(valid), vista: camera() };
     const files = ms.flatMap((m) => filesOf(m, valid(m)!).map((f) => ({ ...f, name: m.name })));
-    const r = await srv.team<{ codigo: string; apagar: string; expira: string; envio: string; faltam: string[] }>("links", { titulo: x.title, arquivos: refs(files), cena: { ...parts(valid), vista: camera() } });
-    const link: OwnLink = { code: r.codigo, del: r.apagar, title: x.title, made: new Date().toISOString(), expires: r.expira };
+    const r = await srv.team<{ codigo: string; apagar: string; expira: string; envio: string; faltam: string[] }>("links", { titulo: x.title, arquivos: refs(files), cena });
+    const link: OwnLink = { code: r.codigo, del: r.apagar, title: x.title, made: new Date().toISOString(), expires: r.expira, ...(cena.tour ? { tour: true } : {}) };
     try { await send(files, r, step); step("Finalizando…"); await api(`links/${link.code}/concluir`, { apagar: link.del }); }
     catch (e) { void api(`links/${link.code}/apagar`, { apagar: link.del }).catch(() => undefined); throw e; }
     ms.forEach((m) => { const k = valid(m); if (k) k.up = true; }); bump();
@@ -119,6 +126,7 @@ export function useShare(a: Args) {
     catch (e) { x.say(`⚠️ O link foi criado, mas a apresentação não começou: ${e instanceof Error ? e.message : e}`, "warn"); return { link }; }
   };
   const start = async (c: string, projectId?: string) => {
+    await openScene();
     const r = await srv.team<{ id: string; pin: string; chave: string; dono: string; expira: string }>(`links/${c}/apresentar`, {});
     const s: LiveSession = { code: c, ...r, sessao: newSession(), ...(projectId ? { projeto: projectId } : {}) };
     storeLive(s); setLive(s);
@@ -126,6 +134,7 @@ export function useShare(a: Args) {
     return s;
   };
   const join = async (c: string, pin: string) => {
+    await openScene();
     const r = await api<{ id: string; chave: string; expira: string }>(`links/${c}/entrar`, { pin });
     const s: LiveSession = { code: c, ...r, sessao: newSession() }; storeLive(s); setLive(s);
   };
@@ -161,18 +170,23 @@ export function useShare(a: Args) {
     for (let idle = 0; idle < 20;) { const c = ifcChain.current; await c; await new Promise((ok) => setTimeout(ok, 0)); left = ar.current.modelsRef.current.filter((m) => m.awaitIfc); if (!left.length) return; await new Promise((ok) => setTimeout(ok, 150)); idle = c !== ifcChain.current || left.some((m) => m.status) ? 0 : idle + 1; }
     if (left.length) throw new Error(`O IFC de ${left.map((m) => m.name).join(", ")} não chegou do servidor. Recarregue a página e tente de novo.`);
   }, []);
+  /** Files already received for the tour, which the merger takes when the person goes to it. */
+  const got3d = useRef(new Map<string, Promise<Blob>>());
+  const receive = (sha: string, access: Access, pct?: (p: number) => void) => { const c = got3d.current.get(sha); if (c) got3d.current.delete(sha); return c ?? downloadFile(sha, access, pct); };
   const addShared = async (sm: SceneModel, access: Access, first: boolean) => {
     const x = ar.current, id = newId();
-    const m: Model = { id, name: sm.nome, size: sm.tamanho, ifc: new Blob([]), awaitIfc: true, placement: sm.placement, color: sm.cor, visible: sm.visible, opacity: sm.opacity, ghost: sm.ghost ?? [], filters: sm.filters, excluded: [], out: 0, elements: 0, status: "Baixando", pct: 0, ...(sm.light ? { light: true, skipTypes: sm.skipTypes ?? [] } : {}) };
+    const old = sm.sha !== sm.frag; // link from the time when the IFC was sent too
+    const m: Model = { id, name: sm.nome, size: sm.tamanho, ifc: new Blob([]), awaitIfc: old, placement: sm.placement, color: sm.cor, visible: sm.visible, opacity: sm.opacity, ghost: sm.ghost ?? [], filters: sm.filters, excluded: [], out: 0, elements: 0, status: "Baixando", pct: 0, ...(sm.light ? { light: true, skipTypes: sm.skipTypes ?? [] } : {}) };
     x.setModels((l) => [...l, m]);
     try {
-      const frag = await downloadFile(sm.frag, access, (pct) => x.patch(id, { pct }));
-      const meta = sm.meta ? JSON.parse(await (await downloadFile(sm.meta, access)).text()) as ElementMeta[] : undefined;
-      known.current.set(id, { frag, sha: sm.sha, fragSha: sm.frag, ...(sm.meta ? { metaSha: sm.meta } : {}), up: true });
-      x.patch(id, { frag, status: "Abrindo", pct: undefined, ...(meta ? { meta } : {}) });
-      await ar.current.show({ ...m, frag, ...(meta ? { meta } : {}) }, new Uint8Array(await frag.arrayBuffer()), first);
+      const frag = await receive(sm.frag, access, (pct) => x.patch(id, { pct }));
+      const metaBlob = sm.meta ? await downloadFile(sm.meta, access) : undefined, got = metaBlob ? JSON.parse(await metaBlob.text()) as ElementMeta[] | LeanFile : undefined, meta = Array.isArray(got) ? got : got?.meta;
+      const lean = old ? undefined : (got && !Array.isArray(got) ? got.info : { hints: { doors: {}, site: {} }, storeys: [], elev: null }), more = { ...(meta ? { meta } : {}), ...(lean ? { lean } : {}) };
+      known.current.set(id, { frag, sha: sm.sha, fragSha: sm.frag, ...(sm.meta ? { metaSha: sm.meta, metaBlob } : {}), up: true });
+      x.patch(id, { frag, status: "Abrindo", pct: undefined, ...more });
+      await ar.current.show({ ...m, frag, ...more }, new Uint8Array(await frag.arrayBuffer()), first);
     } catch (e) { known.current.delete(id); x.patch(id, { status: "Falhou", pct: undefined, awaitIfc: false }); x.say(`⚠️ ${sm.nome}: não foi possível receber — ${e instanceof Error ? e.message : e}`, "err"); return; }
-    ifcChain.current = ifcChain.current.then(async () => {
+    if (old) ifcChain.current = ifcChain.current.then(async () => {
       if (!known.current.has(id)) return;
       for (let k = 0; k < 3; k++) try { const ifc = await downloadFile(sm.sha, access); ar.current.patch(id, { ifc, awaitIfc: false }); return; } catch { await new Promise((ok) => setTimeout(ok, 1500 * (k + 1))); }
       ar.current.say(`⚠️ O IFC de ${sm.nome} não chegou; a vista funciona, mas merge, materiais e cópia deste modelo não.`, "warn");
@@ -185,7 +199,7 @@ export function useShare(a: Args) {
     if (p.modelos) {
       const want = new Set(p.modelos.map((m) => m.sha));
       // Models already open here (the presenter came back after a reload): recognised by their contents, not received twice.
-      for (const m of ar.current.modelsRef.current) if (m.frag && !m.awaitIfc && !valid(m) && p.modelos.some((sm) => sm.tamanho === m.size && !bySha(sm.sha))) { const k = await describe(m); if (want.has(k.sha)) k.up = true; }
+      for (const m of ar.current.modelsRef.current) if (m.frag && !m.awaitIfc && !valid(m) && p.modelos.some((sm) => sm.tamanho === m.size && !bySha(sm.sha))) { const k = await describe(m), sm = p.modelos.find((x) => x.frag === k.fragSha); if (sm) { k.sha = sm.sha; if (sm.meta) k.metaSha = sm.meta; k.up = true; } }
       for (const m of ar.current.modelsRef.current.slice()) { const k = valid(m); if (k?.up && !want.has(k.sha)) { known.current.delete(m.id); await ar.current.removeQuiet(m.id); if (liveNow) ar.current.say(`🗑️ O apresentador removeu ${m.name}.`); } }
       await settle();
       for (const sm of p.modelos) {
@@ -213,6 +227,25 @@ export function useShare(a: Args) {
     if (p.tour !== undefined) { const t = ar.current.tour.current; await settle(); if (!p.tour) { if (liveNow) t?.close(); } else if (srv.info?.tour) t?.openShared(p.tour, modelIdOf, liveNow); }
   };
 
+  /** A link made inside the Tour virtual opens straight in it; the scene waits here until the person goes to IFC Merger or joins a presentation. */
+  const [direct, setDirect] = useState(() => !!code && new URLSearchParams(location.search).has("tour"));
+  const rest = useRef<(Parts & { vista?: CameraView | null }) | null>(null), scene = useRef<Promise<void>>(Promise.resolve());
+  const openScene = () => {
+    const c = rest.current; if (!c || !code) return scene.current; rest.current = null; setOpening(true);
+    return (scene.current = applyParts({ ...c, tour: undefined }, { code }, false).then(async () => { await settle(); ar.current.tour.current?.rebind(modelIdOf); lookAt(c.vista); }).finally(() => { got3d.current.clear(); setOpening(false); }));
+  };
+  const lookAt = (v?: CameraView | null) => { const c = camera(); if (v && c) setTimeout(() => { const g = fitAspect(v, c.aspect ?? 1, c.fov ?? 45); ar.current.viewer.current?.setView(g.position, g.target); }, 300); };
+  const leaveTour = () => { setDirect(false); void openScene().catch((e) => ar.current.say(`⚠️ ${e instanceof Error ? e.message : e}`, "err")); };
+  const straight = async (c: Parts, t: TourPart, access: Access) => {
+    const list = t.modelos.map((x) => ({ x, sm: c.modelos?.find((m) => m.sha === x.sha) })); if (!list.length || list.some((l) => !l.sm)) return false;
+    rest.current = c; setDirect(true); await settle();
+    await ar.current.tour.current?.openDirect(t, () => Promise.all(list.map(async ({ x, sm }) => {
+      const f = downloadFile(sm!.frag, access); got3d.current.set(sm!.frag, f); f.catch(() => got3d.current.delete(sm!.frag));
+      return { name: sm!.nome, size: sm!.tamanho, frag: await f, placement: x.placement, filters: x.filters, hints: x.hints, layer: x.camada };
+    })));
+    return true;
+  };
+
   // Opens the link of the address once the 3D view is ready.
   const started = useRef(false);
   useEffect(() => {
@@ -224,16 +257,17 @@ export function useShare(a: Args) {
         const r = await api<{ titulo: string; expira: string; cena: Parts & { vista: CameraView | null; arquivo?: { sha: string; nome: string } }; aoVivo?: boolean }>(`links/${code}`);
         if (r.cena.arquivo) { setFileLink({ ...r.cena.arquivo, expira: r.expira }); setOpening(false); return; }
         ar.current.setTitle(r.titulo);
+        if (r.cena.tour && srv.info?.tour && !findLive((x) => x.code === code) && await straight(r.cena, r.cena.tour, { code })) { if (r.aoVivo) setLiveRunning(true); setOpening(false); return; }
+        setDirect(false);
         await applyParts(r.cena, { code }, false);
-        const c = camera(), v = r.cena.vista;
-        if (v && c) setTimeout(() => { const g = fitAspect(v, c.aspect ?? 1, c.fov ?? 45); ar.current.viewer.current?.setView(g.position, g.target); }, 300);
+        lookAt(r.cena.vista);
         ar.current.say(`🔗 Vista compartilhada aberta (vale até ${new Date(r.expira).toLocaleDateString("pt-BR")}). Para guardar no seu navegador: Projetos → Salvar cópia nos meus projetos.`, "ok");
         const s = findLive((x) => x.code === code); if (s) setLive(s); else if (r.aoVivo) setLiveRunning(true);
       } catch (e) { setOpenErr(e instanceof Error ? e.message : "Não foi possível abrir o link."); }
       setOpening(false);
     })();
   }, [code, srv.ready, srv.info]); // eslint-disable-line react-hooks/exhaustive-deps
-  const leaveShare = useCallback(() => { setLive(null); setCode(null); setOpenErr(""); setOpening(false); history.replaceState(null, "", location.pathname); }, []);
+  const leaveShare = useCallback(() => { rest.current = null; got3d.current.clear(); setDirect(false); setLive(null); setCode(null); setOpenErr(""); setOpening(false); history.replaceState(null, "", location.pathname); }, []);
 
   // ---- live presentation ----
   const queue = useRef<Promise<void>>(Promise.resolve());
@@ -251,7 +285,7 @@ export function useShare(a: Args) {
     if (r.faltam.length) ar.current.say(`✅ ${m.name} enviado; os participantes vão recebê-lo.`, "ok");
   };
   const selOf = (p: { modelId: string; localId: number } | null): Sel | null => { const m = p && ar.current.modelsRef.current.find((x) => x.id === p.modelId), k = m && upOf(m); return k ? { sha: k.sha, id: p!.localId } : null; };
-  return { info: srv.info, code, opening, openErr, fileLink, createFileLink, fetchFileLink, liveRunning, live, setLive, rev, create, remove, start, join, endLive, ensureIfc, leaveShare, camera, parts, applyLive, pending, loading, sendModel, selOf, modelIdOf };
+  return { info: srv.info, code, direct, leaveTour, opening, openErr, fileLink, createFileLink, fetchFileLink, liveRunning, live, setLive, rev, create, remove, start, join, endLive, ensureIfc, leaveShare, camera, parts, applyLive, pending, loading, sendModel, selOf, modelIdOf };
 }
 export type Share = ReturnType<typeof useShare>;
 const newSession = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");

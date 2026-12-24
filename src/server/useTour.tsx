@@ -5,27 +5,29 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 import type { Model } from "../model";
 import type { Sketch } from "../lib/sketch";
 import { defaultFilters, EMPTY_FILTERS } from "../lib/ifc-categories";
-import { ifcHints, type IfcHints } from "../lib/door-hints";
+import type { IfcHints } from "../lib/door-hints";
+import { hintsOf } from "../lib/lean";
 import { dropOtherTours, putTour, TOUR_VERSION, type FromVisit, type ToVisit, type Tour, type TourModel } from "../lib/tour-link";
 
 /** What travels: `modelos` in the order of who opened it (the doors are numbered by it); `estado` = where the visitor is. */
 export interface TourPart { id: string; modelos: { sha: string; camada: string; placement: TourModel["placement"]; filters: TourModel["filters"]; hints: IfcHints }[]; site?: Tour["site"]; estado?: unknown }
 export interface TourRun { id: string; /** null: still choosing the models */ list: (Omit<TourPart["modelos"][number], "sha"> & { model: string })[] | null; site?: Tour["site"]; /** opened by a link or by the presenter */ start?: { estado?: unknown; following: boolean } }
 
-export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => Tour["site"]; title: string; /** address of the tour app, when not inside this one */ url?: string; project: string; sketches: Sketch[]; ensureIfc: () => Promise<void>; say: (t: string, k?: "ok" | "warn" | "err") => void }) {
+export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => Tour["site"]; title: string; /** address of the tour app, when not inside this one */ url?: string; project: string; sketches: Sketch[]; ensureIfc: () => Promise<void>; /** the visit was left */ closed: () => void; say: (t: string, k?: "ok" | "warn" | "err") => void }) {
   const ar = useRef(a); ar.current = a;
   const [run, setRunS] = useState<TourRun | null>(null), cur = useRef<TourRun | null>(null), setRun = (r: TourRun | null) => { cur.current = r; setRunS(r); };
   const frame = useRef<HTMLIFrameElement>(null), last = useRef<unknown>(null), follow = useRef(false), /** set by the live bar */ onLeft = useRef<() => void>(() => undefined), /** set by useMeet: the other people of the link */ onMeet = useRef<(m: FromVisit) => void>(() => undefined);
   const post = (m: ToVisit) => frame.current?.contentWindow?.postMessage(m, location.origin);
-  const close = useCallback(() => { if (!cur.current) return; setRun(null); last.current = null; void dropOtherTours("").catch(() => undefined); }, []);
+  const close = useCallback(() => { if (!cur.current) return; setRun(null); last.current = null; void dropOtherTours("").catch(() => undefined); ar.current.closed(); }, []);
 
-  const open = async (r: TourRun) => {
+  const open = async (r: TourRun, direct?: () => Promise<TourModel[]>) => {
     setRun(r); last.current = r.start?.estado ?? null; follow.current = !!r.start?.following;
     const base: Omit<Tour, "models" | "state"> = { v: TOUR_VERSION, id: r.id, made: Date.now(), title: ar.current.title, back: location.href, theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light", site: r.site, ...(r.start ? {} : { project: ar.current.project, sketches: ar.current.sketches }), ...(r.start ? { auto: { following: r.start.following, start: r.start.estado } } : {}) };
     try {
       await putTour({ ...base, state: "preparing", models: [] });
       const all = ar.current.modelsRef.current, models: TourModel[] = [];
-      if (r.list) for (const x of r.list) { const m = all.find((y) => y.id === x.model); if (m?.frag) models.push({ name: m.name, size: m.size, frag: m.frag, placement: x.placement, filters: x.filters, hints: x.hints, layer: x.camada }); }
+      if (direct) models.push(...await direct());
+      else if (r.list) for (const x of r.list) { const m = all.find((y) => y.id === x.model); if (m?.frag) models.push({ name: m.name, size: m.size, frag: m.frag, placement: x.placement, filters: x.filters, hints: x.hints, layer: x.camada }); }
       else { await ar.current.ensureIfc(); for (const m of ar.current.modelsRef.current.filter((y) => y.visible && y.frag)) models.push(await pack(m)); }
       if (cur.current?.id !== r.id) return;
       packed.current = { id: r.id, models, ids: r.list ? r.list.map((x) => x.model) : ar.current.modelsRef.current.filter((y) => y.visible && y.frag).map((m) => m.id) };
@@ -33,7 +35,7 @@ export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => T
     } catch (e) { const error = e instanceof Error ? e.message : String(e); await putTour({ ...base, state: "failed", error, models: [] }).catch(() => undefined); ar.current.say(`⚠️ Não foi possível preparar o Tour virtual: ${error}`, "err"); }
   };
   const packed = useRef<{ id: string; models: TourModel[]; ids: string[] } | null>(null);
-  const pack = async (m: Model): Promise<TourModel> => ({ key: m.id, name: m.name, size: m.size, frag: m.frag!, placement: m.placement, filters: m.filters ?? (m.meta ? defaultFilters(m.meta).filters : EMPTY_FILTERS), hints: await ifcHints(m.ifc) });
+  const pack = async (m: Model): Promise<TourModel> => ({ key: m.id, name: m.name, size: m.size, frag: m.frag!, placement: m.placement, filters: m.filters ?? (m.meta ? defaultFilters(m.meta).filters : EMPTY_FILTERS), hints: await hintsOf(m) });
   const openMine = () => void open({ id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, list: null, site: ar.current.site() });
   /** From a link (`following` false) or from the presenter. */
   const openShared = (t: TourPart, modelIdOf: (sha: string) => string | undefined, following: boolean) => {
@@ -42,6 +44,9 @@ export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => T
     if (list.length !== t.modelos.length) { ar.current.say("⚠️ O Tour virtual não abriu: falta um dos modelos nesta tela.", "warn"); return; }
     void open({ id: t.id, list, site: t.site, start: { estado: t.estado, following } });
   };
+  /** Straight from a link made in the tour: its models are not open in the merger, which knows them by `sha` until `rebind`. */
+  const openDirect = (t: TourPart, load: () => Promise<TourModel[]>) => open({ id: t.id, list: t.modelos.map(({ sha, ...x }) => ({ ...x, model: sha })), site: t.site, start: { estado: t.estado, following: false } }, load);
+  const rebind = (modelIdOf: (sha: string) => string | undefined) => { const r = cur.current; if (r?.list) setRun({ ...r, list: r.list.map((x) => ({ ...x, model: modelIdOf(x.model) ?? x.model })) }); };
   const part = (shaOf: (model: string) => string | undefined): TourPart | null => {
     const r = cur.current; if (!r?.list) return null;
     const modelos = r.list.map(({ model, ...x }) => ({ sha: shaOf(model) ?? "", ...x })); if (modelos.some((m) => !m.sha)) return null;
@@ -65,6 +70,6 @@ export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => T
   }, [close]);
   const view = run && <iframe key={run.id} ref={frame} className="tour-frame" title="Tour virtual" allow="fullscreen" src={new URL(`${ar.current.url ?? "ifc-visita-3d/"}?tour=${run.id}&dentro=1`, new URL(".", document.baseURI)).href}
     onLoad={(e) => { e.currentTarget.focus(); if (run.start) post({ ifcTour: 1, t: "seguir", on: follow.current }); }} />;
-  return { run, cur, last, view, openMine, openShared, part, show, setFollowing, close, onLeft, onMeet, post };
+  return { run, cur, last, view, openMine, openShared, openDirect, rebind, part, show, setFollowing, close, onLeft, onMeet, post };
 }
 export type TourHook = ReturnType<typeof useTour>;

@@ -27,6 +27,7 @@ interface Args {
 
 /** GUID, tag and properties of each element, read from the IFC in a worker. */
 function readInfo(m: Model, wasm: string): Promise<DiffInfo[]> {
+  if (m.lean) return Promise.reject(new Error(`${m.name} veio de um link, que traz só o 3D. Para comparar, adicione o arquivo IFC original.`));
   return new Promise((ok, fail) => {
     const w = new Worker(new URL("./workers/meta.worker.ts", import.meta.url), { type: "module" });
     w.onmessage = (e: MessageEvent<MetaReply>) => { w.terminate(); const r = e.data; if (r.kind === "diff") ok(r.info); else fail(new Error(r.kind === "error" ? r.message : "resposta inesperada")); };

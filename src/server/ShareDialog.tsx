@@ -4,12 +4,12 @@ import { useEffect, useState } from "react";
 import { copyText, type ServerInfo } from "./api";
 import { AccountLine, NO_LINKS, noLinksLeft, useServer } from "./context";
 
-export interface OwnLink { code: string; del: string; title: string; made: string; expires: string }
+export interface OwnLink { code: string; del: string; title: string; made: string; expires: string; /** made inside the Tour virtual: opens straight in it */ tour?: boolean }
 export interface Created { link: OwnLink; pin?: string; pinExpires?: string }
 const KEY = "ifm-links";
 export const ownLinks = (): OwnLink[] => { try { return (JSON.parse(localStorage.getItem(KEY) ?? "[]") as OwnLink[]).filter((l) => Date.parse(l.expires) > Date.now()); } catch { return []; } };
 export const saveOwnLinks = (l: OwnLink[]) => { try { localStorage.setItem(KEY, JSON.stringify(l)); } catch { /* private mode */ } };
-export const linkUrl = (code: string, info: ServerInfo) => { const u = new URL(info.enderecoPublico ? `${info.enderecoPublico}/` : new URL(".", document.baseURI).href); u.searchParams.set("v", code); return u.href; };
+export const linkUrl = (code: string, info: ServerInfo, tour?: boolean) => { const u = new URL(info.enderecoPublico ? `${info.enderecoPublico}/` : new URL(".", document.baseURI).href); u.searchParams.set("v", code); if (tour) u.searchParams.set("tour", "1"); return u.href; };
 const day = (d: string) => new Date(d).toLocaleDateString("pt-BR");
 export const hour = (d: string) => new Date(d).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
@@ -38,13 +38,13 @@ export default function ShareDialog({ info, count, left, busy: appBusy, onCreate
     try { await onDelete(l); setList(ownLinks()); setMade((m) => (m?.link.code === l.code ? null : m)); } catch (e) { setErr(e instanceof Error ? e.message : "Não foi possível apagar o link."); }
     setBusy(false);
   };
-  const others = list.filter((l) => l.code !== made?.link.code), url = made ? linkUrl(made.link.code, info) : "";
+  const others = list.filter((l) => l.code !== made?.link.code), url = made ? linkUrl(made.link.code, info, made.link.tour) : "";
   return (
     <div className="modal" role="dialog" aria-modal="true" aria-label="Compartilhar vista" onClick={() => !busy && onClose()}>
       <div className="card modal-box share-box" onClick={(e) => e.stopPropagation()}>
         <div className="line"><h3 className="push0">🔗 Compartilhar vista</h3><button className="icon sm push" aria-label="Fechar" disabled={busy} onClick={onClose}>✕</button></div>
         {!made && <>
-          <p className="muted small">Quem abrir o link vê {count === 1 ? "o modelo" : `os ${count} modelos`}, com posições, filtros, transparências, texturas, chão, caixa de corte, rascunhos e a mesma vista (inclusive dentro do Tour virtual), sem precisar de conta nem dos arquivos.</p>
+          <p className="muted small">Quem abrir o link vê {count === 1 ? "o modelo" : `os ${count} modelos`}, com posições, filtros, transparências, texturas, chão, caixa de corte, rascunhos e a mesma vista (inclusive dentro do Tour virtual), sem precisar de conta nem dos arquivos. O IFC não é enviado: vai só o 3D, em formato Fragments, bem menor.</p>
           <p className="warn-box small">Os modelos ficam guardados no servidor enquanto o link valer ({info.diasLink} dias); qualquer pessoa com o link pode vê-los.</p>
           {!info.enderecoPublico && <p className="warn-box small">Este servidor ainda não tem endereço para fora do escritório: o link só abre na mesma rede. No Raspberry Pi, use <code>sudo ifc-merger internet</code>.</p>}
           {left > 0 && <p className="warn-box small">{left} modelo(s) sem 3D ficam de fora do link. Use Gerar 3D antes, se precisar deles.</p>}
@@ -61,7 +61,7 @@ export default function ShareDialog({ info, count, left, busy: appBusy, onCreate
           <div className="row-btns"><button className="ghost-btn danger" disabled={busy} onClick={() => void del(made.link)}>Apagar link</button>{!spent && <button className="ghost-btn" disabled={busy} onClick={() => setMade(null)}>Criar outro</button>}</div>
         </>}
         {err && <p role="alert" className="err-text small">{err}</p>}
-        {others.length > 0 && <div className="own-links"><b className="small">Links criados neste navegador</b>{others.map((l) => <div key={l.code} className="own-link"><span className="txt"><span title={l.title}>{l.title}</span><small className="muted">criado {day(l.made)} · vale até {day(l.expires)}</small></span><CopyButton text={linkUrl(l.code, info)} label="Copiar" /><button className="ghost-btn danger" disabled={busy} onClick={() => void del(l)}>Apagar</button></div>)}</div>}
+        {others.length > 0 && <div className="own-links"><b className="small">Links criados neste navegador</b>{others.map((l) => <div key={l.code} className="own-link"><span className="txt"><span title={l.title}>{l.title}</span><small className="muted">criado {day(l.made)} · vale até {day(l.expires)}</small></span><CopyButton text={linkUrl(l.code, info, l.tour)} label="Copiar" /><button className="ghost-btn danger" disabled={busy} onClick={() => void del(l)}>Apagar</button></div>)}</div>}
       </div>
     </div>
   );

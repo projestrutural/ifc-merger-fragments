@@ -1,4 +1,5 @@
 // A model open in the app (shared by App and its helpers).
+import type { LeanInfo } from "./lib/lean";
 import type { Placement } from "./lib/ifc-merge";
 import type { ElementFilters, ElementMeta } from "./lib/ifc-categories";
 
@@ -9,6 +10,8 @@ export interface Model {
   light?: boolean; skipTypes?: string[];
   /** Opened from a share link: the IFC is still coming from the server (the 3D is already on the screen). */
   awaitIfc?: boolean;
+  /** Came by a share link, which carries only the 3D: `ifc` is empty, and this is what was read from it before sending. */
+  lean?: LeanInfo;
 }
 export const fmtN = (n: number) => (Math.round(n * 1000) / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 

@@ -3,9 +3,10 @@
 import { bumpSat, setOpenRelief } from "./lib/satellite";
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import type { Viewer } from "./viewer";
+import { elevationOf } from "./lib/lean";
 import type { Model } from "./model";
 import type { Placement, GeoRef } from "./lib/ifc-merge";
-import { groundZOf, readSiteElevation, recenterGeo, worldToLatLng, type Geo, type MapQuality } from "./lib/geo";
+import { groundZOf, recenterGeo, worldToLatLng, type Geo, type MapQuality } from "./lib/geo";
 import { rotatePlacement } from "./lib/geo-bake";
 import { Geo3D } from "./lib/geo3d";
 
@@ -129,7 +130,7 @@ export function useGeo(a: { viewer: MutableRefObject<Viewer | null>; models: Mod
   const [siteElev, setSiteElev] = useState<number | null>(null);
   useEffect(() => {
     let dead = false;
-    void (async () => { for (const m of a.modelsRef.current) { const e = readSiteElevation(new Uint8Array(await m.ifc.arrayBuffer())); if (e !== null) { if (!dead) setSiteElev(e); return; } } if (!dead) setSiteElev(null); })();
+    void (async () => { for (const m of a.modelsRef.current) { const e = await elevationOf(m); if (e !== null) { if (!dead) setSiteElev(e); return; } } if (!dead) setSiteElev(null); })();
     return () => { dead = true; };
   }, [ids]); // eslint-disable-line react-hooks/exhaustive-deps
 

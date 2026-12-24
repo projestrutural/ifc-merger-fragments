@@ -7,7 +7,7 @@ import type { Model } from "./model";
 import { enToWorld, groundZOf, parseLatLngText, toLocalEN, worldToLatLng, type Geo } from "./lib/geo";
 import MapPickWindow from "./MapPickWindow";
 import SectionView from "./SectionView";
-import { parseStoreys } from "./lib/z-match";
+import { storeysIn } from "./lib/lean";
 import type { SectionBox } from "./viewer";
 import { terrainElevation } from "./lib/satellite";
 import { fitRigid, geoFromRigid, isSiteRef, worldToEN, type ScanHit, type XY } from "./lib/geo-fit";
@@ -132,7 +132,7 @@ export default function GeoFitPanel({ run, geo, onChange, onUndo, onLog, onClose
     let dead = false;
     void (async () => {
       const all: { name: string; z: number }[] = [];
-      for (const m of models) if (m.visible) for (const st of parseStoreys(new Uint8Array(await m.ifc.arrayBuffer()))) all.push({ name: st.name, z: st.elev + (m.placement.dz ?? 0) });
+      for (const m of models) if (m.visible) for (const st of await storeysIn(m)) all.push({ name: st.name, z: st.elev + (m.placement.dz ?? 0) });
       all.sort((a, b) => a.z - b.z);
       const out: { name: string; z: number }[] = [];
       for (const st of all) { const last = out[out.length - 1]; if (last && Math.abs(last.z - st.z) < 0.3) { if (!last.name.split(" / ").includes(st.name)) last.name += ` / ${st.name}`; } else out.push({ ...st }); }

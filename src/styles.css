@@ -582,6 +582,7 @@ label.chip { cursor: pointer; }
 .tour-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; z-index: 30; background: #dfe7ee; }
 .touring .steps, .touring .actions > .pop-wrap, .touring .actions > .primary, .touring .actions > .accent, .touring .actions > [aria-label="Projetos"], .touring .actions > [aria-label="Enviar arquivo"] { display: none; }
 .touring .top { z-index: 31; } .touring .live-bar { top: 64px; bottom: auto; z-index: 40; } .touring .live-ask { top: 116px; bottom: auto; z-index: 40; }
+.tour-wait { display: grid; place-items: center; color: #33424f; font-weight: 600; }
 .tour-back { color: var(--accent); font-weight: 600; } @media (max-width: 767px) { .touring .live-bar { top: 56px; } .touring .live-ask { top: 108px; } }
 .account-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
 .account-line span { overflow-wrap: anywhere; }

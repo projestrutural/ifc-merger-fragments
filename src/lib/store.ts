@@ -1,5 +1,5 @@
 // Projects saved in this browser (IndexedDB): the original IFC (for the merge) and its converted .frag (for the view).
-export interface StoredModel { id: string; name: string; ifc: Blob; frag: Blob; placement: Placement; hiddenCats: string[]; color: string; visible: boolean; opacity?: number; filters?: ElementFilters; ghost?: number[]; light?: boolean; skipTypes?: string[]; meta?: import("./ifc-categories").ElementMeta[] }
+export interface StoredModel { /** saved from a share link, without the IFC */ lean?: import("./lean").LeanInfo; size?: number; id: string; name: string; ifc: Blob; frag: Blob; placement: Placement; hiddenCats: string[]; color: string; visible: boolean; opacity?: number; filters?: ElementFilters; ghost?: number[]; light?: boolean; skipTypes?: string[]; meta?: import("./ifc-categories").ElementMeta[] }
 export interface StoredProject { id: string; title: string; updated: number; created?: number; models: StoredModel[]; theme?: "light" | "dark"; section?: { box: { min: [number, number, number]; max: [number, number, number] }; show: boolean; fill: boolean; hatch: boolean }; sketches?: import("./sketch").Sketch[]; groundLevel?: number | null; reviews?: unknown; geo?: unknown }
 import type { Placement } from "./ifc-merge";
 import type { ElementFilters } from "./ifc-categories";
