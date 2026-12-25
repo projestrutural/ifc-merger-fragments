@@ -1,5 +1,4 @@
 // Ajuda da IA no Supabase: a chave do provedor fica nos segredos da função e nunca vai para o navegador.
-// ia.mjs é o mesmo arquivo do servidor local (servidor/src/ia.mjs); mude os dois juntos.
 // Segredos: IA_PROVEDOR (claude, openai, gemini ou compativel), IA_CHAVE e, se quiser, IA_MODELO e IA_URL.
 import { IA } from "./ia.mjs";
 import { Erro } from "./util.mjs";

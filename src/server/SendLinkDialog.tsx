@@ -16,7 +16,7 @@ export default function SendLinkDialog({ info, file, onCreate, onClose }: {
   const create = async () => {
     setBusy(true); setErr("");
     try { setLink(await onCreate(setStep)); } catch (e) { setErr(e instanceof Error ? e.message : "Não foi possível criar o link."); }
-    if (info.nuvem) await refresh();
+    await refresh();
     setBusy(false); setStep("");
   };
   const url = link ? linkUrl(link.code, info) : "";

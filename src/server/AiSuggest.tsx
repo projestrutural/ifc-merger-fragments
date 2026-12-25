@@ -38,7 +38,7 @@ export default function AiSuggest({ modelId, modelName, meta, filters, onApply }
       <button type="button" className="link ai-head" aria-expanded={open} onClick={() => setOpen(!open)}><span className={`chev ${open ? "open" : ""}`}>›</span> ✨ Ajuda da IA <span className="muted small">sugere o que desligar</span></button>
       {open && <div className="ai-body">
         {modelName && <p className="muted small">Modelo: <b>{modelName}</b> (escolha outro na guia Modelos)</p>}
-        {!srv.info.ia ? <p className="muted small">A IA ainda não foi configurada neste servidor. No Raspberry Pi: <code>sudo ifc-merger ia</code></p> : <>
+        {!srv.info.ia ? <p className="muted small">A IA ainda não foi configurada neste servidor. Avise o administrador.</p> : <>
           <textarea aria-label="Objetivo do modelo" placeholder="Objetivo, ex.: compatibilizar estrutura com arquitetura" value={goal} maxLength={1000} rows={2} onChange={(e) => setGoal(e.target.value)} />
           <div className="row-btns">{PRESETS.map((p) => <button key={p} className="ghost-btn" onClick={() => setGoal(p)}>{p}</button>)}</div>
           <button className="primary sm" disabled={!meta || goal.trim().length < 3 || busy} onClick={() => void ask()}>{busy ? "Analisando o modelo…" : "Sugerir"}</button>

@@ -651,7 +651,7 @@ export default function App() {
     put({ ...f.piso });
   };
   const tourRef = useRef<TourHook | null>(null);
-  // Server (Supabase or the Raspberry Pi): share links, "Salvar cópia nos meus projetos" and the live presentation.
+  // Server (Supabase): share links, "Salvar cópia nos meus projetos" and the live presentation.
   const share = useShare({ viewer, models, modelsRef, setModels, patch, say, show, applyFilters, setPlacement, setOpacity, setGhost, removeQuiet,
     title: project.title, setTitle: (title) => setProject((p) => ({ ...p, title })), section, setSection, sketches, setSketches, geo: geoS.geo, setGeo: geoS.setGeo,
     reviews: cmp.reviews, setReviews: cmp.setReviews, tint, applyTint, groundLevel, setGroundLevel,

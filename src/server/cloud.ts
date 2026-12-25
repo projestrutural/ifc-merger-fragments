@@ -1,5 +1,4 @@
-// The Supabase project as the server of the app published on GitHub Pages: same calls as the local server (api.ts), so
-// the screens do not know the difference. Address and publishable key come from public/nuvem.json; both are public by
+// The Supabase project as the server of the app. Address and publishable key come from public/nuvem.json; both are public by
 // design, and what each person may do is decided in the database (supabase/migrations).
 // Two sessions: a visitor one (anonymous, made on demand), which opens links and takes part in presentations, and the
 // person's account (e-mail and password), which creates links and starts presentations. Anyone can sign up and make as many
@@ -32,7 +31,7 @@ export class Cloud {
     this.visitor = make("visitante"); this.team = make("equipe");
   }
   async info(): Promise<ServerInfo> {
-    const base = { servidor: "supabase", versao: "1", nuvem: true, ia: true, tour: true, tourUrl: "../ifc-visita-3d/", imagens: !!this.c.imagens, enderecoPublico: new URL(".", document.baseURI).href.replace(/\/$/, "") };
+    const base = { servidor: "supabase", versao: "1", ia: true, tour: true, tourUrl: "../ifc-visita-3d/", imagens: !!this.c.imagens, enderecoPublico: new URL(".", document.baseURI).href.replace(/\/$/, "") };
     const { data } = await this.team.auth.getSession();
     if (data.session) try { const a = await this.rpc<{ equipe: boolean; diasLink: number; limiteArquivoMB: number }>("minha_conta", {}, this.team); return { ...base, ...a }; } catch { /* asked again when needed */ }
     return { ...base, equipe: false, diasLink: 30, limiteArquivoMB: 600, email: null };
@@ -98,7 +97,7 @@ export class Cloud {
     throw new ApiError("Recurso não encontrado.", 404);
   }
   /** Frees the space of expired links. Only the Storage itself can remove files, so the app asks what is unused and removes it. */
-  private async sweep() { try { const l = await this.rpc<string[]>("limpar", {}, this.team); for (let k = 0; k < l.length; k += 100) await this.team.storage.from(BUCKET).remove(l.slice(k, k + 100)); } catch (e) { if (e instanceof ApiError && e.needsPassword) throw e; } }
+  private async sweep() { try { const l = await this.rpc<string[]>("limpar", {}, this.team); for (let k = 0; k < l.length; k += 100) await this.team.storage.from(BUCKET).remove(l.slice(k, k + 100)); } catch (e) { if (e instanceof ApiError && e.needsAccount) throw e; } }
 
   /** Sends a file already compressed (or not) in parts; a part that had arrived before the connection dropped is accepted as it is. */
   async upload(sha: string, data: Blob, gz: boolean, ticket: string, onPct: (pct: number) => void) {
@@ -153,7 +152,7 @@ type Msg = Record<string, any>;
 const leaving = new Set<Promise<unknown>>();
 const leave = (sb: SupabaseClient, ch: RealtimeChannel) => { const p: Promise<unknown> = sb.removeChannel(ch).catch(() => undefined).finally(() => leaving.delete(p)); leaving.add(p); };
 const hash = (t: string) => sha256Of(new Blob([t]));
-/** A presentation over Realtime, talking like the local server's WebSocket (LiveBar.tsx does not know the difference).
+/** A presentation over Realtime, with the shape of a WebSocket for LiveBar.tsx.
  *  "sala:<room>": only the database speaks (scene, who conducts). "sala:<room>:<person>": only that person speaks (camera,
  *  selection, tour); everybody listens to the channel of whoever conducts. */
 class CloudRoom implements Room {

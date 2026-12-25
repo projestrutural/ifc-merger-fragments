@@ -26,14 +26,14 @@ export default function ShareDialog({ info, count, left, busy: appBusy, onCreate
   onCreate: (step: (m: string) => void, live: boolean, ifc: boolean) => Promise<Created>; /** some model has no IFC here (it came by link) */ noIfc: boolean; onDelete: (l: OwnLink) => Promise<void>; onClose: () => void;
 }) {
   const { refresh, premium } = useServer(), spent = noLinksLeft(info);
-  useEffect(() => { if (info.nuvem) void refresh(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void refresh(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [step, setStep] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [live, setLive] = useState(false), [ifc, setIfc] = useState(false);
   const [made, setMade] = useState<Created | null>(null), [list, setList] = useState(ownLinks);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !busy) onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose, busy]);
   const create = async () => {
     setBusy(true); setErr("");
     try { setMade(await onCreate(setStep, live, ifc && granted(info, "ifc"))); setList(ownLinks()); } catch (e) { setErr(e instanceof Error ? e.message : "Falha ao criar o link."); }
-    if (info.nuvem) await refresh();
+    await refresh();
     setBusy(false); setStep("");
   };
   const del = async (l: OwnLink) => {
@@ -50,7 +50,6 @@ export default function ShareDialog({ info, count, left, busy: appBusy, onCreate
         {!made && <>
           <p className="muted small">Quem abrir o link vê {count === 1 ? "o modelo" : `os ${count} modelos`}, com posições, filtros, transparências, texturas, chão, caixa de corte, rascunhos e a mesma vista (inclusive dentro do Tour virtual), sem precisar de conta nem dos arquivos.</p>
           <p className="warn-box small">Os modelos ficam guardados no servidor enquanto o link valer ({info.diasLink} dias); qualquer pessoa com o link pode vê-los.</p>
-          {!info.enderecoPublico && <p className="warn-box small">Este servidor ainda não tem endereço para fora do escritório: o link só abre na mesma rede. No Raspberry Pi, use <code>sudo ifc-merger internet</code>.</p>}
           {left > 0 && <p className="warn-box small">{left} modelo(s) sem 3D ficam de fora do link. Use Gerar 3D antes, se precisar deles.</p>}
           <label className="check small"><input type="checkbox" checked={live} disabled={busy} onChange={(e) => setLive(e.target.checked)} /><span><b>Com apresentação ao vivo</b><br /><span className="muted">Gera também um código de acesso para conduzir a vista em tempo real.</span></span></label>
           <label className="check small"><input type="checkbox" checked={ifc && granted(info, "ifc")} disabled={busy || noIfc} onChange={(e) => { if (!e.target.checked) setIfc(false); else void premium("ifc").then(setIfc); }} /><span><b>Incluir os arquivos IFC</b> <span className="premium">⭐ Premium</span><br /><span className="muted">{noIfc ? "Um dos modelos veio de um link, sem o IFC." : "Quem receber poderá gerar o IFC final, comparar revisões e ler os perfis de aço. Sem isso, vai só o 3D otimizado, bem menor."}</span></span></label>

@@ -35,7 +35,7 @@ const extrair = (t) => {
   throw new Erro(502, "Não foi possível ler a resposta da IA. Tente novamente.");
 };
 export class IA {
-  constructor(cfg, buscar = fetch) { this.c = cfg.ia; this.dica = cfg.ia.dica ?? "No Raspberry Pi, use: sudo ifc-merger ia"; this.buscar = buscar; this.p = PROVEDORES[this.c.provedor]; this.uso = []; this.ativos = 0; }
+  constructor(cfg, buscar = fetch) { this.c = cfg.ia; this.dica = cfg.ia.dica ?? ""; this.buscar = buscar; this.p = PROVEDORES[this.c.provedor]; this.uso = []; this.ativos = 0; }
   get url() { return this.c.url || this.p?.url || ""; }
   get modelo() { return this.c.modelo || this.p?.modelo || ""; }
   get pronta() { return !!(this.p && this.url && this.modelo && (this.c.chave || this.p.semChave)); }

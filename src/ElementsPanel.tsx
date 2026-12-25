@@ -1,4 +1,4 @@
-// Port of the Elements tab of IFC Merger Online (ElementsPanel.tsx + HiddenGroups.tsx), with the AI helper when the local server is there.
+// Port of the Elements tab of IFC Merger Online (ElementsPanel.tsx + HiddenGroups.tsx), with the AI helper when there is a server.
 import { useMemo, useState } from "react";
 import ModelTree from "./ModelTree";
 import AiSuggest from "./server/AiSuggest";

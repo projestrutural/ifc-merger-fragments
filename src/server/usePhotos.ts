@@ -10,7 +10,7 @@ import type { LiveSession } from "./useShare";
 export function usePhotos(code: string | null | undefined, live: LiveSession | null, say: (t: string) => void): PhotoGate {
   const { info, premium } = useServer(), cur = useRef({ info, code, live }); cur.current = { info, code, live };
   // In a presentation with the account: the pictures the presenter asks for come to this address too.
-  const me = info?.nuvem ? info.email ?? "" : "", told = useRef("");
+  const me = info?.email ?? "", told = useRef("");
   useEffect(() => {
     if (!live || !me) return; let stop = false, n = 0;
     const go = async () => { const ok = await inAudience(live.id, live.sessao); if (stop) return; if (ok) { if (!live.dono && told.current !== live.id + me) { told.current = live.id + me; say(`📷 As imagens fotorrealistas que o apresentador enviar chegam também em ${me}.`); } } else if (ok === false && ++n < 12) setTimeout(() => { if (!stop) void go(); }, 2500); }; // the room may still be opening
@@ -20,8 +20,8 @@ export function usePhotos(code: string | null | undefined, live: LiveSession | n
   const lastRoom = useRef(""); if (live?.dono) lastRoom.current = live.id;
   return useMemo(() => ({
     watching: () => !!cur.current.live && !cur.current.live.dono,
-    offered: () => { const i = cur.current.info; return !!i?.nuvem && (!!i.imagens || i.equipe); },
-    user: () => { const i = cur.current.info; return i?.nuvem && i.email && granted(i, "imagens") ? i.email : null; },
+    offered: () => { const i = cur.current.info; return !!i && (!!i.imagens || i.equipe); },
+    user: () => { const i = cur.current.info; return i?.email && granted(i, "imagens") ? i.email : null; },
     allowed: async () => { if (!await premium("imagens")) return null; const i = await api<ServerInfo>("conta").catch(() => null); const s = cur.current.live, publico = s?.dono ? await audience(s.id) : lastRoom.current ? await audience(lastRoom.current) : 0; return i?.email ? { email: i.email, ...(publico ? { publico } : {}), largura: i.imagensLargura, ...(i.imagensServico ? { servico: i.imagensServico } : {}) } : null; },
     send: (scene, title, views, onPct, same) => sendPictures(scene, title, views, cur.current.code ?? null, onPct, same, cur.current.live ? (cur.current.live.dono ? cur.current.live.id : undefined) : lastRoom.current || undefined),
     match: (grupo, det) => (cur.current.code ? samePictures(cur.current.code, grupo, det) : Promise.resolve(null)),

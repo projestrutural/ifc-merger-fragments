@@ -41,9 +41,6 @@ Primeira versão utilizável do novo IFC Merger, feita sobre o formato aberto [F
 
 Links de 30 dias, apresentação ao vivo (também no Tour virtual), classificações da equipe e IA, com o aplicativo publicado no GitHub Pages. Qualquer pessoa cria uma conta com o próprio e-mail e pode criar 1 link; o administrador libera mais. A pasta `supabase/` tem o banco, a função da IA e o guia de ativação ([supabase/LEIA-ME.md](supabase/LEIA-ME.md)). O endereço do projeto e a chave **publicável** ficam em `public/nuvem.json`; vazio, o aplicativo fica sem esses recursos.
 
-## Servidor local (Raspberry Pi 4)
-A pasta [`servidor/`](servidor/LEIA-ME.md) serve este mesmo aplicativo e acrescenta ajuda da IA nos filtros, classificação de materiais com IA, links de vista por 30 dias, "Salvar cópia nos meus projetos", apresentação ao vivo (inclusive no Tour virtual) e texturas compartilhadas, com acesso de fora do escritório por https. O aplicativo procura o servidor no próprio endereço (`api/estado`); no GitHub Pages esses recursos não aparecem. Pacote de instalação: `npm run pacote-servidor`.
-
 ## Desenvolvimento
 ```
 npm install
@@ -58,4 +55,4 @@ O workflow `.github/workflows/pages.yml` publica `dist/` no GitHub Pages a cada 
 ## Próximos passos
 Ver o plano "Plano – novo aplicativo IFC com Fragments (That Open)": materiais, caixa de corte, rascunhos/BCF, comparação de revisões, mapa, compartilhamento e apresentação ao vivo, leitura com n−1 núcleos.
 
-As atualizações continuam por este repositório: cada mudança na `main` publica a página do GitHub Pages e, pelo fluxo `servidor.yml`, o pacote do Raspberry Pi (versão `servidor`, com o Tour virtual do repositório `ifc-visita-3d`). No Raspberry Pi: `sudo ifc-merger atualizar`.
+As atualizações continuam por este repositório: cada mudança na `main` publica a página do GitHub Pages.

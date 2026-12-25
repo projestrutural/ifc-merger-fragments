@@ -1,4 +1,4 @@
-// Live presentation, translated from IFC Merger Online's PresentationBar.tsx. The room lives in the local server, which
+// Live presentation, translated from IFC Merger Online's PresentationBar.tsx. The room lives in the server, which
 // keeps the last state: whoever enters or reconnects gets everything at once, and only who conducts moves the others.
 import { useEffect, useRef, useState } from "react";
 import { fitAspect, type CameraView } from "../lib/sketch";

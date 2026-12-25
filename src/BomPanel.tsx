@@ -1,7 +1,7 @@
 // "Materiais" tab, translated from IFC Merger Online (BomPanel.tsx): concrete structure (volume, formwork, estimated
 // steel), structural masonry (blocks by size, mortar, grout) and steel structure by profile (length, kg/m, weight),
 // total or per storey, saved classifications, Excel (with a criteria sheet) and CSV.
-// With the local server (Raspberry Pi) there is "Classificar com IA", and saved classifications are shared by the whole team.
+// With a server there is "Classificar com IA", and saved classifications are shared by the whole team.
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BLOCK_FAMILIES, blockSize, bomNotes, buildBom, isSteelMember, linearWeight, byStorey, totalOf, classKey, classifyByRules, dimsLabel, sizeFromName, type BlockDims, classItems, DEFAULT_RATES, GROUPS, sanitizeAssign, SLABS, summarize, type Assignment, type BomRow, type Group, type Slab } from "./lib/bom";
 import { downloadCsv, downloadXlsx } from "./lib/bom-export";
