@@ -22,7 +22,7 @@ Qualquer Windows, Linux ou Mac com o [Blender](https://www.blender.org/download/
    select merger.autorizar_computador('imagens@suaempresa.com.br', 'PC do escritório');
    ```
    Essa conta vê a fila de imagens, calcula, cancela e repete pedidos. Não vê modelos nem links. A chave secreta do Supabase não é usada.
-3. Copie a pasta `imagens` para o computador e abra **`iniciar.bat`**. A **Central de imagens** abre em uma janela.
+3. Copie a pasta `imagens` para o computador e abra **`iniciar.bat`**. A **Central de imagens** abre em uma janela. O `iniciar.bat` procura o Blender sozinho (Arquivos de Programas, Microsoft Store, Steam, pastas do usuário e outros discos). Se não achar, abre uma janela para você escolher o `blender.exe` e guarda a escolha em `blender.txt`; apague esse arquivo para procurar de novo.
 4. Em **Configurações**, preencha a conta e o e-mail de envio e clique em **Salvar e testar**. Marque **Abrir junto com o Windows** se quiser. As senhas ficam só no `config.json` deste computador; **não envie esse arquivo ao GitHub** (já está no `.gitignore`).
 5. `"imagens": true` em `public/nuvem.json` mostra os botões a todos. Sem ele, só a equipe vê.
 
