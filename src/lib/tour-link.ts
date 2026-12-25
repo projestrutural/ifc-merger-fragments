@@ -38,6 +38,7 @@ export interface PhotoView { p: [number, number, number]; alvo: [number, number,
 export interface Tour {
   v: number; id: string; made: number; state: "preparing" | "ready" | "failed"; error?: string;
   /** not a visit: only packs the scene for pictures of these views, chosen in the merger */ photos?: PhotoView[];
+  /** came straight from a link: leaving the tour opens IFC Merger, which the person has not seen yet */ direct?: boolean;
   title: string; /** address that opens this project in the merger again */ back: string; theme: "light" | "dark"; models: TourModel[]; /** project in the merger, and its sketches and measures (points in the frame of their owner model) */ project?: string; sketches?: Sketch[];
   /** starts by itself: from a shared link (at `start`) or following the presenter */ auto?: { following: boolean; start?: unknown };
   /** place set in the merger; it wins over what the files say. `north` = degrees clockwise from the plan's Y axis */ site?: { lat: number; lon: number; north: number; /** point of the merger's plan (m) that sits on the coordinates */ x?: number; y?: number; /** the photorealistic city was fitted by hand in the merger: Z of the models (m) where its ellipsoid height is zero */ zero?: number };

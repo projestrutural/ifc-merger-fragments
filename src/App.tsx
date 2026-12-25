@@ -765,7 +765,7 @@ export default function App() {
           {merged && <button className="accent" onClick={exp.download} aria-label="Baixar IFC">⬇<span className="lbl"> Baixar IFC</span></button>}
           {merged && <button className="ghost-btn" onClick={exp.send} aria-label="Enviar arquivo">📤<span className="lbl"> Enviar…</span></button>}
           {share.info && models.length > 0 && !share.code && <button className="ghost-btn" onClick={() => setShareOpen(true)} aria-label="Compartilhar">🔗<span className="lbl"> Compartilhar</span></button>}
-          {tour.run && <button className="ghost-btn tour-back" onClick={() => { const f = share.live; tour.close(); if (f) tour.onLeft.current(); }} aria-label={share.direct ? "Abrir no IFC Merger" : "Voltar aos modelos"}>{share.direct ? "Abrir no IFC Merger" : <>✕<span className="lbl"> Voltar aos modelos</span></>}</button>}
+          {tour.run && !share.direct && <button className="ghost-btn tour-back" onClick={() => { const f = share.live; tour.close(); if (f) tour.onLeft.current(); }} aria-label="Voltar aos modelos">✕<span className="lbl"> Voltar aos modelos</span></button>}
           <LiveBar tour={tour} share={share} inputs={[models, section, sketches, geoS.geo, cmp.reviews, tint, groundLevel, texShare, floorPart, tour.run]} selKey={picked ? `${picked.modelId}:${picked.localId}` : ""} say={say}
             setCamera={(v) => viewer.current?.setView(v.position, v.target)} getSel={() => share.selOf(pickedRef.current)}
             applySel={async (s) => { const m = s && share.modelIdOf(s.sha); if (!m) { await clearPick(); return; } if (pickedRef.current?.modelId === m && pickedRef.current.localId === s.id) return; await showPickedRef.current(await viewer.current!.pickById(m, s.id)); }}

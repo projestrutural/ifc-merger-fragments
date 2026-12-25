@@ -24,7 +24,7 @@ export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => T
 
   const open = async (r: TourRun, direct?: () => Promise<TourModel[]>) => {
     setRun(r); last.current = r.start?.estado ?? null; follow.current = !!r.start?.following;
-    const base: Omit<Tour, "models" | "state"> = { v: TOUR_VERSION, id: r.id, made: Date.now(), title: ar.current.title, back: location.href, theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light", site: r.site, ...(r.start ? {} : { project: ar.current.project, sketches: ar.current.sketches }), ...(r.start ? { auto: { following: r.start.following, start: r.start.estado } } : {}) };
+    const base: Omit<Tour, "models" | "state"> = { v: TOUR_VERSION, id: r.id, made: Date.now(), title: ar.current.title, back: location.href, theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light", site: r.site, ...(direct ? { direct: true } : {}), ...(r.start ? {} : { project: ar.current.project, sketches: ar.current.sketches }), ...(r.start ? { auto: { following: r.start.following, start: r.start.estado } } : {}) };
     try {
       await putTour({ ...base, state: "preparing", models: [] });
       const all = ar.current.modelsRef.current, models: TourModel[] = [];
