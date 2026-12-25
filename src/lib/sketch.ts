@@ -1,4 +1,5 @@
 // Copied from IFC Merger Online (src/lib/sketch.ts). Points are scene metres in three axes, from the shared origin.
+import { inside as insideSection, type SectionBox } from "./section-geom";
 import { placementOrigin, type Placement } from "./ifc-merge";
 
 /** Screen sketches (markup) anchored to 3D scene points (three.js axes, metres). View-only: never merged. */
@@ -193,8 +194,7 @@ export function detachSketch(sk: Sketch, pl: Placement | undefined): Sketch {
 }
 
 /** A saved measure shows only while all of it is inside the section box (box in IFC axes, scene metres from the origin). */
-export function inSectionBox(s: Sketch, b?: { min: number[]; max: number[]; rot?: number } | null): boolean {
+export function inSectionBox(s: Sketch, b?: SectionBox | null): boolean {
   if (!b || s.kind !== "measure") return true;
-  const e = 0.01, a = (-(b.rot ?? 0) * Math.PI) / 180, c = Math.cos(a), n = Math.sin(a);
-  return sketchPath(s).every((p) => { const x = p[0] * c + p[2] * n, y = p[0] * n - p[2] * c; return x >= b.min[0]! - e && x <= b.max[0]! + e && y >= b.min[1]! - e && y <= b.max[1]! + e && p[1] >= b.min[2]! - e && p[1] <= b.max[2]! + e; });
+  return sketchPath(s).every((p) => insideSection(b, [p[0], -p[2], p[1]], 0.01));
 }

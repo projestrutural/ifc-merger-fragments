@@ -1,18 +1,19 @@
 // Port of the "Caixa de corte" panel of IFC Merger Online (SectionPanel in MergerApp.tsx).
 import type { SectionBox } from "./viewer";
-import { moveFace, turnBox } from "./viewer";
+import { moveFace } from "./viewer";
+import { ANGLE_NAMES, FACE_NAMES, hasTilt, tiltFace, tiltOf } from "./lib/section-geom";
 import { useDraggable } from "./lib/drag";
 
 export interface SectionState { box: SectionBox; show: boolean; fill: boolean; hatch: boolean }
 
-interface Props { s: SectionState; busy: boolean; storey?: string; onChange: (s: SectionState) => void; onFit: () => void; onStorey: () => void }
+interface Props { s: SectionState; busy: boolean; storey?: string; face: number | null; onFace: (i: number | null) => void; onChange: (s: SectionState) => void; onFit: () => void; onStorey: () => void }
 
 const fmt = (n: number) => (Math.round(n * 1000) / 1000).toString();
 
-export default function SectionPanel({ s, busy, storey, onChange, onFit, onStorey }: Props) {
+export default function SectionPanel({ s, busy, storey, face, onFace, onChange, onFit, onStorey }: Props) {
   const set = (box: SectionBox) => onChange({ ...s, box });
   const dg = useDraggable("section", typeof matchMedia === "undefined" || !matchMedia("(max-width: 767px)").matches);
-  const rot = s.box.rot ?? 0, turn = (deg: number) => { if (Number.isFinite(deg)) set(turnBox(s.box, deg)); };
+  const ang = face === null ? null : tiltOf(s.box, face), tilt = (k: 0 | 1, deg: number) => { if (face !== null && ang && Number.isFinite(deg)) set(tiltFace(s.box, face, k === 0 ? [deg, ang[1]] : [ang[0], deg])); };
   return (
     <aside ref={dg.ref} style={dg.style} className="card section" role="region" aria-label="Caixa de corte" onClick={(e) => e.stopPropagation()}>
       <p className="title" {...dg.handle}><b>Caixa de corte</b> <span className="muted">· só na visualização</span></p>
@@ -24,20 +25,31 @@ export default function SectionPanel({ s, busy, storey, onChange, onFit, onStore
             onMax={(v) => set(moveFace(s.box, { axis: i as 0 | 1 | 2, side: "max" }, v))} />
         ))}
       </div>
-      <div className="line wrap sec-rot">
-        <span className="muted">Rotação</span>
-        <button className="ghost sm" aria-label="Girar 15° no sentido horário" title="Girar 15° no sentido horário" onClick={() => turn(rot - 15)}>↻</button>
-        <input key={fmt(rot)} aria-label="Rotação da caixa em graus" defaultValue={fmt(rot)} inputMode="decimal" onBlur={(e) => turn(Number(e.target.value.replace(",", ".")))} onKeyDown={(e) => { if (e.key === "Enter") turn(Number(e.currentTarget.value.replace(",", "."))); }} />
-        <span className="muted">°</span>
-        <button className="ghost sm" aria-label="Girar 15° no sentido anti-horário" title="Girar 15° no sentido anti-horário" onClick={() => turn(rot + 15)}>↺</button>
-        {rot !== 0 && <button className="ghost sm" onClick={() => turn(0)}>0°</button>}
+      <div className="sec-face">
+        <div className="line wrap sec-rot">
+          <span className="muted sec-ang">Girar a face</span>
+          <select aria-label="Face da caixa a girar" value={face ?? ""} onChange={(e) => onFace(e.target.value === "" ? null : Number(e.target.value))}>
+            <option value="">— escolha —</option>
+            {FACE_NAMES.map((n, i) => <option key={n} value={i}>{n}{tiltOf(s.box, i).some((x) => x) ? " ↻" : ""}</option>)}
+          </select>
+          {hasTilt(s.box) && <button className="ghost sm" title="Volta todas as faces à posição reta" onClick={() => set({ ...s.box, tilt: undefined })}>Endireitar</button>}
+        </div>
+        {face !== null && ang && ([0, 1] as const).map((k) => (
+          <div key={k} className="line wrap sec-rot">
+            <span className="muted sec-ang">{ANGLE_NAMES(face)[k]}</span>
+            <button className="ghost sm" aria-label="Menos 5 graus" onClick={() => tilt(k, ang[k] - 5)}>−5°</button>
+            <input key={`${face}-${k}-${ang[k]}`} aria-label={`${ANGLE_NAMES(face)[k]} (graus)`} defaultValue={fmt(ang[k])} inputMode="decimal" onBlur={(e) => tilt(k, Number(e.target.value.replace(",", ".")))} onKeyDown={(e) => { if (e.key === "Enter") tilt(k, Number(e.currentTarget.value.replace(",", "."))); }} />
+            <span className="muted">°</span>
+            <button className="ghost sm" aria-label="Mais 5 graus" onClick={() => tilt(k, ang[k] + 5)}>+5°</button>
+          </div>
+        ))}
       </div>
       <div className="line wrap">
         <label className="check"><input type="checkbox" checked={s.fill} onChange={(e) => onChange({ ...s, fill: e.target.checked })} /> Preencher cortes</label>
         <label className="check"><input type="checkbox" checked={s.hatch} disabled={!s.fill} onChange={(e) => onChange({ ...s, hatch: e.target.checked })} /> Hachura</label>
         {busy && s.fill && <span className="muted small" role="status">Calculando cortes…</span>}
       </div>
-      <p className="muted small">Arraste as bolinhas laranja no 3D para mover cada face e o anel azul para girar a caixa (Shift: de 15 em 15°).{rot ? " Com a caixa girada, X e Y acima seguem os lados da caixa." : ""}</p>
+      <p className="muted small">Arraste as bolinhas laranja no 3D para mover cada face. Clique numa bolinha para escolher a face e arraste o anel azul para girá-la (Shift: de 15 em 15°). Cada face gira em torno do seu centro, até 80°.</p>
       <div className="line wrap">
         <button className="ghost" onClick={onFit}>Ajustar aos modelos</button>
         <button className="ghost" disabled={!storey} title={storey ? `Pavimento: ${storey}` : "Selecione um elemento"} onClick={onStorey}>Cortar no pavimento selecionado</button>

@@ -619,4 +619,10 @@ label.chip { cursor: pointer; }
 
 /* Section box: turning row */
 .sec-rot { align-items: center; gap: 6px; }
-.sec-rot input { width: 64px; text-align: right; }
+.sec-rot input { width: 56px; text-align: right; }
+.sec-rot select { flex: 1; min-width: 0; }
+.sec-face { display: flex; flex-direction: column; gap: 6px; }
+.sec-face .sec-rot { flex-wrap: nowrap; gap: 4px; }
+.sec-face .sec-rot input { width: 48px; }
+.sec-face .sec-rot .ghost.sm { padding: 2px 6px; }
+.sec-ang { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

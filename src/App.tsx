@@ -136,6 +136,8 @@ export default function App() {
   const [viewCmt, setViewCmt] = useState<string | null>(null);
   const [focusComment, setFocusComment] = useState(0);
   useEffect(() => { viewer.current?.setSection(section?.box ?? null, section?.show, section?.fill, section?.hatch); }, [section]);
+  const [secFace, setSecFace] = useState<number | null>(null);
+  useEffect(() => { viewer.current?.setSectionFace(section ? secFace : null); }, [secFace, section]);
   const toggleSection = () => {
     if (section) { setSection(null); return; }
     const box = viewer.current?.sectionFit();
@@ -182,6 +184,7 @@ export default function App() {
     storageInfo().catch(() => {});
     viewer.current = v;
     v.onSectionChange = (box) => setSection((s) => (s ? { ...s, box } : s));
+    v.onSectionFace = (i) => setSecFace(i);
     v.onCapsBusy = setCapsBusy;
     v.onGround = setGroundAuto;
     v.onModelDrag = (id, d, phase) => dragHandler.current(id, d, phase);
@@ -921,8 +924,8 @@ export default function App() {
         <CommentViewCard sketch={sketches.find((x) => x.id === viewCmt) ?? null} modelName={(k) => ownerOf(k)?.name} onClose={() => setViewCmt(null)} onGo={focusSketch}
           onEdit={(id) => { setViewCmt(null); setDrawOn(true); setTool(null); setSkSel(id); setFocusComment((n) => n + 1); }} />
         {section && !drawOn && (
-          <SectionPanel s={section} busy={capsBusy} storey={selStorey} onChange={setSection}
-            onFit={() => { const box = viewer.current?.sectionFit(section?.box.rot ?? 0); if (box) setSection((s) => (s ? { ...s, box } : s)); }}
+          <SectionPanel s={section} busy={capsBusy} storey={selStorey} face={secFace} onFace={setSecFace} onChange={setSection}
+            onFit={() => { const box = viewer.current?.sectionFit(); if (box) setSection((s) => (s ? { ...s, box: { ...box, ...(s.box.tilt ? { tilt: s.box.tilt } : {}) } } : s)); }}
             onStorey={() => void cutStorey()} />
         )}
         {cmp.compare && cmp.cmpFocus && (
