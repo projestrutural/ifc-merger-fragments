@@ -8,12 +8,12 @@ interface Ctx {
   /** Call that needs an account: asks for it when needed and repeats. */
   team: <T>(path: string, body?: unknown, method?: string) => Promise<T>;
   /** Reads again how many links the account made; `leave` signs out. */
-  refresh: () => Promise<void>; leave: () => Promise<void>; signIn: () => void;
+  refresh: () => Promise<void>; leave: () => Promise<void>; signIn: () => void; /** a window of the account is on the screen */ open: boolean;
   /** May this person use a Premium extra? Asks for the account first, and explains when it was not granted. */
   premium: (r: Premium) => Promise<boolean>;
 }
 const none = () => Promise.reject(new Error("Sem servidor."));
-const C = createContext<Ctx>({ info: null, ready: true, team: none, refresh: none, leave: none, signIn: () => undefined, premium: () => Promise.resolve(false) });
+const C = createContext<Ctx>({ info: null, ready: true, team: none, refresh: none, leave: none, signIn: () => undefined, open: false, premium: () => Promise.resolve(false) });
 export const useServer = () => useContext(C);
 
 /** What the links of the account e-mails bring back in the address (#type=signup…, #type=recovery…, #error=…). Read once, and taken off the address at once. */
@@ -28,6 +28,8 @@ const PREMIUM: Record<Premium, string> = { ifc: "Incluir o arquivo IFC no link",
 export const granted = (i: ServerInfo | null, r: Premium) => !!i && (i.equipe || !!i.recursos?.[r]);
 type Mode = "entrar" | "criar" | "esqueci" | "nova";
 const MIN = 8;
+/** Where the browser keeps the session of the account (cloud.ts). */
+const ACCOUNT_KEY = "ifm-nuvem-equipe";
 
 export function ServerProvider({ children }: { children: ReactNode }) {
   const [info, setInfo] = useState<ServerInfo | null>(null), [ready, setReady] = useState(false);
@@ -35,6 +37,8 @@ export function ServerProvider({ children }: { children: ReactNode }) {
   const [err, setErr] = useState(""), [note, setNote] = useState(""), [resend, setResend] = useState(false), [busy, setBusy] = useState(false);
   const waiting = useRef<((ok: boolean) => void)[]>([]);
   const refresh = useCallback(async () => { const i = await api<ServerInfo>("conta").catch(() => null); if (i) setInfo(i); }, []);
+  // Signed in or out in another tab, or in the Tour virtual: the account is the same.
+  useEffect(() => { const h = (e: StorageEvent) => { if (e.key === ACCOUNT_KEY && !!e.newValue !== !!e.oldValue) void refresh(); }; window.addEventListener("storage", h); return () => window.removeEventListener("storage", h); }, [refresh]);
   const go = (m: Mode) => { setMode(m); setErr(""); setNote(""); setResend(false); setPw(""); };
   useEffect(() => {
     void findServer().then((i) => {
@@ -74,7 +78,7 @@ export function ServerProvider({ children }: { children: ReactNode }) {
   const leave = useCallback(async () => { await api("conta/sair", {}); await refresh(); }, [refresh]);
   const title = { entrar: "🔒 Entrar", criar: "👤 Criar conta", esqueci: "🔑 Trocar a senha", nova: "🔑 Escolha uma senha nova" }[mode], fresh = mode === "criar" || mode === "nova";
   return (
-    <C.Provider value={{ info, ready, team, refresh, leave, signIn: () => setAsking(true), premium }}>
+    <C.Provider value={{ info, ready, team, refresh, leave, signIn: () => setAsking(true), open: asking || !!locked, premium }}>
       {children}
       {locked && <div className="modal" style={{ zIndex: 80 }} role="dialog" aria-modal="true" aria-label="Recurso Premium"><div className="card modal-box">
         <h3>⭐ Recurso Premium</h3>

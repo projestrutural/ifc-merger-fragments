@@ -15,6 +15,15 @@ export interface TourPart { id: string; modelos: { sha: string; camada: string; 
 export interface TourRun { id: string; /** null: still choosing the models */ list: (Omit<TourPart["modelos"][number], "sha"> & { model: string })[] | null; site?: Tour["site"]; /** opened by a link or by the presenter */ start?: { estado?: unknown; following: boolean } }
 
 export interface PhotoGate { offered: () => boolean; /** who receives them and how wide they are (pixels); null = not allowed */ allowed: () => Promise<{ email: string; largura?: number; servico?: string; publico?: number } | null>; /** watching somebody else present */ watching: () => boolean; /** already signed in, with the right to them */ user: () => string | null; send: (scene: Blob, title: string, views: number, onPct: (pct: number) => void, same?: SameViews) => Promise<string>; /** which of these views somebody else of the same link already asked for */ match: (grupo: string, det: ViewKey[]) => Promise<boolean[] | null> }
+type Photos = Extract<FromVisit, { t: "imagens" }>;
+/** What the tour asks about pictures: the same answers inside IFC Merger and in the tour opened by itself (conta.tsx). */
+export async function answerPhotos(g: PhotoGate, m: Photos, back: (x: Omit<Extract<ToVisit, { t: "imagens" }>, "ifcTour" | "t">) => void, sent: (n: number, email: string) => void, left: (n: number) => void) {
+  if (m.passo === "enviar") { try { const email = await g.send(m.cena, m.titulo, m.vistas, (envio) => back({ envio }), m.iguais); back({ envio: 101, email }); sent(m.vistas, email); } catch (e) { back({ erro: e instanceof Error ? e.message : String(e) }); } }
+  else if (m.passo === "casar") back({ casadas: await g.match(m.grupo, m.det) });
+  else if (m.passo === "guardadas") left(m.n);
+  else if (m.passo === "ver") { const conta = g.user(); back({ mostra: g.offered(), assistindo: g.watching(), ...(conta ? { conta } : {}) }); }
+  else { const x = await g.allowed(); back({ pode: !!x, ...x }); }
+}
 export interface UnrealGate { /** installed? null = no */ motor: () => Promise<string | null>; /** offered even before it is installed */ team: () => boolean; allowed: () => Promise<boolean> }
 export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => Tour["site"]; title: string; /** address of the tour app, when not inside this one */ url?: string; project: string; sketches: Sketch[]; ensureIfc: () => Promise<void>; /** the visit was left */ closed: () => void; /** Unreal Engine, a Premium extra */ unreal: UnrealGate; /** realistic pictures by e-mail, another one */ photos: PhotoGate; say: (t: string, k?: "ok" | "warn" | "err") => void }) {
   const ar = useRef(a); ar.current = a;
@@ -71,12 +80,7 @@ export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => T
       const r = cur.current; if (!r) return;
       if (m.t === "oi" || m.t === "juntos" || m.t === "pose" || m.t === "fala") { onMeet.current(m); return; }
       if (m.t === "imagens") {
-        const g = ar.current.photos, back = (x: Omit<Extract<ToVisit, { t: "imagens" }>, "ifcTour" | "t">) => { if (cur.current?.id === r.id) post({ ifcTour: 1, t: "imagens", ...x }); };
-        if (m.passo === "enviar") void g.send(m.cena, m.titulo, m.vistas, (envio) => back({ envio }), m.iguais).then((email) => { back({ envio: 101, email }); ar.current.say(`📷 Pedido de ${m.vistas} imagem(ns) recebido. Elas chegam em ${email}.`, "ok"); }).catch((e) => back({ erro: e instanceof Error ? e.message : String(e) }));
-        else if (m.passo === "casar") void g.match(m.grupo, m.det).then((casadas) => back({ casadas }));
-        else if (m.passo === "guardadas") unsent.tour = m.n;
-        else if (m.passo === "ver") { const conta = g.user(); back({ mostra: g.offered(), assistindo: g.watching(), ...(conta ? { conta } : {}) }); }
-        else void g.allowed().then((x) => back({ pode: !!x, ...x }));
+        const say = ar.current.say; void answerPhotos(ar.current.photos, m, (x) => { if (cur.current?.id === r.id) post({ ifcTour: 1, t: "imagens", ...x }); }, (n, email) => say(`📷 Pedido de ${n} imagem(ns) recebido. Elas chegam em ${email}.`, "ok"), (n) => { unsent.tour = n; });
         return;
       }
       if (m.t === "unreal") {
