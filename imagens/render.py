@@ -116,6 +116,7 @@ def material(n, m):
         if ac == "concrete": return vestir(nome, foto("Concrete034", 3.0, (1, .99, .97), .7), .7, .2)
         return vestir(nome, pintura(rgb({"grey": "#b9bcbe", "black": "#2b2d30"}.get(ac, "#f7f6f3"))), .85, .1)
     if tipo == "door": return liso(nome, rgb(PORTA_COR[ac]), .4) if ac in PORTA_COR else liso(nome, (.4, .43, .46), .3, 1.0) if ac == "steel" else vestir(nome, foto(PORTA.get(ac, PORTA["veneer"])[0], 1.0, PORTA.get(ac, PORTA["veneer"])[1]), .4, .08)
+    if tipo in ("concrete", "steel") and m.get("pontos"): return pontos(nome, asp, met)  # estrutura nas cores vivas
     if tipo in ("concrete", "archConcrete"): return vestir(nome, foto("Concrete034", 3.0, (1, .98, .95), {"light": .95, "white": 1.2, "dark": .4}.get(ac, .62)), .65, .3)
     if tipo in ("furniture", "generic", "mep"): return pontos(nome, {"furniture": .42, "generic": .5, "mep": .4}[tipo])
     if tipo == "vizinhos": return pontos(nome, .85)
@@ -124,10 +125,19 @@ def material(n, m):
     if tipo == "ceramic": return liso(nome, (.85, .85, .85), .08)
     if tipo in ("frame", "rail", "trim", "steel", "sheet"): return liso(nome, cor if tipo != "steel" else [.45, .48, .5], asp, max(met, .5))
     return pontos(nome, asp, met) if m.get("pontos") else liso(nome, cor, asp, met)
-MATS = []
-for n, m in enumerate(H["materiais"]):
-    try: MATS.append(material(n, m))
-    except (OSError, ValueError) as e: aviso("textura:", e); MATS.append(liso(f"{n}", [min(.85, float(x)) for x in m["cor"]], float(m["aspereza"])))  # sem internet: cor lisa
+feitos = {}  # material pronto -> (material, tipo)
+def preparar(lista, k):
+    """Os materiais de uma aparência do prédio; os que não mudam entre as vistas são feitos uma vez só."""
+    l = []
+    for n, m in enumerate(lista):
+        c = f"{n} {json.dumps(m, sort_keys=True)}"
+        if c not in feitos:
+            try: x = material(f"{k}.{n}", m)
+            except (OSError, ValueError) as e: aviso("textura:", e); x = liso(f"{k}.{n} {m.get('tipo') or ''}", [min(.85, float(x)) for x in m["cor"]], float(m["aspereza"]))  # sem internet: cor lisa
+            feitos[c] = (x, m.get("tipo") or "")
+        l.append(feitos[c][0])
+    return l
+APARENCIAS = [preparar(H["materiais"], 0)] + [preparar(a["materiais"], k + 1) for k, a in enumerate(H.get("aparencias") or [])]; MATS = APARENCIAS[0]
 
 # ---- geometria
 RUMO = float(H.get("rumo") or 0); CR, SR = math.cos(RUMO), math.sin(RUMO)
@@ -142,13 +152,19 @@ def malha(nome, P, I, mats, cor=None, uv=None, mi=None):
     if cor is not None: me.color_attributes.new("Cor", "FLOAT_COLOR", "POINT").data.foreach_set("color", np.concatenate([cor / 255., np.ones((len(cor), 1))], 1).astype(np.float32).ravel())
     me.uv_layers.new(name="UV").data.foreach_set("uv", (medidas(P, I[:n * 3]) if uv is None else uv[I]).astype(np.float32).ravel())
     me.polygons.foreach_set("use_smooth", np.ones(n, dtype=bool)); me.update(); o = bpy.data.objects.new(nome, me); sc.collection.objects.link(o); return o
+def posicoes(n, m):
+    lo, hi = np.array(m["de"], float), np.array(m["ate"], float); q = np.cumsum(ler(m["p"], n * 3, np.uint16).reshape(3, n), axis=1, dtype=np.uint16).T; return q * (np.maximum(1e-6, hi - lo) / 65535) + lo
+def cores(em, n): return ler(em, n * 3, np.uint8).reshape(3, n).T
+soltas = {int(f[0]) for v in H["vistas"] for f in v.get("folhas") or []}; obras, folhas = [], {}  # obras: (objeto, material, malhas dele); folhas de porta que mudam de lugar ficam separadas
 juntas = {}
-for m in H["malhas"]:
-    n, lo, hi = int(m["v"]), np.array(m["de"], float), np.array(m["ate"], float); q = np.cumsum(ler(m["p"], n * 3, np.uint16).reshape(3, n), axis=1, dtype=np.uint16).T; P = q * (np.maximum(1e-6, hi - lo) / 65535) + lo
-    I = np.cumsum(ler(m["x"], m["i"], np.int32)); C = ler(m["c"], n * 3, np.uint8).reshape(3, n).T if m["c"] >= 0 else np.full((n, 3), 200, np.uint8)
+for k, m in enumerate(H["malhas"]):
+    n = int(m["v"]); P = posicoes(n, m)
+    I = np.cumsum(ler(m["x"], m["i"], np.int32)); C = cores(m["c"], n) if m["c"] >= 0 else np.full((n, 3), 200, np.uint8)
     if len(I) and (I.min() < 0 or I.max() >= n): raise SystemExit("A cena veio danificada.")
-    j = juntas.setdefault(int(m["m"]), [[], [], [], 0]); j[0].append(P); j[1].append(I + j[3]); j[2].append(C); j[3] += n
-for k, (P, I, C, _) in juntas.items(): malha(f"obra {k} {H['materiais'][k].get('tipo')}", eixos(np.concatenate(P)), np.concatenate(I), [MATS[k]], np.concatenate(C))
+    j = juntas.setdefault((int(m["m"]), "solta" if k in soltas else "folha" if m.get("folha") else "obra", k if k in soltas else -1), [[], [], [], 0, []]); j[4].append(k); j[0].append(P); j[1].append(I + j[3]); j[2].append(C); j[3] += n
+for (k, grupo, i), (P, I, C, _, quais) in juntas.items():
+    o = malha(f"{grupo} {k} {H['materiais'][k].get('tipo')}", eixos(np.concatenate(P)), np.concatenate(I), [MATS[k]], np.concatenate(C)); obras.append((o, k, quais))
+    if i >= 0: folhas[i] = (o, o.data)
 if not any(m.get("tipo") == "site" for m in H["materiais"]) and juntas:  # sem terreno: um piso claro sob o ponto mais baixo, para as sombras
     q = np.array([[*m["de"], *m["ate"]] for m in H["malhas"]], float); x0, y0, z0 = q[:, 0].min(), q[:, 1].min() - .02, q[:, 2].min(); x1, z1 = q[:, 3].max(), q[:, 5].max(); g = 400; P = eixos(np.array([[x0 - g, y0, z0 - g], [x0 - g, y0, z1 + g], [x1 + g, y0, z1 + g], [x1 + g, y0, z0 - g]]))
     malha("piso de fundo", P, np.array([0, 1, 2, 0, 2, 3]), [liso("fundo claro", (.5, .51, .52), .8)])
@@ -206,15 +222,72 @@ def povo(vista):
         except (OSError, ValueError, IndexError) as e: aviso("pessoa:", e)
     return l
 
+# ---- raio X: dentro de uma esfera à frente de quem olha, a arquitetura vira um véu e mostra a estrutura e as instalações (igual a finishes.ts)
+LENTE = {"mirror", "wall", "archConcrete", "ceiling", "floor", "roof", "sheet", "clay", "frame", "trim", "generic", "site"}; raios, guardados, terra = [], [], None
+if any(v.get("raio") for v in H["vistas"]):
+    guardados = [o for o in sc.objects if re.fullmatch(r"(folha|solta) .*|obra \d+ (door|furniture|ceramic)(\.\d+)?", o.name)]
+    for m, tipo in feitos.values():
+        if tipo not in LENTE: continue
+        t = m.node_tree; o = next((x for x in t.nodes if x.type == "OUTPUT_MATERIAL"), None)
+        if not o or not o.inputs[0].is_linked: continue
+        raios.append((m, t, o, o.inputs[0].links[0].from_socket, .2 if tipo == "floor" else .07, tipo == "site"))
+    if "luminaria" in bpy.data.materials: m = bpy.data.materials["luminaria"]; t = m.node_tree; o = next(x for x in t.nodes if x.type == "OUTPUT_MATERIAL"); raios.append((m, t, o, o.inputs[0].links[0].from_socket, 0, False))
+    veus = []
+    for m, t, o, antes, fraco, chao in raios:
+        N, K = t.nodes.new, t.links.new; g = N("ShaderNodeNewGeometry"); d = N("ShaderNodeVectorMath"); d.operation = "DISTANCE"; K(g.outputs["Position"], d.inputs[0]); f = N("ShaderNodeMapRange"); f.interpolation_type = "SMOOTHSTEP"; K(d.outputs["Value"], f.inputs["Value"]); f.inputs["To Min"].default_value = .06 if fraco > .1 else fraco; f.inputs["To Max"].default_value = 1; a = f.outputs[0]
+        if chao or m.name == "luminaria":  # a terra embaixo do gramado recebe a luz do dia; a luminária dentro da esfera ilumina, mas não aparece
+            lp_ = N("ShaderNodeLightPath"); x = N("ShaderNodeMath"); K(a, x.inputs[0])
+            if chao: x.operation = "MULTIPLY"; K(lp_.outputs["Is Camera Ray"], x.inputs[1])
+            else: y = N("ShaderNodeMath"); y.operation = "SUBTRACT"; y.inputs[0].default_value = 1; K(lp_.outputs["Is Camera Ray"], y.inputs[1]); x.operation = "MAXIMUM"; K(y.outputs[0], x.inputs[1])
+            a = x.outputs[0]
+        nada = N("ShaderNodeBsdfTransparent"); fim = N("ShaderNodeMixShader"); K(a, fim.inputs[0]); K(nada.outputs[0], fim.inputs[1]); K(antes, fim.inputs[2]); veus.append((t, o, antes, fim, d, f))
+    P = eixos(np.array([[-300, 0, -300], [-300, 0, 300], [300, 0, 300], [300, 0, -300]], float)); terra = malha("terra", P, np.array([0, 1, 2, 0, 2, 3]), [liso("terra", (.195, .144, .098), 1)]); b = terra.data.materials[0].node_tree.nodes["Principled BSDF"]; b.inputs["Emission Color"].default_value = (.195, .144, .098, 1); b.inputs["Emission Strength"].default_value = 2.5; terra.hide_render = True
+T_ = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1))); vestida, cor_agora = [0], {}
+def arrumar(v):
+    """Portas e acabamentos como estavam quando a pessoa fotografou esta vista."""
+    a = int(v.get("aparencia") or 0); a = a if a < len(APARENCIAS) else 0; de = {int(k): int(x) for k, x in (H["aparencias"][a - 1]["cores"] if a else {}).items()}
+    if a != vestida[0]:
+        vestida[0] = a
+        for o, k, quais in obras: o.data.materials[0] = APARENCIAS[a][k]
+    for o, k, quais in obras:
+        c = tuple(de.get(q, int(H["malhas"][q]["c"])) for q in quais); antes = cor_agora.get(o.name, tuple(int(H["malhas"][q]["c"]) for q in quais))
+        if c == antes: continue
+        cor_agora[o.name] = c; x = np.concatenate([cores(e, int(H["malhas"][q]["v"])) if e >= 0 else np.full((int(H["malhas"][q]["v"]), 3), 200, np.uint8) for q, e in zip(quais, c)])
+        o.data.color_attributes["Cor"].data.foreach_set("color", np.concatenate([x / 255., np.ones((len(x), 1))], 1).astype(np.float32).ravel()); o.data.update()
+    mudou = {int(f[0]): f for f in v.get("folhas") or []}
+    for i, (o, base) in folhas.items():
+        f = mudou.get(i); o.hide_render = bool(f) and f[1] is None; o.matrix_world = Matrix(); co = None
+        if f and f[1]: o.matrix_world = T_ @ Matrix((f[1][0:4], f[1][4:8], f[1][8:12], (0, 0, 0, 1))) @ T_.inverted()
+        if f and len(f) > 2 and f[2]: co = eixos(posicoes(int(H["malhas"][i]["v"]), f[2]))
+        elif o.get("enrolada"): co = eixos(posicoes(int(H["malhas"][i]["v"]), H["malhas"][i]))
+        if co is not None: base.vertices.foreach_set("co", co.astype(np.float32).ravel()); base.update(); o["enrolada"] = bool(f)
+def raio(v):
+    """Liga ou desliga o raio X para esta vista."""
+    if not raios: return
+    q = v.get("raio"); terra.hide_render = not q or q.get("terra") is None
+    for o in guardados: o.hide_render = bool(q) or (o.hide_render and o.name.startswith("solta"))
+    if q: c = eixos(np.array([q["centro"]], float))[0]; terra.location = (float(c[0]), float(c[1]), float(q.get("terra") or 0))
+    for t, o, antes, fim, d, f in veus:
+        de = fim.outputs[0] if q else antes
+        t.links.new(de, t.nodes["raio saida"].inputs[0])
+        if q: d.inputs[1].default_value = tuple(float(x) for x in c); f.inputs["From Min"].default_value = .8 * float(q["alcance"]); f.inputs["From Max"].default_value = float(q["alcance"])
+if raios:  # um ponto fixo entre o raio X e a caixa de corte
+    for t, o, antes, fim, d, f in veus: z = t.nodes.new("ShaderNodeAddShader"); z.name = "raio saida"; t.links.new(antes, z.inputs[0]); t.links.new(z.outputs[0], o.inputs[0])
+
 # ---- caixa de corte: fora dela tudo some; o avesso das faces, que o corte deixa à vista, fica cinza como em um desenho
 corte = None
 if any(v.get("corte") for v in H["vistas"]):
-    corte = bpy.data.objects.new("corte", None); sc.collection.objects.link(corte)
+    # um grupo só, usado por todos os materiais: seis planos, que podem estar girados; vale 1 fora da caixa
+    corte = bpy.data.node_groups.new("corte", "ShaderNodeTree"); corte.interface.new_socket("fora", in_out="OUTPUT", socket_type="NodeSocketFloat"); N, K = corte.nodes.new, corte.links.new; g = N("ShaderNodeNewGeometry"); ult = None; planos = []
+    for i in range(6):
+        d = N("ShaderNodeVectorMath"); d.operation = "DOT_PRODUCT"; K(g.outputs["Position"], d.inputs[0]); f = N("ShaderNodeMath"); f.operation = "LESS_THAN"; K(d.outputs["Value"], f.inputs[0]); planos.append((d, f))
+        if ult is None: ult = f.outputs[0]
+        else: x = N("ShaderNodeMath"); x.operation = "MAXIMUM"; K(ult, x.inputs[0]); K(f.outputs[0], x.inputs[1]); ult = x.outputs[0]
+    K(ult, N("NodeGroupOutput").inputs[0])
     for m in list(bpy.data.materials):
         t = m.node_tree; o = next((x for x in t.nodes if x.type == "OUTPUT_MATERIAL"), None) if t else None
         if not o or not o.inputs[0].is_linked: continue
-        antes = o.inputs[0].links[0].from_socket; N, K = t.nodes.new, t.links.new; c = N("ShaderNodeTexCoord"); c.object = corte; a = N("ShaderNodeVectorMath"); a.operation = "ABSOLUTE"; K(c.outputs["Object"], a.inputs[0]); s = N("ShaderNodeSeparateXYZ"); K(a.outputs[0], s.inputs[0])
-        x = N("ShaderNodeMath"); x.operation = "MAXIMUM"; K(s.outputs[0], x.inputs[0]); K(s.outputs[1], x.inputs[1]); y = N("ShaderNodeMath"); y.operation = "MAXIMUM"; K(x.outputs[0], y.inputs[0]); K(s.outputs[2], y.inputs[1]); f = N("ShaderNodeMath"); f.operation = "GREATER_THAN"; f.inputs[1].default_value = 1; K(y.outputs[0], f.inputs[0])
+        antes = o.inputs[0].links[0].from_socket; N, K = t.nodes.new, t.links.new; f = N("ShaderNodeGroup"); f.node_tree = corte
         nada = N("ShaderNodeBsdfTransparent"); fim = N("ShaderNodeMixShader"); K(f.outputs[0], fim.inputs[0]); K(nada.outputs[0], fim.inputs[2])
         if re.search(r" (wall|floor|ceiling|concrete|archConcrete|roof)$", m.name):
             g = N("ShaderNodeNewGeometry"); g.name = "costas"; cz = N("ShaderNodeBsdfDiffuse"); cz.inputs[0].default_value = (.16, .17, .19, 1); av = N("ShaderNodeMixShader"); av.name = "avesso"; K(g.outputs["Backfacing"], av.inputs[0]); K(antes, av.inputs[1]); K(cz.outputs[0], av.inputs[2]); antes = av.outputs[0]
@@ -231,7 +304,7 @@ ve = t.nodes.new("ShaderNodeBackground");
 tc = t.nodes.new("ShaderNodeTexCoord"); sx = t.nodes.new("ShaderNodeSeparateXYZ"); t.links.new(tc.outputs["Generated"], sx.inputs[0]); hz = t.nodes.new("ShaderNodeMapRange"); hz.inputs[1].default_value = -.02; hz.inputs[2].default_value = .01; t.links.new(sx.outputs[2], hz.inputs[0]); mc = t.nodes.new("ShaderNodeMix"); mc.data_type = "RGBA"; mc.clamp_result = False; t.links.new(hz.outputs[0], mc.inputs[0]); mc.inputs[6].default_value = (6, 6.2, 6.5, 1); t.links.new(ceu.outputs[0], mc.inputs[7]); t.links.new(mc.outputs[2], ve.inputs[0]); lp = t.nodes.new("ShaderNodeLightPath"); mx = t.nodes.new("ShaderNodeMixShader"); t.links.new(lp.outputs["Is Camera Ray"], mx.inputs[0]); t.links.new(bg.outputs[0], mx.inputs[1]); t.links.new(ve.outputs[0], mx.inputs[2]); t.links.new(mx.outputs[0], t.nodes["World Output"].inputs[0])
 sol = bpy.data.lights.new("sol", "SUN"); sol.angle = .009; sol.color = (1, .94, .86); so = bpy.data.objects.new("sol", sol); sc.collection.objects.link(so)
 co = bpy.data.cameras.new("camera"); cam = bpy.data.objects.new("camera", co); sc.collection.objects.link(cam); co.sensor_fit = "VERTICAL"; co.clip_start = .05; co.clip_end = 5000; sc.camera = cam
-r, cy = sc.render, sc.cycles; cortada = corte is not None; cy.max_bounces = 8; cy.diffuse_bounces = 5; cy.glossy_bounces = 4; cy.transparent_max_bounces = 128 if cortada else 16; cy.sample_clamp_indirect = 6; cy.caustics_reflective = cy.caustics_refractive = False; cy.use_adaptive_sampling = True
+r, cy = sc.render, sc.cycles; cortada = corte is not None or bool(raios); cy.max_bounces = 8; cy.diffuse_bounces = 5; cy.glossy_bounces = 4; cy.transparent_max_bounces = 128 if cortada else 16; cy.sample_clamp_indirect = 6; cy.caustics_reflective = cy.caustics_refractive = False; cy.use_adaptive_sampling = True
 placa = None
 if CF.get("placa", "auto") != "cpu":
     pr = bpy.context.preferences.addons["cycles"].preferences
@@ -268,8 +341,10 @@ for n, v in enumerate(H["vistas"][:24]):
     so.rotation_euler = s.to_track_quat("Z", "Y").to_euler(); sol.energy = 9 * min(1, alto / .35 + .15); ve.inputs[1].default_value = .22
     if hasattr(ceu, "sun_elevation"): ceu.sun_elevation = alto; ceu.sun_rotation = math.atan2(s.x, s.y)
     cam.matrix_world = R @ Matrix.Translation(Vector(v["p"])) @ Euler((0, float(v["giro"]), 0)).to_matrix().to_4x4() @ Euler((max(-1.55, min(1.55, float(v["olhar"]))), 0, 0)).to_matrix().to_4x4(); co.angle = math.radians(max(15, min(80, float(v["campo"]))))
+    arrumar(v); raio(v)
     if corte:
-        q = v.get("corte"); a, b = (np.array(q["min"], float), np.array(q["max"], float)) if q else (np.full(3, -1e5), np.full(3, 1e5)); a, b = eixos(np.array([a, b])); a, b = np.minimum(a, b), np.maximum(a, b); corte.location = Vector((a + b) / 2); corte.scale = Vector(np.maximum(.01, (b - a) / 2)); bpy.context.view_layer.update()
+        q = v.get("corte"); lados = (q.get("faces") or [[*[s_ if x == k else 0 for x in range(3)], -s_ * float((q["min"] if s_ > 0 else q["max"])[k])] for k in range(3) for s_ in (1, -1)]) if q else [[0, 0, 0, 1]] * 6
+        for (d, f), p in zip(planos, lados): d.inputs[1].default_value = tuple(float(x) for x in eixos(np.array([p[:3]], float))[0]); f.inputs[1].default_value = -float(p[3])
         for m in bpy.data.materials:  # sem corte, o avesso volta a ser a própria superfície
             if not m.node_tree or "avesso" not in m.node_tree.nodes: continue
             t = m.node_tree; f = t.nodes["avesso"].inputs[0]

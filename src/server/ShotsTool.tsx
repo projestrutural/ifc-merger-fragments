@@ -12,6 +12,7 @@ import { hintsOf } from "../lib/lean";
 import { dropOtherTours, putTour, TOUR_VERSION, type FromVisit, type ToVisit, type PhotoView, type Tour } from "../lib/tour-link";
 import type { PhotoGate } from "./useTour";
 import { unsent } from "./unsent";
+import { halfSpaces } from "../lib/section-geom";
 import { About, Agree, AskExtras, auto, AutoKey, setAuto, extras, caught, agreed, Chooser, Count, Policy, room, SEND, setAgreed, Watching, Where } from "./about-photos";
 
 /** Kept by themselves (which ones go is chosen later); and, besides those, taken by hand with the camera. */
@@ -34,7 +35,7 @@ export default function ShotsTool({ viewer, models, section, site, title, url, g
   const shown = models.filter((m) => m.visible && m.frag), ready = shown.length > 0 && models.every((m) => !m.status || !!m.frag);
   const look = (): PhotoView | null => {
     const v = viewer.current; if (!v) return null; const c = v.camView(), b = cur.current.section?.box;
-    return { p: c.position, alvo: c.target, campo: v.camera.fov, quadro: v.camera.aspect, ...(b ? { corte: { min: [...b.min], max: [...b.max] } } : {}) };
+    return { p: c.position, alvo: c.target, campo: v.camera.fov, quadro: v.camera.aspect, alto: v.renderer.domElement.clientHeight, ...(v.sketches.length ? { notas: [...v.sketches] } : {}), ...(b ? { corte: { min: [...b.min], max: [...b.max], ...(b.tilt?.some((t) => t && (t[0] || t[1])) ? { faces: halfSpaces(b).map((h) => [...h.n, h.d] as [number, number, number, number]) } : {}) } } : {}) };
   };
   const keep = (mine: boolean) => {
     const view = look(), v = viewer.current; if (!view || !v) return; let l = cur.current.list;

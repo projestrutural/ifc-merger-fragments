@@ -467,6 +467,8 @@ export class Viewer {
     this.request();
   }
 
+  /** Sketches and measures on the screen, in metres from the shared origin. */
+  get sketches(): readonly Sketch[] { return this.sketchList; }
   /** Lines and circles as overlay lines, texts as fixed-size labels, images as pictures; rebuilt on every change. */
   setSketches(list: Sketch[], selected: string | null) {
     this.sketchList = list;
