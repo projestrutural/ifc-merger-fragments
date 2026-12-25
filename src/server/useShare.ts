@@ -131,15 +131,19 @@ export function useShare(a: Args) {
     await openScene();
     const r = await srv.team<{ id: string; pin: string; chave: string; dono: string; expira: string }>(`links/${c}/apresentar`, {});
     const s: LiveSession = { code: c, ...r, sessao: newSession(), ...(projectId ? { projeto: projectId } : {}) };
-    storeLive(s); setLive(s); keepPin(c, s.pin, s.expira);
+    storeLive(s); setLeft(null); setLive(s); keepPin(c, s.pin, s.expira);
     ar.current.say(`📡 Apresentação iniciada. Código de acesso: ${r.pin} (vale 12 horas). Envie por outro meio, não junto com o link.`, "ok");
     return s;
   };
   const join = async (c: string, pin: string) => {
     await openScene();
     const r = await api<{ id: string; chave: string; expira: string }>(`links/${c}/entrar`, { pin });
-    const s: LiveSession = { code: c, ...r, sessao: newSession() }; storeLive(s); setLive(s);
+    const s: LiveSession = { code: c, ...r, sessao: newSession() }; storeLive(s); setLeft(null); setLive(s);
   };
+  /** A guest left: the way back stays at hand, without the access code, while the presentation lasts. */
+  const [left, setLeft] = useState<LiveSession | null>(null);
+  const stepOut = () => { if (live && !live.dono) setLeft(live); endLive(); };
+  const rejoin = () => { if (!left) return; const s = { ...left, sessao: newSession() }; setLeft(null); if (Date.parse(s.expira) < Date.now()) return ar.current.say("📴 A apresentação já terminou.", "warn"); storeLive(s); setLive(s); };
   const endLive = useCallback(() => setLive((s) => { if (s) { dropLive(s.code); if (s.dono) keepPin(s.code); } return null; }), []);
   const remove = async (l: OwnLink) => {
     try { await api(`links/${l.code}/apagar`, { apagar: l.del }); } catch (e) { if ((e as { status?: number }).status !== 404) throw e; } // already gone
@@ -269,7 +273,7 @@ export function useShare(a: Args) {
       setOpening(false);
     })();
   }, [code, srv.ready, srv.info]); // eslint-disable-line react-hooks/exhaustive-deps
-  const leaveShare = useCallback(() => { rest.current = null; got3d.current.clear(); setDirect(false); setLive(null); setCode(null); setOpenErr(""); setOpening(false); history.replaceState(null, "", location.pathname); }, []);
+  const leaveShare = useCallback(() => { rest.current = null; got3d.current.clear(); setDirect(false); setLive(null); setLeft(null); setCode(null); setOpenErr(""); setOpening(false); history.replaceState(null, "", location.pathname); }, []);
 
   // ---- live presentation ----
   const queue = useRef<Promise<void>>(Promise.resolve());
@@ -287,7 +291,7 @@ export function useShare(a: Args) {
     if (r.faltam.length) ar.current.say(`✅ ${m.name} enviado; os participantes vão recebê-lo.`, "ok");
   };
   const selOf = (p: { modelId: string; localId: number } | null): Sel | null => { const m = p && ar.current.modelsRef.current.find((x) => x.id === p.modelId), k = m && upOf(m); return k ? { sha: k.sha, id: p!.localId } : null; };
-  return { info: srv.info, code, direct, leaveTour, opening, openErr, fileLink, createFileLink, fetchFileLink, liveRunning, live, setLive, rev, create, remove, start, join, endLive, ensureIfc, leaveShare, camera, parts, applyLive, pending, loading, sendModel, selOf, modelIdOf };
+  return { info: srv.info, code, direct, leaveTour, opening, openErr, fileLink, createFileLink, fetchFileLink, liveRunning, live, setLive, rev, create, remove, start, join, endLive, left, stepOut, rejoin, forget: () => setLeft(null), ensureIfc, leaveShare, camera, parts, applyLive, pending, loading, sendModel, selOf, modelIdOf };
 }
 export type Share = ReturnType<typeof useShare>;
 const newSession = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");

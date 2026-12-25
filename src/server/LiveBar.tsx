@@ -54,7 +54,7 @@ export default function LiveBar({ tour, share, inputs, selKey, setCamera, getSel
           case "pessoas": setPeople(m.lista); break;
           case "condutor": if (!r.current.me) break; lead(m.uid); r.current.say(m.uid === r.current.me ? "📡 Você está conduzindo a apresentação." : m.uid ? "📡 A condução mudou." : "📡 Ninguém está conduzindo agora. Use Conduzir para assumir."); break;
           case "estado": if (following()) void r.current.share.applyLive(m.partes, s); break;
-          case "tour": if (following()) r.current.tour.show((m as unknown as { id: string }).id, m.v); break;
+          case "tour": if (r.current.leader !== r.current.me) r.current.tour.show((m as unknown as { id: string }).id, m.v); break;
           case "vista": if (following()) look(m.v); break;
           case "selecao": if (following()) void r.current.share.applyLive({}, s).then(() => r.current.applySel(m.s)); break;
           case "pedido": setAsk({ uid: m.uid, nome: m.nome, anfitriao: false }); break;
@@ -125,11 +125,15 @@ export default function LiveBar({ tour, share, inputs, selKey, setCamera, getSel
   if (!code || !share.info || share.opening) return null;
   const run = async (f: () => Promise<unknown>) => { setBusy(true); setErr(""); try { localStorage.setItem(NAME, name.trim()); } catch { /* private mode */ } try { await f(); setPin(""); } catch (e) { setErr(e instanceof Error ? e.message : "Não foi possível entrar."); } setBusy(false); };
   const doJoin = () => { const p = pin.toUpperCase().replace(/\s+/g, ""); if (!/^[23456789A-HJ-NP-Z]{4}$/.test(p)) { setErr("O código tem 4 letras ou números (sem 0, O, 1 e I)."); return; } void run(async () => { await share.join(code, p); setDialog(null); say("📡 Você entrou na apresentação e está seguindo a vista do apresentador."); }); };
-  const leave = () => { if (s?.dono) { if (!on) { say("⚠️ Sem conexão com o servidor: aguarde reconectar para encerrar a apresentação.", "warn"); return; } if (!window.confirm("Encerrar a apresentação para todos? O link passa a guardar o estado final.")) return; send({ t: "encerrar" }); } else { setDialog(null); share.endLive(); } };
+  const leave = () => { if (s?.dono) { if (!on) { say("⚠️ Sem conexão com o servidor: aguarde reconectar para encerrar a apresentação.", "warn"); return; } if (!window.confirm("Encerrar a apresentação para todos? O link passa a guardar o estado final.")) return; send({ t: "encerrar" }); } else { setDialog(null); share.stepOut(); } };
   const resume = () => { setPaused(false); applied.current = null; send({ t: "sincronizar" }); };
+  /** In the tour, whoever follows cannot walk: this lets go of the presenter's view without closing the tour (to walk with the others of the link). */
+  const free = () => { setPaused(true); setTimeout(() => document.querySelector<HTMLIFrameElement>(".tour-frame")?.focus(), 0); };
+  const back = <>↩ Voltar à apresentação</>;
   const nameField = <label className="field small">Seu nome<input value={name} maxLength={40} placeholder="Como os outros vão ver você" onChange={(e) => setName(e.target.value)} /></label>;
 
   if (!s) return <>
+    {share.left && !dialog && <div role="status" className="live-bar card"><span className="live-name">Você saiu da apresentação</span><button className="primary sm" onClick={share.rejoin}>{back}</button><button className="ghost-btn" aria-label="Dispensar" title="Não vou voltar" onClick={share.forget}>✕</button></div>}
     <button className="ghost-btn" aria-label="Apresentação ao vivo" onClick={() => { setErr(""); setDialog("join"); }}>📡<span className="lbl"> Ao vivo</span></button>
     {dialog === "join" && <Modal title="Apresentação ao vivo" onClose={() => setDialog(null)}>
       {nameField}
@@ -147,8 +151,8 @@ export default function LiveBar({ tour, share, inputs, selKey, setCamera, getSel
     <div role="status" className="live-bar card">
       {!on ? <span>Conectando à apresentação…</span> : leading ? <span>📡 Você está conduzindo · {others} seguindo</span>
         : !leader ? <><span>Ninguém está conduzindo</span><button className="primary sm" onClick={() => send({ t: "pedir" })}>Conduzir</button></>
-        : paused ? <><span>Você saiu da vista de {nameOf(leader)}</span><button className="primary sm" onClick={resume}>Voltar a seguir</button></>
-        : <><span className="live-name">Seguindo {nameOf(leader)}</span><button className="ghost-btn" disabled={asked && !s.dono} onClick={() => { if (s.dono) send({ t: "retomar" }); else { setAsked(true); send({ t: "pedir" }); } }}>{s.dono ? "Retomar condução" : asked ? "Pedido enviado…" : "Pedir para conduzir"}</button></>}
+        : paused ? <><span className="live-name">{tour.run ? "Você está andando livremente" : `Você saiu da vista de ${nameOf(leader)}`}</span><button className="primary sm" onClick={resume}>{back}</button></>
+        : <><span className="live-name">Seguindo {nameOf(leader)}</span>{tour.run && <button className="ghost-btn" title="Andar por conta própria, sem sair da apresentação" onClick={free}>🚶 Andar<span className="lbl"> livremente</span></button>}<button className="ghost-btn" aria-label={s.dono ? undefined : "Pedir para conduzir"} disabled={asked && !s.dono} onClick={() => { if (s.dono) send({ t: "retomar" }); else { setAsked(true); send({ t: "pedir" }); } }}>{s.dono ? "Retomar condução" : asked ? "Pedido enviado…" : <>✋<span className="lbl"> Pedir para conduzir</span></>}</button></>}
       <button className="ghost-btn" onClick={leave}>{s.dono ? "Encerrar" : "Sair"}</button>
     </div>
     {ask && leading && <div role="alertdialog" aria-label="Pedido para conduzir" className="live-ask card"><span><b>{ask.nome}</b> quer conduzir</span><button className="primary sm" onClick={() => { send({ t: "aceitar", uid: ask.uid }); setAsk(null); }}>Aceitar</button><button className="ghost-btn" onClick={() => { send({ t: "recusar", uid: ask.uid }); setAsk(null); }}>Recusar</button></div>}
