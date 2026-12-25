@@ -221,7 +221,7 @@ export class Geo3D {
         const err = (e as unknown as { error?: Error }).error;
         this.onNote?.(`⚠️ O Cesium não enviou o 3D (${err?.message?.slice(0, 120) ?? "erro"}). Confira o token do Cesium ion${bing ? " e se a sua conta tem a imagem do Bing" : ""} e a internet.`);
       });
-      this.v.scene.add(tiles.group);
+      tiles.group.userData["photoCity"] = kind === "photo"; this.v.scene.add(tiles.group);
       this.layers.push(l);
     };
     if (o.photo) add("photo", ION.photo, false);

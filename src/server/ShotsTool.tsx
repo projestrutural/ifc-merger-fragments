@@ -11,7 +11,7 @@ import { defaultFilters, EMPTY_FILTERS } from "../lib/ifc-categories";
 import { hintsOf } from "../lib/lean";
 import { dropOtherTours, putTour, TOUR_VERSION, type FromVisit, type PhotoView, type Tour } from "../lib/tour-link";
 import type { PhotoGate } from "./useTour";
-import { About, Agree, caught, setRead, wasRead } from "./about-photos";
+import { About, Agree, AskExtras, extras, caught, setRead, wasRead } from "./about-photos";
 
 /** Kept by themselves; and, besides those, taken by hand with the camera. */
 const MOST = 12, EXTRA = 12;
@@ -67,7 +67,7 @@ export default function ShotsTool({ viewer, models, section, site, title, url, g
   const enter = async () => { setSt({ s: "asking" }); const who = await gate.allowed().catch(() => null); setSt({ s: who ? "idle" : "denied" }); if (!who) return; setRead(); setR(true); if (wanted.current) keep(true); wanted.current = false; };
   const ask = async () => { setSt({ s: "asking" }); const who = await gate.allowed().catch(() => null); setSt(who ? { s: "confirm", ...who } : { s: "denied" }); };
   const send = async () => {
-    const id = `fotos${Date.now().toString(36)}`, base: Omit<Tour, "models" | "state"> = { v: TOUR_VERSION, id, made: Date.now(), title, back: location.href, theme: "light", site: site(), auto: { following: false }, photos: list.map((x) => x.view) };
+    const id = `fotos${Date.now().toString(36)}`, base: Omit<Tour, "models" | "state"> = { v: TOUR_VERSION, id, made: Date.now(), title, back: location.href, theme: "light", site: site(), auto: { following: false }, photos: list.map((x) => x.view), legenda: extras() };
     setSt({ s: "scene" });
     try {
       await putTour({ ...base, state: "preparing", models: [] }); setPage({ id, src: new URL(`${url ?? "ifc-visita-3d/"}?tour=${id}&dentro=1`, new URL(".", document.baseURI)).href });
@@ -92,6 +92,7 @@ export default function ShotsTool({ viewer, models, section, site, title, url, g
         <p className="muted small">{list.length ? "As vistas em que você parou e as fotos que você tirou. Exclua as que não quiser enviar." : "Gire o modelo e pare: cada vista em que você parar é guardada aqui. Ou use o botão Fotografar."} <button className="linkish" onClick={() => setHow(true)}>Como funciona</button></p>
         {list.length > 0 && <ul>{list.map((x, i) => <li key={x.id}><button className="see" aria-label={`Ver a imagem ${i + 1}`} disabled={busy} onClick={() => viewer.current?.setView(x.view.p, x.view.alvo)}><img src={x.thumb} alt={`Imagem ${i + 1}`} />{x.mine && <i title="Foto tirada por você"><Retro /></i>}</button><button className="del" aria-label={`Tirar a imagem ${i + 1}`} disabled={busy} onClick={() => setList((l) => l.filter((y) => y.id !== x.id))}>✕</button></li>)}</ul>}
         {st.s === "confirm" && <p className="small">{one ? "A imagem vai" : `As ${list.length} imagens vão`} para <b>{st.email}</b>{st.largura ? `, com ${st.largura} × ${Math.round((st.largura * 9) / 16)} pixels` : ""}, com os modelos visíveis e os acabamentos do Tour virtual. O modelo visível vai junto, sem criptografia, e é apagado do servidor no fim.</p>}
+        {st.s === "confirm" && <AskExtras />}
         {st.s === "confirm" && <Agree on={agree} set={setAgree} />}
         {busy && <p className="small" role="status">{st.s === "asking" ? "Conferindo a sua conta…" : st.s === "scene" ? "Preparando a cena. Em modelos grandes, pode levar um minuto…" : `Enviando… ${st.s === "sending" ? st.pct : 0}%`}</p>}
         {st.s === "denied" && <p className="small">Sua conta ainda não tem este recurso.</p>}{st.s === "failed" && <p className="err-text small" role="alert">Não foi possível enviar: {st.error}</p>}

@@ -118,6 +118,7 @@ def material(n, m):
     if tipo == "door": return liso(nome, rgb(PORTA_COR[ac]), .4) if ac in PORTA_COR else liso(nome, (.4, .43, .46), .3, 1.0) if ac == "steel" else vestir(nome, foto(PORTA.get(ac, PORTA["veneer"])[0], 1.0, PORTA.get(ac, PORTA["veneer"])[1]), .4, .08)
     if tipo in ("concrete", "archConcrete"): return vestir(nome, foto("Concrete034", 3.0, (1, .98, .95), {"light": .95, "white": 1.2, "dark": .4}.get(ac, .62)), .65, .3)
     if tipo in ("furniture", "generic", "mep"): return pontos(nome, {"furniture": .42, "generic": .5, "mep": .4}[tipo])
+    if tipo == "vizinhos": return pontos(nome, .85)
     if tipo == "site": return vestir(nome, foto("Grass001", 1.6), .95, .5)
     if tipo == "clay": return vestir(nome, foto("clay_roof_tiles_02", 2.0), .8, .4)
     if tipo == "ceramic": return liso(nome, (.85, .85, .85), .08)
@@ -256,6 +257,15 @@ def medir():
     """Uma prova pequena diz quanta luz há na vista; a exposição sai dela, dentro e fora do prédio."""
     p = os.path.join(saida, "prova.exr"); r.resolution_x, r.resolution_y = 192, 108; cy.samples = 24; cy.use_denoising = False; r.image_settings.file_format = "OPEN_EXR"; r.filepath = p; bpy.ops.render.render(write_still=True)
     im = bpy.data.images.load(p); a = np.empty(192 * 108 * 4, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im); os.remove(p); l = a.reshape(-1, 4)[:, :3] @ np.array([.2126, .7152, .0722]); l = np.clip(l, 1e-3, np.percentile(l, 97)); return float(np.clip(math.log2(.34 / math.exp(np.mean(np.log(l)))), -5, 6))
+def legendar(base, png, destino):
+    """Põe sobre a imagem pronta o que a pessoa pediu: nome do projeto, pavimento e minimapa (legenda.ts)."""
+    def abrir(p):
+        im = bpy.data.images.load(p); im.colorspace_settings.name = "Non-Color"; w, h = im.size; a = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im); os.remove(p); return a.reshape(h, w, 4)
+    p = os.path.join(saida, "legenda.png"); open(p, "wb").write(png); c, a = abrir(p), abrir(base); h, w = a.shape[:2]; c[:, :, :3] *= c[:, :, 3:]
+    def esticar(m, n, eixo):
+        x = np.clip((np.arange(n) + .5) * m.shape[eixo] / n - .5, 0, m.shape[eixo] - 1); i = np.floor(x).astype(int); k = (x - i).astype(np.float32).reshape((-1, 1, 1) if eixo == 0 else (1, -1, 1)); return np.take(m, i, eixo) * (1 - k) + np.take(m, np.minimum(i + 1, m.shape[eixo] - 1), eixo) * k
+    c = esticar(esticar(c, h, 0), w, 1); a[:, :, :3] = a[:, :, :3] * (1 - c[:, :, 3:]) + c[:, :, :3]; a[:, :, 3] = 1
+    im = bpy.data.images.new("pronta", w, h); im.colorspace_settings.name = "Non-Color"; im.pixels.foreach_set(a.ravel()); im.file_format = "JPEG"; im.save(filepath=destino, quality=95); bpy.data.images.remove(im)
 R = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 for n, v in enumerate(H["vistas"][:24]):
     aviso("vista", n + 1)
@@ -271,6 +281,7 @@ for n, v in enumerate(H["vistas"][:24]):
             if q and not f.is_linked: t.links.new(t.nodes["costas"].outputs["Backfacing"], f)
             elif not q and f.is_linked: t.links.remove(f.links[0]); f.default_value = 0
     sc.view_settings.exposure = 0; sc.view_settings.exposure = e = medir() + float(CF.get("clarear") or 0); aviso("calculando", n + 1)
-    r.resolution_x, r.resolution_y = largura, altura; cy.samples = amostras; cy.adaptive_threshold = .02 if placa else .04; cy.use_denoising = True; r.image_settings.file_format = "JPEG"; r.image_settings.quality = 95; r.filepath = os.path.join(saida, f"imagem-{n + 1}.jpg"); bpy.ops.render.render(write_still=True)
+    r.resolution_x, r.resolution_y = largura, altura; cy.samples = amostras; cy.adaptive_threshold = .02 if placa else .04; cy.use_denoising = True; final = os.path.join(saida, f"imagem-{n + 1}.jpg"); q = v.get("legenda"); r.image_settings.file_format = "PNG" if q else "JPEG"; r.image_settings.quality = 95; r.filepath = os.path.join(saida, "sem-legenda.png") if q else final; bpy.ops.render.render(write_still=True)
+    if q: legendar(r.filepath, ler(q[0], q[1], np.uint8).tobytes(), final)
     for o in gente: me = o.data; bpy.data.objects.remove(o); bpy.data.meshes.remove(me)
     aviso("pronta", n + 1, "exposição", round(e, 2))

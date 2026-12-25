@@ -608,3 +608,7 @@ label.chip { cursor: pointer; }
 .shots .free { white-space: nowrap; flex: none; }
 .shots .about { max-height: calc(100vh - 300px); overflow-y: auto; } .shots .about figure { margin: 0 0 8px; } .shots .about figure img { display: block; width: 100%; aspect-ratio: auto; border: 0; border-radius: 8px; } .shots .about figcaption { font-size: 12px; color: var(--muted, #667); margin-top: 3px; }
 .shots .about .samples img { aspect-ratio: 16 / 9; object-fit: cover; } .shots .about .samples div { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 6px; } .shots .about .samples div button { position: static; display: block; width: 100%; height: auto; min-width: 0; min-height: 0; padding: 0; border: 2px solid transparent; border-radius: 8px; background: none; pointer-events: auto; } .shots .about .samples div button.on { border-color: var(--accent); } .shots .about .samples div img { border-radius: 6px; }
+
+.shots .extras { border: 1px solid var(--rule); border-radius: 8px; padding: 6px 10px 8px; margin: 0; display: grid; gap: 6px; font-size: 13px; } .shots .extras legend { padding: 0 4px; font-weight: 600; } .shots .extras label { display: flex; gap: 8px; align-items: center; min-height: 24px; cursor: pointer; }
+/* The bar never leaves the screen: it takes a second row when the window is narrow. */
+@media (min-width: 768px) { .toolbar { left: 12px; right: 12px; margin: 0 auto; width: fit-content; max-width: calc(100% - 24px); transform: none; flex-wrap: wrap; justify-content: center; border-radius: 26px; } }

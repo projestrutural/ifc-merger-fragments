@@ -54,6 +54,8 @@ select merger.liberar_premium('pessoa@exemplo.com', false, false, true, 3840);  
 
 Os arquivos são numerados por conta: `imagem-0001.jpg`, `imagem-0002.jpg`… O número segue de um pedido para o outro e diz quantas imagens a pessoa já recebeu (`merger.contas.imagens_prontas`).
 
+Se a pessoa pediu, a imagem sai com o nome do projeto, o pavimento e o minimapa (vêm prontos no pedido e são colocados por cima no fim). Quando o projeto tem lugar no mapa, os prédios vizinhos do OpenStreetMap entram como volumes, com o crédito obrigatório no canto; não apague esse crédito.
+
 A resolução é de cada conta: de 1280 a 3840 pixels de largura. Sem dizer, vale `imagens_largura` de `merger.config` (1920); a equipe usa 3840. Em 3840, cada imagem leva cerca de quatro vezes o tempo de 1920. Muitas imagens grandes seguem em mais de um e-mail.
 
 Cada conta pode fazer 10 pedidos em 30 dias, um por vez; a equipe não tem limite por mês. Mude em `merger.config`: `imagens_por_mes`, `imagens_mb` (tamanho da cena) e `imagens_fila_mb` (fila inteira).

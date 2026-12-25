@@ -24,7 +24,7 @@ import { pictureOf, recipe } from "./server/texture-share";
 import { texColor } from "./lib/tex-sources";
 import { useGeo } from "./useGeo";
 import ViewNotices from "./Notices";
-import { HelpOverlay, LogBox, SideGrip, ToolDock, ZenButton } from "./Panels";
+import { HelpOverlay, LogBox, SideGrip, ToolDock, foldSide, ZenButton } from "./Panels";
 import GeoMenu from "./GeoMenu";
 import GeoFitPanel from "./GeoFitPanel";
 import MeasurePanel from "./MeasurePanel";
@@ -495,8 +495,11 @@ export default function App() {
     if ((!lookOpen && !geoS.menu) || !(e.target instanceof HTMLCanvasElement) || Math.hypot(e.clientX - pressed.current.x, e.clientY - pressed.current.y) > 5) return;
     e.stopPropagation(); setLookOpen(false); geoS.setMenu(false);
   };
+  /** The models panel makes room for the view (or comes back). */
+  const tuck = (open: boolean) => { setSheet(open); foldSide(!open); };
   const onPick = async (e: React.MouseEvent) => {
     const v = viewer.current;
+    if (v && !moveOn && (e.target as HTMLElement).tagName === "CANVAS" && v.isClick(e)) tuck(false);
     if (!v || moveOn || (e.target as HTMLElement).tagName !== "CANVAS" || !v.isClick(e)) return; // moving models: clicks do not select
     if (geoPick.current && await geoPick.current(e)) return; // marking points of the map fit
     // Drawing: clicks place points; editing: clicks pick a sketch.
@@ -799,7 +802,7 @@ export default function App() {
 
         {models.length > 0 && (
           <aside className={`card side ${sheet ? "" : "closed"}`} onClick={(e) => e.stopPropagation()}>
-            <button className={`handle ${models.some((m) => !m.frag && m.status !== "Falhou") ? "dot" : ""}`} onClick={() => setSheet((o) => !o)} aria-label="Recolher painel" />
+            <button className={`handle ${models.some((m) => !m.frag && m.status !== "Falhou") ? "dot" : ""}`} onClick={() => tuck(!sheet)} aria-label="Recolher painel" />
             <SideGrip />
             <div className="seg tabs"><button className={tab === "models" ? "on" : ""} onClick={() => setTab("models")}>Modelos</button><button className={tab === "elements" ? "on" : ""} onClick={() => setTab("elements")}>Elementos</button><button className={tab === "materials" ? "on" : ""} onClick={() => setTab("materials")}>Materiais</button></div>
             {tab === "models" && cmp.compare && cmp.showPanel && (
@@ -953,12 +956,12 @@ export default function App() {
         {moveOn && <div className="card move-hint" onClick={(e) => e.stopPropagation()}>{models.find((m) => m.id === sel)
           ? <>{snapNote ? <b className="snap">🧲 {snapNote} · </b> : null}Arraste no 3D para mover <b>{models.find((m) => m.id === sel)!.name}</b> na horizontal · <b>Shift</b> ao começar: na vertical · <b>Ctrl+Z</b> desfaz · <b>Esc</b> sai</>
           : <>Escolha na lista de modelos qual mover · <b>Esc</b> sai</>}</div>}
-        <ToolDock>
-          <button className={exp.resultReady && exp.view === "models" ? "on" : ""} onClick={() => { setTab("models"); setSheet(true); exp.setView("models"); }}><ToolIcon name="modelos" />Modelos</button>
+        <ToolDock onTool={() => tuck(false)}>
+          <button className={exp.resultReady && exp.view === "models" ? "on" : ""} data-models="1" onClick={() => { setTab("models"); tuck(true); exp.setView("models"); }}><ToolIcon name="modelos" />Modelos</button>
           {exp.resultReady && <button className={exp.view === "result" ? "on" : ""} aria-pressed={exp.view === "result"} onClick={() => exp.setView("result")}><ToolIcon name="resultado" />Resultado</button>}
           <button onClick={() => viewer.current?.fit()}><ToolIcon name="enquadrar" />Enquadrar</button>
           <button className={section ? "on" : ""} aria-pressed={!!section} onClick={toggleSection}><ToolIcon name="corte" />Caixa de corte</button>
-          <button className={moveOn ? "on" : ""} aria-pressed={moveOn} disabled={!models.length} onClick={() => setMoveOn((o) => !o)} title="Arraste um modelo no 3D para reposicioná-lo"><ToolIcon name="mover" />Mover modelo</button>
+          <button className={moveOn ? "on" : ""} aria-pressed={moveOn} disabled={!models.length} onClick={() => { if (!moveOn && !models.some((m) => m.id === sel)) setTimeout(() => { setTab("models"); tuck(true); }); /* the model to move is chosen there */ setMoveOn((o) => !o); }} title="Arraste um modelo no 3D para reposicioná-lo"><ToolIcon name="mover" />Mover modelo</button>
           <button className={drawOn ? "on" : ""} aria-pressed={drawOn} onClick={() => setDrawOn((d) => !d)}><ToolIcon name="desenhar" />Desenhar</button>
           <button className={measureOn ? "on" : ""} aria-pressed={measureOn} disabled={!models.length} onClick={() => setMeasureOn((o) => !o)}><ToolIcon name="medir" />Medir</button>
           <TourButton inside={share.info?.tour ? tour.openMine : undefined} models={models} site={geoS.tourSite} project={project.title} projectId={project.id} sketches={sketches} say={say} />
@@ -971,7 +974,7 @@ export default function App() {
 
         {measureOn && <MeasurePanel viewer={() => viewer.current} setPick={(f) => { geoPick.current = f; }} onClose={() => setMeasureOn(false)} onSave={(l) => { setSketches((x) => [...x, ...l.map((k) => ownSketch({ ...k, model: undefined }, k.model ?? null))]); say(`📏 ${l.length} medida(s) salva(s) como comentário.`); }} />}
         {!share.live && <LogBox log={log} open={logOpen} setOpen={setLogOpen} />}
-        <ViewNotices models={models} onGenerate={(m) => void generate3d(m)} onChoose={(m) => { setSel(m.id); setTab("elements"); setSheet(true); }} />
+        <ViewNotices models={models} onGenerate={(m) => void generate3d(m)} onChoose={(m) => { setSel(m.id); setTab("elements"); tuck(true); }} />
         {help && <HelpOverlay onClose={() => setHelp(false)} />}
       </main>
       {sendLink && share.info && <SendLinkDialog info={share.info} file={sendLink} onCreate={(step) => share.createFileLink(sendLink.bytes, sendLink.name, step)} onClose={() => setSendLink(null)} />}

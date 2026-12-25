@@ -43,31 +43,35 @@ export function LogBox({ log, open, setOpen }: { log: LogLine[]; open: boolean; 
   );
 }
 
+/** Folds or opens the side panel from elsewhere. */
+export const foldSide = (on: boolean) => window.dispatchEvent(new CustomEvent("ifm-side", { detail: on }));
 /** Width grip and hide button for the side panel (desktop); acts on the panel that contains it. */
 export function SideGrip() {
   const ref = useRef<HTMLDivElement>(null);
   const [hidden, setHidden] = useState(() => { try { return localStorage.getItem("ifm-side-hidden") === "1"; } catch { return false; } });
+  // Folded by another tool (foldSide): only for now, not a choice to remember.
+  useEffect(() => { const h = (e: Event) => { const on = (e as CustomEvent<boolean>).detail; setHidden((v) => (v === on ? v : on)); }; window.addEventListener("ifm-side", h); return () => window.removeEventListener("ifm-side", h); }, []);
   const w = useRef(get("ifm-side-w", 300)), base = useRef(w.current);
   const apply = () => { const p = ref.current?.parentElement; if (p) p.style.setProperty("--side-w", `${w.current}px`); };
-  useEffect(() => { apply(); ref.current?.parentElement?.classList.toggle("side-hidden", hidden); try { localStorage.setItem("ifm-side-hidden", hidden ? "1" : "0"); } catch { /* private mode */ } }, [hidden]);
+  useEffect(() => { apply(); ref.current?.parentElement?.classList.toggle("side-hidden", hidden); }, [hidden]);
   const down = useDrag((dx) => { w.current = Math.min(window.innerWidth * 0.6, Math.max(240, base.current + dx)); apply(); }, () => put("ifm-side-w", w.current));
   return (
     <div ref={ref} className="side-grip-wrap">
       {!hidden && <div className="side-grip" role="separator" aria-label="Redimensionar o painel" title="Arraste para mudar a largura" onPointerDown={(e) => { base.current = w.current; down(e); }} />}
-      <button className="side-hide" aria-label={hidden ? "Mostrar painel" : "Ocultar painel"} title={hidden ? "Mostrar painel" : "Ocultar painel"} onClick={() => setHidden((v) => !v)}>{hidden ? "»" : "«"}</button>
+      <button className="side-hide" aria-label={hidden ? "Mostrar painel" : "Ocultar painel"} title={hidden ? "Mostrar painel" : "Ocultar painel"} onClick={() => { try { localStorage.setItem("ifm-side-hidden", hidden ? "0" : "1"); } catch { /* private mode */ } setHidden(!hidden); }}>{hidden ? "»" : "«"}</button>
     </div>
   );
 }
 
 /** Tool bar. On a phone it folds into one "☰ Ferramentas" button that opens a vertical list; picking a tool
  *  folds it again so the 3D stays free (the "Cor por modelo" box keeps it open). */
-export function ToolDock({ children }: { children: ReactNode }) {
+export function ToolDock({ children, onTool }: { children: ReactNode; /** any tool but the models one */ onTool: () => void }) {
   const [open, setOpen] = useState(false);
   return (
     <div className={`card toolbar${open ? " open" : ""}`} onClick={(e) => {
       e.stopPropagation();
       const b = (e.target as HTMLElement).closest("button");
-      if (b && !b.classList.contains("dock-btn") && !b.classList.contains("zen-btn")) setOpen(false);
+      if (b && !b.classList.contains("dock-btn") && !b.classList.contains("zen-btn")) { setOpen(false); if (!b.dataset["models"]) onTool(); }
     }}>
       <button className="dock-btn" aria-expanded={open} aria-label={open ? "Recolher ferramentas" : "Abrir ferramentas"} onClick={() => setOpen((o) => !o)}>{open ? "✕ Fechar" : "☰ Ferramentas"}</button>
       {children}

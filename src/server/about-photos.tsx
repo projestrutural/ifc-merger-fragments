@@ -22,6 +22,14 @@ export const About = () => <>
 </>;
 /** Without this box nobody sends anything; it starts empty at each request. */
 export const Agree = ({ on, set }: { on: boolean; set: (on: boolean) => void }) => <label className="agree"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} /><span><b>Concordo:</b> as imagens não são privadas, podem ser vistas por outras pessoas durante o processamento e usadas na divulgação do aplicativo. Tenho autorização para mostrar este projeto.</span></label>;
+type Extras = { nome: boolean; mapa: boolean; pavimento: boolean };
+const KEEP = "ifm-imagens-legenda", ASKED: [keyof Extras, string][] = [["nome", "Nome do projeto"], ["mapa", "Minimapa com a posição da vista"], ["pavimento", "Nome do pavimento, nas vistas internas"]];
+/** What to write on the pictures. Nothing at first; the last answer comes already marked. */
+export const extras = (): Extras => { try { const x = JSON.parse(localStorage.getItem(KEEP) ?? "{}") as Partial<Extras>; return { nome: !!x.nome, mapa: !!x.mapa, pavimento: !!x.pavimento }; } catch { return { nome: false, mapa: false, pavimento: false }; } };
+export function AskExtras() {
+  const [x, setX] = useState(extras);
+  return <fieldset className="extras"><legend>Incluir nas imagens?</legend>{ASKED.map(([k, t]) => <label key={k}><input type="checkbox" checked={x[k]} onChange={(e) => { const n = { ...x, [k]: e.target.checked }; setX(n); try { localStorage.setItem(KEEP, JSON.stringify(n)); } catch { /* private mode */ } }} />{t}</label>)}</fieldset>;
+}
 const READ = "ifm-imagens-lido";
 export const wasRead = () => { try { return !!localStorage.getItem(READ); } catch { return false; } };
 export const setRead = () => { try { localStorage.setItem(READ, "1"); } catch { /* private mode */ } };
