@@ -3,7 +3,7 @@ Só precisa do Blender: usa o Python que vem nele.
   blender --background --factory-startup --python trabalhador.py -- config.json --painel  (com a janela para acompanhar: painel.html)
   blender --background --factory-startup --python trabalhador.py -- config.json           (sem janela, para a nuvem)
   blender --background --factory-startup --python trabalhador.py -- config.json --teste   (confere conta e e-mail e sai)"""
-import glob, html, json, os, re, secrets, shutil, smtplib, ssl, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
+import glob, html, json, math, os, re, secrets, shutil, smtplib, ssl, struct, subprocess, sys, threading, time, traceback, unicodedata, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
 from email.message import EmailMessage
 from email.utils import make_msgid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -87,6 +87,49 @@ def carta(p, fotos, total, parte=""):
     for k, (f, i) in enumerate(zip(fotos, ids)): m.get_payload()[1].add_related(open(f, "rb").read(), "image", "jpeg", cid=i, filename=nome(p, num[k]) + ".jpg", disposition="inline")
     return m
 
+# ---------------------------------------------------------------- metadados das imagens (Exif)
+SITE = "www.projestrutural.com.br"; MERGER = "https://projestrutural.github.io/ifc-merger-fragments/"; TOUR = "https://projestrutural.github.io/ifc-visita-3d/"
+def exif(titulo, nota, quando, lugar=None, campo=None):
+    """O que o Windows, o celular e o Google Fotos leem: aplicativo, endereços e, com o modelo no mapa, latitude, longitude e direção da vista."""
+    puro = lambda t: unicodedata.normalize("NFKD", t).encode("ascii", "ignore") + b"\0"; largo = lambda t: t.encode("utf-16-le") + b"\0\0"
+    rac = lambda *v: b"".join(struct.pack("<II", round(x * n), n) for x, n in v)
+    def dir_(itens, ini):  # cada item: marca, tipo, quantidade, dados
+        itens = sorted(itens); fora = ini + 2 + 12 * len(itens) + 4; a = struct.pack("<H", len(itens)); b = b""
+        for m, t, n, d in itens:
+            if len(d) <= 4: a += struct.pack("<HHI", m, t, n) + d.ljust(4, b"\0")
+            else: a += struct.pack("<HHII", m, t, n, fora + len(b)); b += d + b"\0" * (len(d) % 2)
+        return a + b"\0" * 4 + b
+    A = lambda m, t: (m, 2, len(puro(t)), puro(t)); X = lambda m, t: (m, 1, len(largo(t)), largo(t)); hora = time.strftime("%Y:%m:%d %H:%M:%S", time.localtime(quando))
+    texto = f"{nota}. Feita com IFC Merger ({MERGER}) e Tour virtual IFC 3D ({TOUR}). {SITE}"
+    um = [A(0x10E, f"{titulo}. {texto}"), A(0x131, "IFC Merger e Tour virtual IFC 3D"), A(0x132, hora), A(0x13B, f"Projestrutural, {SITE}"), X(0x9C9B, titulo), X(0x9C9C, texto), X(0x9C9D, f"Projestrutural, {SITE}"), X(0x9C9E, "IFC Merger;Tour virtual IFC 3D;Projestrutural;BIM;IFC;renderização"), X(0x9C9F, f"Tour virtual IFC 3D, IFC Merger, {SITE}")]
+    foto = [(0x9000, 7, 4, b"0232"), A(0x9003, hora), A(0x9004, hora), (0x9286, 7, 0, b"UNICODE\0" + texto.encode("utf-16-le"))]; foto[3] = (*foto[3][:2], len(foto[3][3]), foto[3][3])
+    if campo and 1 < campo < 170: foto.append((0xA405, 3, 1, struct.pack("<H", round(12 / math.tan(math.radians(campo) / 2)))))
+    gps = []
+    if lugar:
+        la, lo, rumo = (float(x) for x in lugar)
+        if abs(la) <= 90 and abs(lo) <= 180:
+            def gms(x): s = round(abs(x) * 3600 * 10000); return rac((s // 36000000, 1), (s % 36000000 // 600000, 1), (s % 600000 / 10000, 10000))
+            gps = [(0, 1, 4, b"\2\3\0\0"), A(1, "S" if la < 0 else "N"), (2, 5, 3, gms(la)), A(3, "W" if lo < 0 else "E"), (4, 5, 3, gms(lo)), A(16, "T"), (17, 5, 1, rac((rumo % 360, 100))), A(18, "WGS-84")]
+    um += [(0x8769, 4, 1, b"\0" * 4)] + ([(0x8825, 4, 1, b"\0" * 4)] if gps else []); n = len(dir_(um, 8)); e = 8 + n; g = e + len(dir_(foto, e))
+    um = [(m, t, q, struct.pack("<I", e if m == 0x8769 else g)) if m in (0x8769, 0x8825) else (m, t, q, d) for m, t, q, d in um]
+    return b"Exif\0\0II*\0\x08\0\0\0" + dir_(um, 8) + dir_(foto, e) + (dir_(gps, g) if gps else b"")
+def com_exif(jpg, dados):
+    """Troca o Exif de um JPEG sem mexer na imagem."""
+    i = 2; antes = b""; resto = b""
+    while jpg[i] == 0xFF and (0xE0 <= jpg[i + 1] <= 0xEF or jpg[i + 1] == 0xFE):
+        n = 2 + int.from_bytes(jpg[i + 2:i + 4], "big"); s = jpg[i:i + n]; i += n
+        if s[1] == 0xE0: antes += s
+        elif s[1] != 0xFE and s[4:10] != b"Exif\0\0": resto += s  # o comentário do Blender traz pastas deste computador
+    return jpg[:2] + antes + b"\xff\xe1" + (len(dados) + 2).to_bytes(2, "big") + dados + resto + jpg[i:]
+def assinar(p, l, nota):
+    try: v = json.load(open(os.path.join(pasta(p["id"]), "vistas.json"), encoding="utf-8"))
+    except (OSError, ValueError): v = []
+    for f in l:
+        try:
+            k = int(re.search(r"-(\d+)\.jpg$", f)[1]) - 1; x = v[k] if k < len(v) else {}
+            gravar(f, com_exif(open(f, "rb").read(), exif(" ".join(str(p["titulo"]).split())[:200], nota, time.time(), x.get("lugar"), x.get("campo"))))
+        except Exception as e: diga("  Sem os metadados:", e)  # a imagem vale mais do que eles
+
 # ---------------------------------------------------------------- o que aconteceu (fica neste computador, em trabalhos/)
 TRANCA = threading.RLock(); HIST = os.path.join(PASTA, "historico.jsonl"); HISTORICO = []
 def pasta(id_): return os.path.join(PASTA, id_)
@@ -143,7 +186,7 @@ def previas(cena, saida):
                 if len(b) > 420_000_000: raise ValueError("cena grande demais")
         ate(12)
         if b[:4] != b"IFCF": raise ValueError("formato desconhecido")
-        k = int.from_bytes(b[8:12], "little"); ate(12 + k); h = json.loads(bytes(b[12:12 + k])); q = 0
+        k = int.from_bytes(b[8:12], "little"); ate(12 + k); h = json.loads(bytes(b[12:12 + k])); q = 0; gravar(os.path.join(saida, "vistas.json"), json.dumps([{"lugar": v.get("lugar"), "campo": v.get("campo")} for v in h["vistas"][:24]]).encode())
         for i, v in enumerate(h["vistas"][:24]):
             if not v.get("previa"): continue
             de, t = (int(x) for x in v["previa"]); de += 12 + k; ate(de + t); x = bytes(b[de:de + t])
@@ -176,7 +219,7 @@ def calcular(p, n):
     if os.path.exists(os.path.join(d, "pronto")) and len(fotos(p["id"])) == int(p["vistas"]): AGORA["tempos"] = ficha(p["id"]).get("tempos", {}); return fotos(p["id"])  # da outra vez só o e-mail falhou
     AGORA["etapa"] = "baixando"; cena = baixar_cena(p, n)
     if not ficha(p["id"]).get("capturas"):
-        try: capturas(p, fotos(p["id"], "previa")); ficha(p["id"], capturas=True)
+        try: assinar(p, fotos(p["id"], "previa"), "Captura de tela do modelo 3D"); capturas(p, fotos(p["id"], "previa")); ficha(p["id"], capturas=True)
         except Exception as e: diga("  As capturas não foram enviadas:", e)
     [os.remove(f) for f in fotos(p["id"])]; ficha(p["id"], tempos={}); AGORA["etapa"] = "montando"
     largura = min(int(p.get("largura") or CF.get("largura") or 1920), int(CF.get("largura_maxima") or 3840)); prog = blender()
@@ -200,7 +243,7 @@ def calcular(p, n):
     if AGORA["parar"]: raise Cancelado()
     l = fotos(p["id"])
     if r or len(l) != int(p["vistas"]): raise RuntimeError(("passou do tempo limite" if time.time() >= limite else "o Blender não terminou: " + " | ".join(ult))[-400:])
-    open(os.path.join(d, "pronto"), "w").close(); return l
+    assinar(p, l, "Imagem renderizada no Blender a partir do modelo 3D"); open(os.path.join(d, "pronto"), "w").close(); return l
 def acordado(sim):
     """O Windows não dorme no meio de um cálculo."""
     if os.name == "nt":

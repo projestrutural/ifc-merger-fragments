@@ -16,7 +16,7 @@ export const About = () => <>
     <li>Aqui você confere todas, escolhe quais enviar e exclui as que não quer. <b>Nada sai deste aparelho antes de você clicar em Enviar pedido.</b></li>
     <li>Após sua aprovação, as imagens serão enviadas para o e-mail <b>imagens@projestrutural.com.br</b> na forma como foram capturadas, e você receberá um retorno por e-mail com as mesmas imagens renderizadas, para utilizar da forma que preferir. Dependendo da fila, isso leva de alguns minutos a algumas horas.</li>
   </ol>
-  <p className="note"><b>As imagens não são privadas.</b> Elas e o modelo 3D visível vão para um servidor e são processados <b>sem criptografia</b>. Durante o processamento e a otimização, outras pessoas podem vê-las, e elas <b>podem ser usadas na divulgação do aplicativo</b>. Só envie se você concorda com isso e tem autorização para mostrar o projeto. O modelo é apagado do servidor no fim.</p>
+  <p className="note"><b>As imagens não são privadas.</b> Elas e o modelo 3D visível vão para um servidor e são processados <b>sem criptografia</b>. Durante o processamento e a otimização, outras pessoas podem vê-las, e elas <b>podem ser usadas na divulgação do aplicativo</b>. Só envie se você concorda com isso e tem autorização para mostrar o projeto. O modelo é apagado do servidor no fim. Se o modelo estiver posicionado no mapa, os arquivos das imagens levam nos metadados a latitude e a longitude de cada vista.</p>
   <p>Durante a fase de desenvolvimento do aplicativo, esse recurso será <b>gratuito para até 24 imagens</b>. Após o lançamento oficial do aplicativo, haverá uma modalidade de cobrança por quantidade de imagens e por resolução final do arquivo.</p>
   <p>É preciso entrar com a sua conta.</p>
 </>;
