@@ -739,7 +739,7 @@ export default function App() {
           <div className="logo">JB</div>
           <div>
             <input className="title" value={project.title} onChange={(e) => setProject((p) => ({ ...p, title: e.target.value }))} aria-label="Título do projeto" readOnly={share.direct} />
-            <div className="muted small">{share.direct ? "Tour virtual IFC 3D" : project.saved ? `Salvo às ${project.saved}` : "IFC Merger · Fragments"}</div>
+            <div className="muted small">{share.direct ? "Tour virtual IFC 3D" : project.saved ? `Salvo às ${project.saved}` : "IFC Merger"}</div>
           </div>
         </div>
         <nav className="steps" aria-label="Etapas">
