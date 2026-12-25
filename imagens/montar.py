@@ -1,8 +1,13 @@
 """Acabamento das imagens: legenda, cópia limpa e miniatura. Usado pelo render.py e, sozinho, para aproveitar imagens já calculadas para outra pessoa da mesma visita:
   blender --background --factory-startup --python montar.py -- lista.json    (lista: [{base, legenda, largura, destino, mini, n}])"""
-import json, os, shutil, sys
+import json, math, os, shutil, sys
 import bpy, numpy as np
 
+def tamanho(largura, quadro=16 / 9):
+    """Largura e altura no formato da tela de quem fotografou, com o mesmo trabalho de uma imagem 16 por 9 e o lado maior até `largura`."""
+    q = max(.3, min(3.5, float(quadro or 16 / 9))); w = min(largura, math.sqrt(largura * largura * 9 / 16 * q)); h = w / q
+    if h > largura: w, h = largura * q, largura
+    return max(16, int(w / 2 + .5) * 2), max(16, int(h / 2 + .5) * 2)
 def limpa(base, destino):
     """A imagem sem a legenda de ninguém, para outros pedidos da mesma vista."""
     if base.lower().endswith((".jpg", ".jpeg")): shutil.copyfile(base, destino); return
@@ -25,10 +30,10 @@ def legendar(base, png, destino, tirar=True):
     im = bpy.data.images.new("pronta", w, h); im.colorspace_settings.name = "Non-Color"; im.pixels.foreach_set(a.ravel()); im.file_format = "JPEG"; im.save(filepath=destino, quality=95); bpy.data.images.remove(im)
 
 def aproveitar(x):
-    im = bpy.data.images.load(x["base"]); w, h = im.size; larg = min(int(x["largura"]), w); meio = x["destino"] + ".meio.png"
-    if larg == w and not x.get("legenda"): bpy.data.images.remove(im); shutil.copyfile(x["base"], x["destino"])
+    im = bpy.data.images.load(x["base"]); w, h = im.size; larg = min(tamanho(int(x["largura"]), w / h)[0], w); meio = x["destino"] + ".meio.png"
+    if w - larg < 4 and not x.get("legenda"): bpy.data.images.remove(im); shutil.copyfile(x["base"], x["destino"])
     else:
-        if larg < w: im.scale(larg, max(1, round(larg * h / w)))
+        if w - larg >= 4: im.scale(larg, max(1, round(larg * h / w)))
         if x.get("legenda"): im.file_format = "PNG"; im.save(filepath=meio); legendar(meio, open(x["legenda"], "rb").read(), x["destino"])
         else: im.file_format = "JPEG"; im.save(filepath=x["destino"], quality=95)
         bpy.data.images.remove(im)

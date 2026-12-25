@@ -34,7 +34,7 @@ export default function ShotsTool({ viewer, models, section, site, title, url, g
   const shown = models.filter((m) => m.visible && m.frag), ready = shown.length > 0 && models.every((m) => !m.status || !!m.frag);
   const look = (): PhotoView | null => {
     const v = viewer.current; if (!v) return null; const c = v.camView(), b = cur.current.section?.box;
-    return { p: c.position, alvo: c.target, campo: v.camera.fov, ...(b ? { corte: { min: [...b.min], max: [...b.max] } } : {}) };
+    return { p: c.position, alvo: c.target, campo: v.camera.fov, quadro: v.camera.aspect, ...(b ? { corte: { min: [...b.min], max: [...b.max] } } : {}) };
   };
   const keep = (mine: boolean) => {
     const view = look(), v = viewer.current; if (!view || !v) return; let l = cur.current.list;
