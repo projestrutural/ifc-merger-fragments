@@ -11,7 +11,7 @@ export function usePhotos(code: string | null | undefined): PhotoGate {
   return useMemo(() => ({
     offered: () => { const i = cur.current.info; return !!i?.nuvem && (!!i.imagens || i.equipe); },
     user: () => { const i = cur.current.info; return i?.nuvem && i.email && granted(i, "imagens") ? i.email : null; },
-    allowed: async () => { if (!await premium("imagens")) return null; const i = await api<ServerInfo>("conta").catch(() => null); return i?.email ? { email: i.email, largura: i.imagensLargura } : null; },
+    allowed: async () => { if (!await premium("imagens")) return null; const i = await api<ServerInfo>("conta").catch(() => null); return i?.email ? { email: i.email, largura: i.imagensLargura, ...(i.imagensServico ? { servico: i.imagensServico } : {}) } : null; },
     send: (scene, title, views, onPct) => sendPictures(scene, title, views, cur.current.code ?? null, onPct),
   }), [premium]);
 }

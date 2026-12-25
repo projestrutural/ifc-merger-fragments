@@ -11,12 +11,12 @@ import { defaultFilters, EMPTY_FILTERS } from "../lib/ifc-categories";
 import { hintsOf } from "../lib/lean";
 import { dropOtherTours, putTour, TOUR_VERSION, type FromVisit, type PhotoView, type Tour } from "../lib/tour-link";
 import type { PhotoGate } from "./useTour";
-import { About, Agree, AskExtras, extras, caught, setRead, wasRead } from "./about-photos";
+import { About, Agree, AskExtras, extras, caught, agreed, Chooser, Count, Policy, room, SEND, setAgreed, Where } from "./about-photos";
 
-/** Kept by themselves; and, besides those, taken by hand with the camera. */
-const MOST = 12, EXTRA = 12;
-interface Shot { id: number; mine: boolean; thumb: string; view: PhotoView; dist: number }
-type State = { s: "idle" | "asking" | "scene" | "sent" | "denied" } | { s: "confirm"; email: string; largura?: number } | { s: "sending"; pct: number } | { s: "failed"; error: string };
+/** Kept by themselves (which ones go is chosen later); and, besides those, taken by hand with the camera. */
+const KEPT = 60, EXTRA = SEND.mine;
+interface Shot { id: number; mine: boolean; chosen: boolean; thumb: string; view: PhotoView; dist: number }
+type State = { s: "idle" | "asking" | "scene" | "sent" | "denied" } | { s: "confirm"; email: string; largura?: number; servico?: string } | { s: "sending"; pct: number } | { s: "failed"; error: string };
 interface Props { viewer: MutableRefObject<Viewer | null>; models: Model[]; section: SectionState | null; site: () => Tour["site"]; title: string; url?: string; gate: PhotoGate; offered: boolean; /** something else has the screen */ paused: boolean; say: (t: string, k?: "ok" | "warn" | "err") => void }
 
 const sub = (a: readonly number[], b: readonly number[]) => [a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!], len = (a: readonly number[]) => Math.hypot(a[0]!, a[1]!, a[2]!);
@@ -29,7 +29,7 @@ export function alike(a: PhotoView, b: PhotoView): boolean {
 const Retro = () => <svg className="retro" viewBox="0 0 48 40" aria-hidden="true"><path d="M9 6h7v4H9z" fill="#aab0b8" /><path d="M17 3h14l2 7H15z" fill="#aab0b8" /><rect x="20" y="5" width="8" height="4" rx="1" fill="#2b3038" /><rect x="2" y="9" width="44" height="28" rx="4" fill="#c3c8ce" /><path d="M2 16h44v14H2z" fill="#3a2a22" /><circle cx="24" cy="23" r="11" fill="#c9ccd1" /><circle cx="24" cy="23" r="8.5" fill="#14181f" /><circle cx="24" cy="23" r="5" fill="#35506e" /><circle cx="22" cy="21" r="1.6" fill="#e8f1fa" /><rect x="35" y="11" width="7" height="3.4" rx="1" fill="#f7e6a8" /><circle cx="9" cy="12.7" r="1.7" fill="#d1433a" /></svg>;
 export default function ShotsTool({ viewer, models, section, site, title, url, gate, offered, paused, say }: Props) {
   const [open, setOpen] = useState(false), [list, setList] = useState<Shot[]>([]), [st, setSt] = useState<State>({ s: "idle" }), [page, setPage] = useState<{ id: string; src: string } | null>(null);
-  const cur = useRef({ models, section, open, list, st }), n = useRef(0), frame = useRef<HTMLIFrameElement>(null), btn = useRef<HTMLButtonElement>(null), dropped = useRef(0), [read, setR] = useState(wasRead), [how, setHow] = useState(false), [agree, setAgree] = useState(false), [flash, setFlash] = useState(0); cur.current = { models, section, open, list, st };
+  const cur = useRef({ models, section, open, list, st }), n = useRef(0), frame = useRef<HTMLIFrameElement>(null), btn = useRef<HTMLButtonElement>(null), dropped = useRef(0), user = gate.user(), [, again] = useState(0), ok = agreed(user), [policy, setPolicy] = useState(ok), [how, setHow] = useState(false), [picking, setPicking] = useState(false), [agree, setAgree] = useState(false), [flash, setFlash] = useState(0); cur.current = { models, section, open, list, st };
   const shown = models.filter((m) => m.visible && m.frag), ready = shown.length > 0 && models.every((m) => !m.status || !!m.frag);
   const look = (): PhotoView | null => {
     const v = viewer.current; if (!v) return null; const c = v.camView(), b = cur.current.section?.box;
@@ -38,18 +38,20 @@ export default function ShotsTool({ viewer, models, section, site, title, url, g
   const keep = (mine: boolean) => {
     const view = look(), v = viewer.current; if (!view || !v) return; let l = cur.current.list;
     if (!mine && l.some((x) => alike(x.view, view))) return;
-    if (mine) { if (l.filter((x) => x.mine).length >= EXTRA) return say(`📷 As ${EXTRA} fotos já foram tiradas. Tire uma da lista para fazer outra.`, "warn"); setFlash((n) => n + 1); }
-    else if (l.filter((x) => !x.mine).length >= MOST) { const old = l.find((x) => !x.mine); l = l.filter((x) => x !== old); }
-    const id = ++n.current, thumb = v.thumb(); if (!mine && Date.now() - dropped.current > 3500) { dropped.current = Date.now(); caught(btn.current, btn.current?.closest<HTMLElement>(".toolbar"), thumb); }
-    setList([...l, { id, mine, thumb, view, dist: len(sub(view.alvo, view.p)) }]);
+    if (mine) { if (l.filter((x) => x.mine).length >= EXTRA) return say(`📷 As ${EXTRA} fotos já foram tiradas. Exclua uma para fazer outra.`, "warn"); setFlash((n) => n + 1); }
+    else if (l.filter((x) => !x.mine).length >= KEPT) { const old = l.find((x) => !x.mine && !x.chosen); l = l.filter((x) => x !== old); }
+    const id = ++n.current, thumb = v.thumb(480); if (!mine && Date.now() - dropped.current > 3500) { dropped.current = Date.now(); caught(btn.current, btn.current?.closest<HTMLElement>(".toolbar"), thumb); }
+    setList([...l, { id, mine, chosen: room(l, mine), thumb, view, dist: len(sub(view.alvo, view.p)) }]);
     void v.wide().then((foto) => { if (foto) setList((x) => x.map((y) => (y.id === id ? { ...y, view: { ...y.view, foto } } : y))); });
   };
   // The camera moved and then rested: that view matters to somebody.
   useEffect(() => {
-    if (!offered || !ready || paused) return; let last = "", since = 0, done = true;
+    if (!offered || !ready || paused || !ok) return; let last = "", since = 0, done = true;
     const h = setInterval(() => { if (document.hidden || cur.current.open || cur.current.st.s === "scene" || cur.current.st.s === "sending") return; const v = look(); if (!v) return; const j = JSON.stringify(v, (_, x) => (typeof x === "number" ? Math.round(x * 100) / 100 : x)); if (j !== last) { if (last) done = false; last = j; since = Date.now(); return; } if (!done && Date.now() - since > 1600) { done = true; keep(false); } }, 400);
     return () => clearInterval(h);
-  }, [offered, ready, paused]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [offered, ready, paused, ok]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Nobody signed in, or did not agree: nothing is captured, and what was goes away.
+  useEffect(() => { setPolicy(ok); if (!ok) setList([]); }, [ok, user]);
   useEffect(() => { if (!models.length) { setList([]); setOpen(false); setSt({ s: "idle" }); } }, [models.length]);
 
   const end = (s: State) => { setPage(null); setSt(s); void dropOtherTours("").catch(() => undefined); };
@@ -62,10 +64,11 @@ export default function ShotsTool({ viewer, models, section, site, title, url, g
     };
     window.addEventListener("message", hear); return () => window.removeEventListener("message", hear);
   }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
-  const enter = async () => { setSt({ s: "asking" }); const who = await gate.allowed().catch(() => null); setSt({ s: who ? "idle" : "denied" }); if (!who) return; setRead(); setR(true); };
+  const enter = async () => { setSt({ s: "asking" }); const who = await gate.allowed().catch(() => null); setSt({ s: who ? "idle" : "denied" }); };
   const ask = async () => { setSt({ s: "asking" }); const who = await gate.allowed().catch(() => null); setSt(who ? { s: "confirm", ...who } : { s: "denied" }); };
+  const going = list.filter((x) => x.chosen), pick = (id: number, on: boolean) => setList((l) => l.map((x) => (x.id === id && (!on || room(l, x.mine)) ? { ...x, chosen: on } : x)));
   const send = async () => {
-    const id = `fotos${Date.now().toString(36)}`, base: Omit<Tour, "models" | "state"> = { v: TOUR_VERSION, id, made: Date.now(), title, back: location.href, theme: "light", site: site(), auto: { following: false }, photos: list.map((x) => x.view), legenda: extras() };
+    const id = `fotos${Date.now().toString(36)}`, base: Omit<Tour, "models" | "state"> = { v: TOUR_VERSION, id, made: Date.now(), title, back: location.href, theme: "light", site: site(), auto: { following: false }, photos: going.map((x) => x.view), legenda: { ...extras(), mapa: false } };
     setSt({ s: "scene" });
     try {
       await putTour({ ...base, state: "preparing", models: [] }); setPage({ id, src: new URL(`${url ?? "ifc-visita-3d/"}?tour=${id}&dentro=1`, new URL(".", document.baseURI)).href });
@@ -75,27 +78,29 @@ export default function ShotsTool({ viewer, models, section, site, title, url, g
   };
   if (!offered) return null;
   const stage = document.querySelector(".stage");
-  const busy = st.s === "asking" || st.s === "scene" || st.s === "sending", one = list.length === 1, taken = list.filter((x) => x.mine).length, user = gate.user(), intro = !user || !read || how;
+  const busy = st.s === "asking" || st.s === "scene" || st.s === "sending", one = going.length === 1, taken = list.filter((x) => x.mine).length, intro = !ok || how, decide = (on: boolean) => { if (user) setAgreed(user, on); again((x) => x + 1); };
   return <>
     <button className={open ? "on" : ""} aria-pressed={open} disabled={!shown.length} title="Imagens fotorrealistas" ref={btn} onClick={() => { setHow(false); setOpen((o) => !o); if (st.s !== "scene" && st.s !== "sending") setSt({ s: "idle" }); }}><ToolIcon name="imagens" />Capturas{list.length ? ` (${list.length})` : ""}</button>
-    {user && shown.length > 0 && !open && !paused && stage && createPortal(<button className="shot-camera" disabled={taken >= EXTRA} title={taken >= EXTRA ? `As ${EXTRA} fotos já foram tiradas. Tire uma da lista para fazer outra.` : `Fotografar esta vista · até ${EXTRA} fotos, além das automáticas`} aria-label="Fotografar esta vista" onClick={(e) => { e.stopPropagation(); keep(true); }}><Retro />{taken > 0 && <em>{taken}</em>}</button>, stage)}
+    {user && shown.length > 0 && !open && !paused && stage && createPortal(<button className="shot-camera" disabled={taken >= EXTRA} title={taken >= EXTRA ? `As ${EXTRA} fotos já foram tiradas. Exclua uma para fazer outra.` : `Fotografar esta vista · até ${EXTRA} fotos, além das automáticas`} aria-label="Fotografar esta vista" onClick={(e) => { e.stopPropagation(); if (ok) keep(true); else setOpen(true); }}><Retro />{taken > 0 && <em>{taken}</em>}</button>, stage)}
     {flash > 0 && stage && createPortal(<i key={flash} className="shot-flash" aria-hidden="true" />, stage)}
     {open && stage && createPortal(<div className="card shots" role="dialog" aria-label="Imagens fotorrealistas" onClick={(e) => e.stopPropagation()}>
       <div className="line"><b>📷 Imagens fotorrealistas</b> <span className="free">Grátis por enquanto</span><button className="icon sm push" aria-label="Fechar" onClick={() => setOpen(false)}>✕</button></div>
       {intro && !["scene", "sending", "sent"].includes(st.s) ? <><div className="about small"><About /></div>
         {st.s === "denied" && <p className="small" role="status">Você ainda não entrou, ou a sua conta não tem este recurso.</p>}
-        <div className="row-btns">{user ? <button className="primary sm" onClick={() => { setRead(); setR(true); setHow(false); }}>{how ? "Voltar às imagens" : "Entendi, ver as imagens"}</button>
+        <div className={`row-btns ${user ? "start" : ""}`}>{user ? <><Policy on={policy} set={(on) => { setPolicy(on); if (!on && ok) decide(false); }} /><button className="primary sm" disabled={!policy} onClick={() => { decide(true); setHow(false); }}>{ok ? "Voltar às imagens" : "Iniciar capturas e ver imagens"}</button></>
           : <button className="primary sm" disabled={busy} onClick={() => void enter()}>{busy ? "Aguarde…" : "Entrar ou criar conta"}</button>}</div></>
       : st.s === "sent" ? <p className="small" role="status">✅ Pedido recebido. As imagens chegam no e-mail da sua conta quando ficarem prontas.</p> : <>
-        <p className="muted small">{list.length ? "As vistas em que você parou e as fotos que você tirou. Exclua as que não quiser enviar." : "Gire o modelo e pare: cada vista em que você parar é guardada aqui. Ou use a câmera, no canto da vista."} <button className="linkish" onClick={() => setHow(true)}>Como funciona</button></p>
-        {list.length > 0 && <ul>{list.map((x, i) => <li key={x.id}><button className="see" aria-label={`Ver a imagem ${i + 1}`} disabled={busy} onClick={() => viewer.current?.setView(x.view.p, x.view.alvo)}><img src={x.thumb} alt={`Imagem ${i + 1}`} />{x.mine && <i title="Foto tirada por você"><Retro /></i>}</button><button className="del" aria-label={`Tirar a imagem ${i + 1}`} disabled={busy} onClick={() => setList((l) => l.filter((y) => y.id !== x.id))}>✕</button></li>)}</ul>}
-        {st.s === "confirm" && <p className="small">{one ? "A imagem vai" : `As ${list.length} imagens vão`} para <b>{st.email}</b>{st.largura ? `, com ${st.largura} × ${Math.round((st.largura * 9) / 16)} pixels` : ""}, com os modelos visíveis e os acabamentos do Tour virtual. O modelo visível vai junto, sem criptografia, e é apagado do servidor no fim.</p>}
-        {st.s === "confirm" && <AskExtras />}
+        <p className="muted small">{list.length ? "Tire do envio as que não quiser, ou abra em tela grande para comparar e escolher." : "Gire o modelo e pare: cada vista em que você parar é guardada aqui. Ou use a câmera, no canto da vista."} <button className="linkish" onClick={() => setHow(true)}>Como funciona</button></p>
+        {list.length > 0 && st.s !== "confirm" && <div className="pic-list">{[false, true].map((mine) => <div key={String(mine)}><Count list={list} mine={mine} />{going.some((x) => x.mine === mine) && <ul>{going.filter((x) => x.mine === mine).map((x, i) => <li key={x.id}><button className="see" aria-label={`Ver a imagem ${i + 1}`} disabled={busy} onClick={() => viewer.current?.setView(x.view.p, x.view.alvo)}><img src={x.thumb} alt={`Imagem ${i + 1}`} />{x.mine && <i title="Foto tirada por você"><Retro /></i>}</button><button className="del" aria-label={`Não enviar a imagem ${i + 1}`} title="Não enviar" disabled={busy} onClick={() => pick(x.id, false)}>✕</button></li>)}</ul>}</div>)}</div>}
+        {list.length > 0 && !busy && <button className="see-all" onClick={() => setPicking(true)}>Ver em tela grande e escolher</button>}
+        {picking && <Chooser list={list.map((x) => ({ ...x, big: x.view.foto }))} choose={pick} drop={(id) => setList((l) => l.filter((x) => x.id !== id))} close={() => setPicking(false)} />}
+        {st.s === "confirm" && <p className="small"><Where n={going.length} to={st.servico} email={st.email} width={st.largura} /></p>}
+        {st.s === "confirm" && <AskExtras map={false} />}
         {st.s === "confirm" && <Agree on={agree} set={setAgree} />}
         {busy && <p className="small" role="status">{st.s === "asking" ? "Conferindo a sua conta…" : st.s === "scene" ? "Preparando a cena. Em modelos grandes, pode levar um minuto…" : `Enviando… ${st.s === "sending" ? st.pct : 0}%`}</p>}
         {st.s === "denied" && <p className="small">Sua conta ainda não tem este recurso.</p>}{st.s === "failed" && <p className="err-text small" role="alert">Não foi possível enviar: {st.error}</p>}
-        <div className="row-btns">{st.s === "confirm" ? <><button className="primary sm" disabled={!list.length || !agree} onClick={() => { setAgree(false); void send(); }}>Enviar pedido</button><button className="ghost-btn" onClick={() => { setAgree(false); setSt({ s: "idle" }); }}>Cancelar</button></>
-          : <><button className="primary sm" disabled={busy || !list.length} onClick={() => void ask()}>{busy ? "Aguarde…" : `Enviar ${one ? "esta imagem" : list.length ? `estas ${list.length} imagens` : "imagens"}…`}</button></>}</div></>}
+        <div className="row-btns">{st.s === "confirm" ? <><button className="primary sm" disabled={!going.length || !agree} onClick={() => { setAgree(false); void send(); }}>Enviar pedido</button><button className="ghost-btn" onClick={() => { setAgree(false); setSt({ s: "idle" }); }}>Cancelar</button></>
+          : <><button className="primary sm" disabled={busy || !going.length} onClick={() => void ask()}>{busy ? "Aguarde…" : `Enviar ${one ? "esta imagem" : going.length ? `estas ${going.length} imagens` : "imagens"}…`}</button></>}</div></>}
     </div>, stage)}
     {page && createPortal(<iframe key={page.id} ref={frame} src={page.src} title="Preparação das imagens" className="shots-page" tabIndex={-1} aria-hidden="true" />, document.body)}
   </>;

@@ -5,7 +5,7 @@ Só precisa do Blender: usa o Python que vem nele.
   blender --background --factory-startup --python trabalhador.py -- config.json --teste   (confere conta e e-mail e sai)"""
 import glob, html, json, math, os, re, secrets, shutil, smtplib, ssl, struct, subprocess, sys, threading, time, traceback, unicodedata, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
 from email.message import EmailMessage
-from email.utils import make_msgid
+from email.utils import make_msgid, parseaddr
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 AQUI = os.path.dirname(os.path.abspath(__file__)); args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -245,6 +245,20 @@ def ouvir(linha, p, t):
         elif w[1] == "pronta":
             s = round(time.time() - t[0], 1); t[1] = False; k = int(w[2]); AGORA["tempos"][str(k)] = s; AGORA["parte"] = 1.0; ficha(p["id"], tempos=AGORA["tempos"]); anotar("imagem", f"Imagem {k} de {p['vistas']} pronta em {tempo(s)}", p, n=k, s=s, largura=p.get("largura"))
 def tempo(s): s = int(round(s)); return f"{s} s" if s < 60 else f"{s // 60} min {s % 60:02d} s" if s < 3600 else f"{s // 3600} h {s % 3600 // 60:02d} min"
+INFORMADO = None  # (o que foi dito ao servidor, quando)
+def informar(n):
+    """O aplicativo mostra, antes do envio, de que e-mail as imagens saem e em que resolução."""
+    global INFORMADO
+    dados = (parseaddr(CF["email"].get("remetente", ""))[1], max(640, min(3840, int(CF.get("largura_maxima") or 3840))), CF.get("garantir_contratada", True) is not False)
+    if INFORMADO and INFORMADO[0] == dados and time.time() - INFORMADO[1] < 3600: return
+    try: n.rpc("informar_computador", p_remetente=dados[0], p_largura=dados[1], p_garante=dados[2]); INFORMADO = (dados, time.time())
+    except RuntimeError as e:
+        INFORMADO = None
+        if getattr(e, "codigo", 0) != 404: diga("  O servidor não aceitou os dados deste computador:", e)  # 404: banco sem a base_11
+def largura_de(p):
+    """Com a base_11, a resolução já vem decidida no pedido, igual à que a pessoa viu ao enviar."""
+    pedida = int(p.get("largura") or CF.get("largura") or 1920); aqui = int(CF.get("largura_maxima") or 3840)
+    return pedida if INFORMADO or CF.get("garantir_contratada", True) is not False else min(pedida, aqui)
 def calcular(p, n):
     global PROCESSO
     d = pasta(p["id"])
@@ -254,7 +268,7 @@ def calcular(p, n):
         try: assinar(p, fotos(p["id"], "previa"), "Captura de tela do modelo 3D"); capturas(p, fotos(p["id"], "previa")); ficha(p["id"], capturas=True)
         except Exception as e: diga("  As capturas não foram enviadas:", e)
     [os.remove(f) for f in fotos(p["id"])]; ficha(p["id"], tempos={}); AGORA["etapa"] = "montando"
-    largura = min(int(p.get("largura") or CF.get("largura") or 1920), int(CF.get("largura_maxima") or 3840)); prog = blender()
+    largura = largura_de(p); prog = blender()
     cmd = [*prog, *([] if prog == [sys.executable] else ["--background", "--factory-startup", "--python-exit-code", "1", "--python"]), os.path.join(AQUI, "render.py"), "--", cena, d, ARQ, str(largura)]
     if AGORA["parar"]: raise Cancelado()
     limite = time.time() + float(CF.get("limite_minutos", 330)) * 60; t = [time.time(), False]; ult = []
@@ -342,6 +356,7 @@ def trabalhar():
                         f = json.load(open(a, encoding="utf-8"))
                         if f.get("estado") == "fazendo": n.rpc("refazer_imagens", p_id=f["id"]); ficha(f["id"], estado="fila")
                 largados = False
+                informar(n)
                 with MUDANDO: fez = atender(n)
                 if avisou: avisou = False; anotar("aviso", "O servidor voltou a responder")
             except KeyboardInterrupt: raise
@@ -384,9 +399,9 @@ def estado():
     fila = [p for p in pedidos if p.get("estado") == "fila"]; livre = shutil.disk_usage(PASTA).free
     return {"agora": agora, "placa": PLACA, "pausa": PAUSA.is_set(), "atual": at, "pedidos": pedidos, "contas": c, "dias": dias, "atividade": hist, "espera": (sum(int(p["vistas"]) for p in fila) * media + (at["falta"] or 0 if at else 0)) if media else None,
             "servidor": {"visto": LISTA["visto"], "erro": LISTA["erro"], "velho": LISTA["velho"]}, "configurado": preenchido(), "livre": livre, "guardar_dias": CF.get("guardar_dias", 30), "sem_pasta": SEM_PASTA, "pasta": PASTA, "windows": os.name == "nt"}
-CAMPOS = {"conta": ("email",), "email": ("servidor", "porta", "usuario", "remetente", "responder", "avisar", "capturas"), "": ("amostras", "clarear", "placa", "largura_maxima", "guardar_dias")}
+CAMPOS = {"conta": ("email",), "email": ("servidor", "porta", "usuario", "remetente", "responder", "avisar", "capturas"), "": ("amostras", "clarear", "placa", "largura_maxima", "guardar_dias", "garantir_contratada")}
 def mostrar_config():
-    r = {"conta": {k: CF["conta"].get(k, "") for k in CAMPOS["conta"]}, "email": {k: CF["email"].get(k, CF["conta"].get("email", "") if k == "capturas" else "") for k in CAMPOS["email"]}, **{k: CF.get(k, {"guardar_dias": 30, "largura_maxima": 3840, "placa": "auto"}.get(k, 0)) for k in CAMPOS[""]}}
+    r = {"conta": {k: CF["conta"].get(k, "") for k in CAMPOS["conta"]}, "email": {k: CF["email"].get(k, CF["conta"].get("email", "") if k == "capturas" else "") for k in CAMPOS["email"]}, **{k: CF.get(k, {"guardar_dias": 30, "largura_maxima": 3840, "placa": "auto", "garantir_contratada": True}.get(k, 0)) for k in CAMPOS[""]}}
     return {**r, "pasta": CF.get("pasta") or "", "pasta_padrao": caminho(""), "tem": {"conta": bool(CF["conta"].get("senha")), "email": bool(CF["email"].get("senha"))}, "iniciar": os.path.exists(atalho()) if os.name == "nt" else False}
 def guardar_config(m):
     global NUVEM
@@ -396,7 +411,7 @@ def guardar_config(m):
     novo["email"]["porta"] = int(num(m["email"].get("porta"), 1, 65535))
     for g in ("conta", "email"):
         if m[g].get("senha"): novo[g]["senha"] = str(m[g]["senha"])
-    novo.update(amostras=int(num(m.get("amostras"), 0, 4096)), clarear=num(m.get("clarear"), -5, 5), placa="cpu" if m.get("placa") == "cpu" else "auto", largura_maxima=int(num(m.get("largura_maxima"), 640, 3840)), guardar_dias=int(num(m.get("guardar_dias"), 0, 3650))); novo.pop("guardar", None); novo.pop("largura", None)
+    novo.update(amostras=int(num(m.get("amostras"), 0, 4096)), clarear=num(m.get("clarear"), -5, 5), placa="cpu" if m.get("placa") == "cpu" else "auto", largura_maxima=int(num(m.get("largura_maxima"), 640, 3840)), guardar_dias=int(num(m.get("guardar_dias"), 0, 3650)), garantir_contratada=bool(m.get("garantir_contratada", True))); novo.pop("guardar", None); novo.pop("largura", None)
     velhos = []
     if "pasta" in m: t = str(m["pasta"] or "").strip().strip('"').strip(); velhos = mudar_pasta(caminho(t)); novo["pasta"] = t
     gravar(ARQ, json.dumps(novo, ensure_ascii=False, indent=2).encode()); ler_config(); NUVEM = None

@@ -69,7 +69,8 @@ Cada conta pode fazer 10 pedidos em 30 dias, um por vez; a equipe não tem limit
 | Campo | Para quê |
 |---|---|
 | `amostras` | Qualidade. `0` escolhe sozinho: 160 com placa de vídeo, 48 sem. |
-| `largura_maxima` | Maior largura calculada neste computador, mesmo que a conta permita mais. |
+| `largura_maxima` | Largura das imagens de quem não contratou uma resolução. |
+| `garantir_contratada` | `true`: quem contratou uma resolução maior recebe a contratada. `false`: ninguém passa de `largura_maxima`. |
 | `clarear` | Clareia (positivo) ou escurece (negativo) todas as imagens. `0.5` já se nota. |
 | `placa` | `auto` ou `cpu`. |
 | `pasta` | Pasta onde as imagens ficam guardadas; vazia, é a `trabalhos`, ao lado do programa. Mude pelo painel, que leva junto o que já existe. |
