@@ -89,7 +89,7 @@ def carta(p, fotos, total, parte=""):
 
 # ---------------------------------------------------------------- metadados das imagens (Exif)
 SITE = "www.projestrutural.com.br"; MERGER = "https://projestrutural.github.io/ifc-merger-fragments/"; TOUR = "https://projestrutural.github.io/ifc-visita-3d/"
-def exif(titulo, nota, quando, lugar=None, campo=None):
+def exif(titulo, nota, quando, lugar=None, campo=None, pavimento=None):
     """O que o Windows, o celular e o Google Fotos leem: aplicativo, endereços e, com o modelo no mapa, latitude, longitude e direção da vista."""
     puro = lambda t: unicodedata.normalize("NFKD", t).encode("ascii", "ignore") + b"\0"; largo = lambda t: t.encode("utf-16-le") + b"\0\0"
     rac = lambda *v: b"".join(struct.pack("<II", round(x * n), n) for x, n in v)
@@ -100,8 +100,8 @@ def exif(titulo, nota, quando, lugar=None, campo=None):
             else: a += struct.pack("<HHII", m, t, n, fora + len(b)); b += d + b"\0" * (len(d) % 2)
         return a + b"\0" * 4 + b
     A = lambda m, t: (m, 2, len(puro(t)), puro(t)); X = lambda m, t: (m, 1, len(largo(t)), largo(t)); hora = time.strftime("%Y:%m:%d %H:%M:%S", time.localtime(quando))
-    texto = f"{nota}. Feita com IFC Merger ({MERGER}) e Tour virtual IFC 3D ({TOUR}). {SITE}"
-    um = [A(0x10E, f"{titulo}. {texto}"), A(0x131, "IFC Merger e Tour virtual IFC 3D"), A(0x132, hora), A(0x13B, f"Projestrutural, {SITE}"), X(0x9C9B, titulo), X(0x9C9C, texto), X(0x9C9D, f"Projestrutural, {SITE}"), X(0x9C9E, "IFC Merger;Tour virtual IFC 3D;Projestrutural;BIM;IFC;renderização"), X(0x9C9F, f"Tour virtual IFC 3D, IFC Merger, {SITE}")]
+    andar = " ".join(str(pavimento or "").replace(";", ",").split())[:100]; texto = (f"Pavimento: {andar}. " if andar else "") + f"{nota}. Feita com IFC Merger ({MERGER}) e Tour virtual IFC 3D ({TOUR}). {SITE}"
+    um = [A(0x10E, f"{titulo}. {texto}"), A(0x131, "IFC Merger e Tour virtual IFC 3D"), A(0x132, hora), A(0x13B, f"Projestrutural, {SITE}"), X(0x9C9B, titulo), X(0x9C9C, texto), X(0x9C9D, f"Projestrutural, {SITE}"), X(0x9C9E, (f"{andar};" if andar else "") + "IFC Merger;Tour virtual IFC 3D;Projestrutural;BIM;IFC;renderização"), X(0x9C9F, f"Tour virtual IFC 3D, IFC Merger, {SITE}")]
     foto = [(0x9000, 7, 4, b"0232"), A(0x9003, hora), A(0x9004, hora), (0x9286, 7, 0, b"UNICODE\0" + texto.encode("utf-16-le"))]; foto[3] = (*foto[3][:2], len(foto[3][3]), foto[3][3])
     if campo and 1 < campo < 170: foto.append((0xA405, 3, 1, struct.pack("<H", round(12 / math.tan(math.radians(campo) / 2)))))
     gps = []
@@ -127,7 +127,7 @@ def assinar(p, l, nota):
     for f in l:
         try:
             k = int(re.search(r"-(\d+)\.jpg$", f)[1]) - 1; x = v[k] if k < len(v) else {}
-            gravar(f, com_exif(open(f, "rb").read(), exif(" ".join(str(p["titulo"]).split())[:200], nota, time.time(), x.get("lugar"), x.get("campo"))))
+            gravar(f, com_exif(open(f, "rb").read(), exif(" ".join(str(p["titulo"]).split())[:200], nota, time.time(), x.get("lugar"), x.get("campo"), x.get("pavimento"))))
         except Exception as e: diga("  Sem os metadados:", e)  # a imagem vale mais do que eles
 
 # ---------------------------------------------------------------- o que aconteceu (fica neste computador, em trabalhos/)
@@ -186,7 +186,7 @@ def previas(cena, saida):
                 if len(b) > 420_000_000: raise ValueError("cena grande demais")
         ate(12)
         if b[:4] != b"IFCF": raise ValueError("formato desconhecido")
-        k = int.from_bytes(b[8:12], "little"); ate(12 + k); h = json.loads(bytes(b[12:12 + k])); q = 0; gravar(os.path.join(saida, "vistas.json"), json.dumps([{"lugar": v.get("lugar"), "campo": v.get("campo")} for v in h["vistas"][:24]]).encode())
+        k = int.from_bytes(b[8:12], "little"); ate(12 + k); h = json.loads(bytes(b[12:12 + k])); q = 0; gravar(os.path.join(saida, "vistas.json"), json.dumps([{"lugar": v.get("lugar"), "campo": v.get("campo"), "pavimento": v.get("pavimento")} for v in h["vistas"][:24]]).encode())
         for i, v in enumerate(h["vistas"][:24]):
             if not v.get("previa"): continue
             de, t = (int(x) for x in v["previa"]); de += 12 + k; ate(de + t); x = bytes(b[de:de + t])

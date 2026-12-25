@@ -36,7 +36,7 @@ export interface TourModel {
 /** A view of the merger: metres of the files in three's axes (x, z, −y); `campo` = vertical field in degrees; `corte` = section box in IFC axes. */
 export interface PhotoView { p: [number, number, number]; alvo: [number, number, number]; campo: number; corte?: { min: [number, number, number]; max: [number, number, number] }; /** the view as it was on the screen, to compare */ foto?: Blob }
 /** What to write on the realistic pictures: name of the project, small plan with the place of the view, name of the floor. */
-export interface Extras { nome: boolean; mapa: boolean; pavimento: boolean }
+export interface Extras { nome: boolean; mapa: boolean; pavimento: boolean; /** latitude and longitude inside the file, when the building is on the map */ local?: boolean }
 export interface Tour {
   v: number; id: string; made: number; state: "preparing" | "ready" | "failed"; error?: string;
   /** not a visit: only packs the scene for pictures of these views, chosen in the merger */ photos?: PhotoView[]; /** written on those pictures */ legenda?: Extras;

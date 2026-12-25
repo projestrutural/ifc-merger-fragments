@@ -16,16 +16,16 @@ export const About = () => <>
     <li>Aqui você confere todas, escolhe quais enviar e exclui as que não quer. <b>Nada sai deste aparelho antes de você clicar em Enviar pedido.</b></li>
     <li>Após sua aprovação, as imagens serão enviadas para o e-mail <b>imagens@projestrutural.com.br</b> na forma como foram capturadas, e você receberá um retorno por e-mail com as mesmas imagens renderizadas, para utilizar da forma que preferir. Dependendo da fila, isso leva de alguns minutos a algumas horas.</li>
   </ol>
-  <p className="note"><b>As imagens não são privadas.</b> Elas e o modelo 3D visível vão para um servidor e são processados <b>sem criptografia</b>. Durante o processamento e a otimização, outras pessoas podem vê-las, e elas <b>podem ser usadas na divulgação do aplicativo</b>. Só envie se você concorda com isso e tem autorização para mostrar o projeto. O modelo é apagado do servidor no fim. Se o modelo estiver posicionado no mapa, os arquivos das imagens levam nos metadados a latitude e a longitude de cada vista.</p>
+  <p className="note"><b>As imagens não são privadas.</b> Elas e o modelo 3D visível vão para um servidor e são processados <b>sem criptografia</b>. Durante o processamento e a otimização, outras pessoas podem vê-las, e elas <b>podem ser usadas na divulgação do aplicativo</b>. Só envie se você concorda com isso e tem autorização para mostrar o projeto. O modelo é apagado do servidor no fim. Se o modelo estiver posicionado no mapa, os arquivos das imagens levam nos metadados a latitude e a longitude de cada vista; você pode desligar isso antes de enviar.</p>
   <p>Durante a fase de desenvolvimento do aplicativo, esse recurso será <b>gratuito para até 24 imagens</b>. Após o lançamento oficial do aplicativo, haverá uma modalidade de cobrança por quantidade de imagens e por resolução final do arquivo.</p>
   <p>É preciso entrar com a sua conta.</p>
 </>;
 /** Without this box nobody sends anything; it starts empty at each request. */
 export const Agree = ({ on, set }: { on: boolean; set: (on: boolean) => void }) => <label className="agree"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} /><span><b>Concordo:</b> as imagens não são privadas, podem ser vistas por outras pessoas durante o processamento e usadas na divulgação do aplicativo. Tenho autorização para mostrar este projeto.</span></label>;
-type Extras = { nome: boolean; mapa: boolean; pavimento: boolean };
-const KEEP = "ifm-imagens-legenda", ASKED: [keyof Extras, string][] = [["nome", "Nome do projeto"], ["mapa", "Minimapa com a posição da vista"], ["pavimento", "Nome do pavimento, nas vistas internas"]];
-/** What to write on the pictures. Nothing at first; the last answer comes already marked. */
-export const extras = (): Extras => { try { const x = JSON.parse(localStorage.getItem(KEEP) ?? "{}") as Partial<Extras>; return { nome: !!x.nome, mapa: !!x.mapa, pavimento: !!x.pavimento }; } catch { return { nome: false, mapa: false, pavimento: false }; } };
+type Extras = { nome: boolean; mapa: boolean; pavimento: boolean; local: boolean };
+const KEEP = "ifm-imagens-legenda", ASKED: [keyof Extras, string][] = [["nome", "Nome do projeto"], ["mapa", "Minimapa com a posição da vista"], ["pavimento", "Nome do pavimento, nas vistas internas"], ["local", "Localização do projeto nos dados do arquivo, se ele estiver no mapa"]];
+/** What goes with the pictures: at first nothing written on them, and the place in the file. The last answer comes already marked. */
+export const extras = (): Extras => { try { const x = JSON.parse(localStorage.getItem(KEEP) ?? "{}") as Partial<Extras>; return { nome: !!x.nome, mapa: !!x.mapa, pavimento: !!x.pavimento, local: x.local !== false }; } catch { return { nome: false, mapa: false, pavimento: false, local: true }; } };
 export function AskExtras() {
   const [x, setX] = useState(extras);
   return <fieldset className="extras"><legend>Incluir nas imagens?</legend>{ASKED.map(([k, t]) => <label key={k}><input type="checkbox" checked={x[k]} onChange={(e) => { const n = { ...x, [k]: e.target.checked }; setX(n); try { localStorage.setItem(KEEP, JSON.stringify(n)); } catch { /* private mode */ } }} />{t}</label>)}</fieldset>;
