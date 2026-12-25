@@ -416,12 +416,12 @@ class Pagina(BaseHTTPRequestHandler):
     def meu(s): return s.headers.get("Host", "") in (f"127.0.0.1:{PORTA}", f"localhost:{PORTA}")  # nenhuma página da internet chega aqui por outro nome
     def do_GET(s):
         if not s.meu(): return s.mandar({"erro": "endereço"}, cod=403)
-        c = s.path.split("?")[0]; m = re.fullmatch(r"/img/([0-9a-f]{32})/((?:previa|imagem)-\d{1,2}\.jpg)", c)
+        c = s.path.split("?")[0]; m = re.fullmatch(r"/img/([0-9a-f]{32})/((?:previa|imagem|mini)-\d{1,2}\.jpg)", c)
         if c == "/": return s.mandar(open(os.path.join(AQUI, "painel.html"), encoding="utf-8").read().replace("%CHAVE%", CHAVE).encode(), "text/html")
         if c == "/quem": return s.mandar({"central": True})
         if s.headers.get("X-Central") != CHAVE and not m: return s.mandar({"erro": "recarregue a página"}, cod=403)
         if m:
-            a = os.path.join(pasta(m[1]), m[2])
+            a = os.path.join(pasta(m[1]), m[2]); a = a if os.path.exists(a) else os.path.join(pasta(m[1]), m[2].replace("mini-", "imagem-"))  # as de antes não têm miniatura
             return s.mandar(open(a, "rb").read(), "image/jpeg", guarda=True) if os.path.exists(a) else s.mandar({"erro": "não há"}, cod=404)
         if c == "/api/estado": return s.mandar(estado())
         if c == "/api/config": return s.mandar(mostrar_config())

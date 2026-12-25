@@ -257,6 +257,10 @@ def medir():
     """Uma prova pequena diz quanta luz há na vista; a exposição sai dela, dentro e fora do prédio."""
     p = os.path.join(saida, "prova.exr"); r.resolution_x, r.resolution_y = 192, 108; cy.samples = 24; cy.use_denoising = False; r.image_settings.file_format = "OPEN_EXR"; r.filepath = p; bpy.ops.render.render(write_still=True)
     im = bpy.data.images.load(p); a = np.empty(192 * 108 * 4, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im); os.remove(p); l = a.reshape(-1, 4)[:, :3] @ np.array([.2126, .7152, .0722]); l = np.clip(l, 1e-3, np.percentile(l, 97)); return float(np.clip(math.log2(.34 / math.exp(np.mean(np.log(l)))), -5, 6))
+def miniatura(de, para):
+    """Cópia pequena para a galeria do painel. Sem ela, o painel mostra a grande."""
+    try: im = bpy.data.images.load(de); im.scale(480, max(1, round(480 * im.size[1] / im.size[0]))); im.file_format = "JPEG"; im.save(filepath=para, quality=85); bpy.data.images.remove(im)
+    except Exception as e: print("sem miniatura:", e)
 def legendar(base, png, destino):
     """Põe sobre a imagem pronta o que a pessoa pediu: nome do projeto, pavimento e minimapa (legenda.ts)."""
     def abrir(p):
@@ -284,4 +288,5 @@ for n, v in enumerate(H["vistas"][:24]):
     r.resolution_x, r.resolution_y = largura, altura; cy.samples = amostras; cy.adaptive_threshold = .02 if placa else .04; cy.use_denoising = True; final = os.path.join(saida, f"imagem-{n + 1}.jpg"); q = v.get("legenda"); r.image_settings.file_format = "PNG" if q else "JPEG"; r.image_settings.quality = 95; r.filepath = os.path.join(saida, "sem-legenda.png") if q else final; bpy.ops.render.render(write_still=True)
     if q: legendar(r.filepath, ler(q[0], q[1], np.uint8).tobytes(), final)
     for o in gente: me = o.data; bpy.data.objects.remove(o); bpy.data.meshes.remove(me)
+    miniatura(final, os.path.join(saida, f"mini-{n + 1}.jpg"))
     aviso("pronta", n + 1, "exposição", round(e, 2))

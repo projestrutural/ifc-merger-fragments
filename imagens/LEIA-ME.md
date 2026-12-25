@@ -52,6 +52,8 @@ select merger.liberar_premium('pessoa@exemplo.com', false, false, true, 3840);  
 
 **Por enquanto o recurso é gratuito** para toda conta com e-mail confirmado. Para voltar a liberar pessoa por pessoa, com o comando acima: `update merger.config set valor = '0' where chave = 'imagens_gratis';`
 
+A aba **Galeria** mostra as imagens originais e as renderizadas, separadas por usuário e por envio. Só aparece o que ainda está guardado neste computador: para nunca apagar, ponha 0 em "Guardar as imagens aqui por (dias)".
+
 Os arquivos são numerados por conta: `imagem-0001.jpg`, `imagem-0002.jpg`… O número segue de um pedido para o outro e diz quantas imagens a pessoa já recebeu (`merger.contas.imagens_prontas`).
 
 Se a pessoa pediu, a imagem sai com o nome do projeto, o pavimento e o minimapa (vêm prontos no pedido e são colocados por cima no fim). Quando o projeto tem lugar no mapa, os prédios vizinhos do OpenStreetMap entram como volumes, com o crédito obrigatório no canto; não apague esse crédito.
