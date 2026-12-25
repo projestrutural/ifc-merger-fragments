@@ -15,7 +15,7 @@ import { sha256Of } from "../lib/sha256";
 import { downloadBlob } from "../lib/download";
 import { leanOf, type LeanInfo } from "../lib/lean";
 import { api, downloadFile, uploadFile, type Access, type FileRef } from "./api";
-import { ownLinks, saveOwnLinks, type Created, type OwnLink } from "./ShareDialog";
+import { keepPin, ownLinks, saveOwnLinks, type Created, type OwnLink } from "./ShareDialog";
 import { useServer } from "./context";
 import type { TourHook, TourPart } from "./useTour";
 import type { TexParts } from "../Textures";
@@ -131,7 +131,7 @@ export function useShare(a: Args) {
     await openScene();
     const r = await srv.team<{ id: string; pin: string; chave: string; dono: string; expira: string }>(`links/${c}/apresentar`, {});
     const s: LiveSession = { code: c, ...r, sessao: newSession(), ...(projectId ? { projeto: projectId } : {}) };
-    storeLive(s); setLive(s);
+    storeLive(s); setLive(s); keepPin(c, s.pin, s.expira);
     ar.current.say(`📡 Apresentação iniciada. Código de acesso: ${r.pin} (vale 12 horas). Envie por outro meio, não junto com o link.`, "ok");
     return s;
   };
@@ -140,7 +140,7 @@ export function useShare(a: Args) {
     const r = await api<{ id: string; chave: string; expira: string }>(`links/${c}/entrar`, { pin });
     const s: LiveSession = { code: c, ...r, sessao: newSession() }; storeLive(s); setLive(s);
   };
-  const endLive = useCallback(() => setLive((s) => { if (s) dropLive(s.code); return null; }), []);
+  const endLive = useCallback(() => setLive((s) => { if (s) { dropLive(s.code); if (s.dono) keepPin(s.code); } return null; }), []);
   const remove = async (l: OwnLink) => {
     try { await api(`links/${l.code}/apagar`, { apagar: l.del }); } catch (e) { if ((e as { status?: number }).status !== 404) throw e; } // already gone
     saveOwnLinks(ownLinks().filter((o) => o.code !== l.code)); ar.current.say("🗑️ Link apagado.");

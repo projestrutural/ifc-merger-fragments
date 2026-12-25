@@ -975,7 +975,7 @@ export default function App() {
         {help && <HelpOverlay onClose={() => setHelp(false)} />}
       </main>
       {sendLink && share.info && <SendLinkDialog info={share.info} file={sendLink} onCreate={(step) => share.createFileLink(sendLink.bytes, sendLink.name, step)} onClose={() => setSendLink(null)} />}
-      {shareOpen && share.info && <ShareDialog info={share.info} count={models.filter((m) => m.frag).length} left={models.filter((m) => m.status === WAIT3D).length} busy={busy || models.some((m) => m.status !== "" && m.status !== WAIT3D && m.status !== "Falhou")} onClose={() => setShareOpen(false)}
+      {shareOpen && share.info && <ShareDialog pinOf={(c) => findLive((s) => s.code === c && !!s.pin) as { pin?: string; expira: string } | null} info={share.info} count={models.filter((m) => m.frag).length} left={models.filter((m) => m.status === WAIT3D).length} busy={busy || models.some((m) => m.status !== "" && m.status !== WAIT3D && m.status !== "Falhou")} onClose={() => setShareOpen(false)}
         noIfc={models.some((m) => m.lean)} onCreate={(step, live, ifc) => share.create(step, live, project.id, ifc)} onDelete={share.remove} />}
       {projOpen && (
         <ProjectsDialog onSaveCopy={share.code ? () => saveCopy(project.title) : undefined} current={project.id} busy={busy} onClose={() => setProjOpen(false)}

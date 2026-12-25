@@ -4,20 +4,24 @@ import { useEffect, useState } from "react";
 import { copyText, type ServerInfo } from "./api";
 import { AccountLine, granted, NO_LINKS, noLinksLeft, useServer } from "./context";
 
-export interface OwnLink { code: string; del: string; title: string; made: string; expires: string; /** made inside the Tour virtual: opens straight in it */ tour?: boolean }
+export interface OwnLink { code: string; del: string; title: string; made: string; expires: string; /** made inside the Tour virtual: opens straight in it */ tour?: boolean; /** access code of the last presentation; the server keeps only its digest */ pin?: string; pinExpires?: string }
 export interface Created { link: OwnLink; pin?: string; pinExpires?: string }
 const KEY = "ifm-links";
 export const ownLinks = (): OwnLink[] => { try { return (JSON.parse(localStorage.getItem(KEY) ?? "[]") as OwnLink[]).filter((l) => Date.parse(l.expires) > Date.now()); } catch { return []; } };
 export const saveOwnLinks = (l: OwnLink[]) => { try { localStorage.setItem(KEY, JSON.stringify(l)); } catch { /* private mode */ } };
+export const keepPin = (code: string, pin?: string, pinExpires?: string) => saveOwnLinks(ownLinks().map((l) => (l.code === code ? { ...l, pin, pinExpires } : l)));
 export const linkUrl = (code: string, info: ServerInfo, tour?: boolean) => { const u = new URL(info.enderecoPublico ? `${info.enderecoPublico}/` : new URL(".", document.baseURI).href); u.searchParams.set("v", code); if (tour) u.searchParams.set("tour", "1"); return u.href; };
 const day = (d: string) => new Date(d).toLocaleDateString("pt-BR");
 export const hour = (d: string) => new Date(d).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
+/** "às 11:37", with the day when it is not today. */
+const until = (d: string) => `${new Date(d).toDateString() === new Date().toDateString() ? "" : `${new Date(d).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}, `}${hour(d)}`;
 export function CopyButton({ text, label, primary }: { text: string; label: string; primary?: boolean }) {
   const [st, setSt] = useState<"" | "ok" | "fail">("");
   return <button className={primary ? "primary sm" : "ghost-btn"} onClick={() => void copyText(text).then((ok) => { setSt(ok ? "ok" : "fail"); setTimeout(() => setSt(""), 1800); })}>{st === "ok" ? "✓ Copiado" : st === "fail" ? "Selecione e copie" : label}</button>;
 }
-export default function ShareDialog({ info, count, left, busy: appBusy, onCreate, onDelete, onClose, noIfc }: {
+export default function ShareDialog({ info, count, left, busy: appBusy, onCreate, onDelete, onClose, noIfc, pinOf }: {
+  /** code still held by this tab, for links made before the list kept it */ pinOf: (code: string) => { pin?: string; expira: string } | null;
   info: ServerInfo; count: number; /** models still without 3D, which stay out */ left: number; busy: boolean;
   onCreate: (step: (m: string) => void, live: boolean, ifc: boolean) => Promise<Created>; /** some model has no IFC here (it came by link) */ noIfc: boolean; onDelete: (l: OwnLink) => Promise<void>; onClose: () => void;
 }) {
@@ -58,12 +62,19 @@ export default function ShareDialog({ info, count, left, busy: appBusy, onCreate
           <div className="share-url"><input readOnly value={url} aria-label="Link" onFocus={(e) => e.currentTarget.select()} /><CopyButton primary text={url} label="Copiar link" /></div>
           <p className="muted small">Vale até {day(made.link.expires)}.</p>
           {made.pin && <div className="pin-box"><span className="muted small">Código de acesso da apresentação</span><b className="pin" data-testid="share-pin">{made.pin}</b><CopyButton text={made.pin} label="Copiar código" />
-            <span className="muted small">Envie o código por outro meio (WhatsApp, e-mail, mensagem privada). Quem tem só o link não entra.{made.pinExpires ? ` Vale até ${hour(made.pinExpires)}.` : ""}</span></div>}
+            <span className="muted small">Envie o código por outro meio (WhatsApp, e-mail, mensagem privada). Quem tem só o link não entra.{made.pinExpires ? ` Vale até ${until(made.pinExpires)}.` : ""} Ele continua nesta janela enquanto valer.</span></div>}
           <div className="row-btns"><button className="ghost-btn danger" disabled={busy} onClick={() => void del(made.link)}>Apagar link</button>{!spent && <button className="ghost-btn" disabled={busy} onClick={() => setMade(null)}>Criar outro</button>}</div>
         </>}
         {err && <p role="alert" className="err-text small">{err}</p>}
-        {others.length > 0 && <div className="own-links"><b className="small">Links criados neste navegador</b>{others.map((l) => <div key={l.code} className="own-link"><span className="txt"><span title={l.title}>{l.title}</span><small className="muted">criado {day(l.made)} · vale até {day(l.expires)}</small></span><CopyButton text={linkUrl(l.code, info, l.tour)} label="Copiar" /><button className="ghost-btn danger" disabled={busy} onClick={() => void del(l)}>Apagar</button></div>)}</div>}
+        {others.length > 0 && <div className="own-links"><b className="small">Links criados neste navegador</b>{others.map((l) => <div key={l.code} className="own-link"><span className="txt"><span title={l.title}>{l.title}</span><small className="muted">criado {day(l.made)} · vale até {day(l.expires)}</small></span><CopyButton text={linkUrl(l.code, info, l.tour)} label="Copiar" /><button className="ghost-btn danger" disabled={busy} onClick={() => void del(l)}>Apagar</button><Access l={l} pinOf={pinOf} info={info} /></div>)}</div>}
       </div>
     </div>
   );
+}
+/** Second line of a link: the code of its presentation, or the way to start one. */
+function Access({ l, pinOf, info }: { l: OwnLink; pinOf: (code: string) => { pin?: string; expira: string } | null; info: ServerInfo }) {
+  if (l.title.startsWith("📤")) return null; // "Enviar…": only a file to download
+  const held = l.pin && l.pinExpires ? { pin: l.pin, expira: l.pinExpires } : pinOf(l.code);
+  if (held?.pin && Date.parse(held.expira) > Date.now()) return <div className="own-pin"><span>📡 Código de acesso <b>{held.pin}</b> <small className="muted">vale até {until(held.expira)}</small></span><CopyButton text={held.pin} label="Copiar" /></div>;
+  return <div className="own-pin"><small className="muted">Sem código de apresentação neste navegador.</small><a className="ghost-btn" target="_blank" rel="noopener" href={`${linkUrl(l.code, info)}&apresentar=1`}>Gerar código</a></div>;
 }

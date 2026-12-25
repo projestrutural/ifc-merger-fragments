@@ -19,7 +19,7 @@ export default function LiveBar({ tour, share, inputs, selKey, setCamera, getSel
   say: (t: string, k?: "ok" | "warn" | "err") => void; /** creator only: the presentation ended */ onEnded: () => void;
 }) {
   const s = share.live, code = share.code ?? s?.code;
-  const [dialog, setDialog] = useState<null | "join" | "room">(null);
+  const [dialog, setDialog] = useState<null | "join" | "room">(() => (new URLSearchParams(location.search).has("apresentar") ? "join" : null)); // "Gerar código", in Compartilhar
   // A link opened while its presentation is running asks for the access code at once.
   const askedPin = useRef(false);
   useEffect(() => { if (share.liveRunning && !s && !askedPin.current) { askedPin.current = true; setDialog("join"); } }, [share.liveRunning, s]);
