@@ -12,6 +12,8 @@ export interface Model {
   awaitIfc?: boolean;
   /** Came by a share link, which carries only the 3D: `ifc` is empty, and this is what was read from it before sending. */
   lean?: LeanInfo;
+  /** Received with the 3D while the IFC of the link is still coming: the Tour virtual does not wait for it. */
+  hints?: LeanInfo["hints"];
 }
 export const fmtN = (n: number) => (Math.round(n * 1000) / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 

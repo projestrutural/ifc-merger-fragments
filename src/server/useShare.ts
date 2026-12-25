@@ -183,7 +183,7 @@ export function useShare(a: Args) {
     try {
       const frag = await receive(sm.frag, access, (pct) => x.patch(id, { pct }));
       const metaBlob = sm.meta ? await downloadFile(sm.meta, access) : undefined, got = metaBlob ? JSON.parse(await metaBlob.text()) as ElementMeta[] | LeanFile : undefined, meta = Array.isArray(got) ? got : got?.meta;
-      const lean = old ? undefined : (got && !Array.isArray(got) ? got.info : { hints: { doors: {}, site: {} }, storeys: [], elev: null }), more = { ...(meta ? { meta } : {}), ...(lean ? { lean } : {}) };
+      const lean = old ? undefined : (got && !Array.isArray(got) ? got.info : { hints: { doors: {}, site: {} }, storeys: [], elev: null }), more = { ...(meta ? { meta } : {}), ...(lean ? { lean } : {}), ...(old && got && !Array.isArray(got) ? { hints: got.info.hints } : {}) };
       known.current.set(id, { frag, sha: sm.sha, fragSha: sm.frag, ...(sm.meta ? { metaSha: sm.meta, metaBlob } : {}), up: true });
       x.patch(id, { frag, status: "Abrindo", pct: undefined, ...more });
       await ar.current.show({ ...m, frag, ...more }, new Uint8Array(await frag.arrayBuffer()), first);

@@ -30,7 +30,7 @@ export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => T
       const all = ar.current.modelsRef.current, models: TourModel[] = [];
       if (direct) models.push(...await direct());
       else if (r.list) for (const x of r.list) { const m = all.find((y) => y.id === x.model); if (m?.frag) models.push({ name: m.name, size: m.size, frag: m.frag, placement: x.placement, filters: x.filters, hints: x.hints, layer: x.camada }); }
-      else { await ar.current.ensureIfc(); for (const m of ar.current.modelsRef.current.filter((y) => y.visible && y.frag)) models.push(await pack(m)); }
+      else { if (ar.current.modelsRef.current.some((m) => m.visible && m.awaitIfc && !m.hints)) await ar.current.ensureIfc(); /* only old links lack the hints */ for (const m of ar.current.modelsRef.current.filter((y) => y.visible && y.frag)) models.push(await pack(m)); }
       if (cur.current?.id !== r.id) return;
       packed.current = { id: r.id, models, ids: r.list ? r.list.map((x) => x.model) : ar.current.modelsRef.current.filter((y) => y.visible && y.frag).map((m) => m.id) };
       await putTour({ ...base, state: "ready", models }); await dropOtherTours(r.id);
