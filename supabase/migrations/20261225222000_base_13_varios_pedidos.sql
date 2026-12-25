@@ -1,8 +1,14 @@
 -- Uma conta pode fazer outro pedido sem esperar o anterior ficar pronto, dentro do limite de 30 dias. A janela de capturas mostra quantos envios a conta já fez, quantos restam e quando volta a poder enviar.
+-- O período de 30 dias começa no primeiro envio; no fim dele o limite volta inteiro, de uma vez.
+alter table merger.contas add column imagens_desde timestamptz;
+comment on column merger.contas.imagens_desde is 'Primeiro envio de imagens do período de 30 dias em curso.';
+update merger.contas c set imagens_desde = p.d from (select uid, min(criado) as d from merger.pedidos where estado in ('fila', 'fazendo', 'pronto') and criado > now() - interval '30 days' group by uid) p where p.uid = c.uid;
+insert into merger.contas (uid, email, limite_links, imagens_desde) select p.uid, min(p.email), coalesce(merger.cfg('links_por_conta'), 1), min(p.criado) from merger.pedidos p where p.uid is not null and p.estado in ('fila', 'fazendo', 'pronto') and p.criado > now() - interval '30 days' group by p.uid on conflict (uid) do nothing;
 create function merger.envios_de(u uuid) returns jsonb language sql stable security definer set search_path = '' as $$
-  with p as (select criado, estado from merger.pedidos where uid = u and estado in ('fila', 'fazendo', 'pronto') and criado > now() - interval '30 days'), l as (select merger.cfg('imagens_por_mes')::int as n)
-  select jsonb_build_object('usados', (select count(*) from p), 'limite', case when not merger.eh_equipe() then l.n end, 'andamento', (select count(*) from merger.pedidos where uid = u and estado in ('fila', 'fazendo')),
-    'volta', case when not merger.eh_equipe() and (select count(*) from p) >= l.n then (select extract(epoch from criado + interval '30 days') from p order by criado desc offset greatest(l.n - 1, 0) limit 1) end) from l $$;
+  with c as (select imagens_desde as desde from merger.contas where uid = u and imagens_desde > now() - interval '30 days'),
+    p as (select count(*) as n from merger.pedidos where uid = u and estado in ('fila', 'fazendo', 'pronto') and criado >= coalesce((select desde from c), now() - case when merger.eh_equipe() then interval '30 days' else interval '0' end))
+  select jsonb_build_object('usados', p.n, 'limite', case when not merger.eh_equipe() then merger.cfg('imagens_por_mes')::int end, 'andamento', (select count(*) from merger.pedidos where uid = u and estado in ('fila', 'fazendo')),
+    'volta', case when p.n > 0 then (select extract(epoch from desde + interval '30 days') from c) end) from p $$;
 revoke execute on function merger.envios_de(uuid) from public, anon, authenticated;
 create or replace function public.minha_conta() returns jsonb language sql stable security definer set search_path = '' as $$
   select jsonb_build_object('equipe', merger.eh_equipe(), 'diasLink', merger.cfg('dias_link'), 'limiteArquivoMB', merger.cfg('limite_arquivo_mb'), 'email', (select email from auth.users where id = auth.uid()),
@@ -24,7 +30,10 @@ declare quem uuid := merger.exige_conta(); n text := merger.codigo(); e text; la
   if p_grupo is not null and (p_link is null or p_grupo !~ '^[0-9a-f]{16,64}$' or not merger.vistas_validas(p_det, p_vistas)) or (p_sem is not null and (p_grupo is null or cardinality(p_sem) <> p_vistas)) then perform merger.erro(400, 'As vistas do pedido vieram inválidas.'); end if;
   perform pg_advisory_xact_lock(hashtext('pedido ' || quem::text));
   delete from merger.pedidos where uid = quem and estado = 'enviando';
-  if not merger.eh_equipe() and (select count(*) from merger.pedidos where uid = quem and estado <> 'falhou' and criado > now() - interval '30 days') >= merger.cfg('imagens_por_mes') then perform merger.erro(409, format('Sua conta já fez os %s pedidos dos últimos 30 dias.', merger.cfg('imagens_por_mes'))); end if;
+  if exists (select 1 from merger.contas c where c.uid = quem and c.imagens_desde > now() - interval '30 days' and exists (select 1 from merger.pedidos q where q.uid = quem and q.estado <> 'falhou' and q.criado >= c.imagens_desde)) then
+    if not merger.eh_equipe() and (select count(*) from merger.pedidos q join merger.contas c on c.uid = q.uid where q.uid = quem and q.estado <> 'falhou' and q.criado >= c.imagens_desde) >= merger.cfg('imagens_por_mes') then
+      perform merger.erro(409, format('Sua conta já fez os %s envios deste período. O limite será restaurado em %s.', merger.cfg('imagens_por_mes'), (select to_char((imagens_desde + interval '30 days') at time zone 'America/Sao_Paulo', 'DD/MM/YYYY "às" HH24:MI') from merger.contas where uid = quem))); end if;
+  else insert into merger.contas (uid, email, limite_links, imagens_desde) select quem, u.email, coalesce(merger.cfg('links_por_conta'), 1), now() from auth.users u where u.id = quem on conflict (uid) do update set imagens_desde = now(); end if;
   if (select coalesce(sum(tamanho), 0) from merger.pedidos where estado in ('enviando', 'fila', 'fazendo')) + p_tamanho > merger.cfg('imagens_fila_mb') * 1048576 then perform merger.erro(507, 'Há muitos pedidos na fila agora. Tente de novo mais tarde.'); end if;
   select email into e from auth.users where id = quem; larg := merger.largura_da_conta(quem);
   insert into merger.pedidos (id, uid, email, titulo, link, vistas, tamanho, largura, aceite) values (n, quem, e, coalesce(nullif(left(trim(p_titulo), 200), ''), 'Projeto'), p_link, p_vistas, p_tamanho, larg, now());

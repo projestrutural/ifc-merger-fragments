@@ -71,7 +71,7 @@ Cada arquivo leva metadados (Exif): nome do projeto, pavimento nas vistas intern
 
 A resolução é de cada conta: de 1280 a 3840 pixels de largura. Sem dizer, vale `imagens_largura` de `merger.config` (1920); a equipe usa 3840. Em 3840, cada imagem leva cerca de quatro vezes o tempo de 1920. Muitas imagens grandes seguem em mais de um e-mail.
 
-Cada conta pode fazer 10 pedidos em 30 dias, sem precisar esperar o anterior ficar pronto; a equipe não tem limite por mês. Mude em `merger.config`: `imagens_por_mes`, `imagens_mb` (tamanho da cena) e `imagens_fila_mb` (fila inteira).
+Cada conta pode fazer 10 pedidos a cada 30 dias (o período começa no primeiro pedido e, no fim, o limite volta inteiro), sem precisar esperar o anterior ficar pronto; a equipe não tem limite por mês. Mude em `merger.config`: `imagens_por_mes`, `imagens_mb` (tamanho da cena) e `imagens_fila_mb` (fila inteira).
 
 ## Ajustes do config.json
 
