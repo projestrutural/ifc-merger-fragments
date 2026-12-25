@@ -130,7 +130,7 @@ export class Cloud {
   }
   /** Asks for the realistic pictures: the scene goes to a bucket of its own and stays there only until they are ready. */
   async pictures(scene: Blob, title: string, views: number, link: string | null, onPct: (pct: number) => void): Promise<string> {
-    const r = await this.rpc<{ id: string; arquivo: string; email: string }>("pedir_imagens", { p_titulo: title, p_vistas: views, p_tamanho: scene.size, p_link: link }, this.team), token = await this.token(this.team);
+    const r = await this.rpc<{ id: string; arquivo: string; email: string }>("pedir_imagens", { p_titulo: title, p_vistas: views, p_tamanho: scene.size, p_link: link, p_aceite: true }, this.team), token = await this.token(this.team);
     const st = await new Promise<number>((ok) => {
       const x = new XMLHttpRequest(); x.open("POST", `${this.c.url}/storage/v1/object/imagens/${r.arquivo}`);
       x.setRequestHeader("Authorization", `Bearer ${token}`); x.setRequestHeader("apikey", this.c.chave); x.setRequestHeader("Content-Type", "application/octet-stream");

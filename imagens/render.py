@@ -271,6 +271,6 @@ for n, v in enumerate(H["vistas"][:24]):
             if q and not f.is_linked: t.links.new(t.nodes["costas"].outputs["Backfacing"], f)
             elif not q and f.is_linked: t.links.remove(f.links[0]); f.default_value = 0
     sc.view_settings.exposure = 0; sc.view_settings.exposure = e = medir() + float(CF.get("clarear") or 0); aviso("calculando", n + 1)
-    r.resolution_x, r.resolution_y = largura, altura; cy.samples = amostras; cy.adaptive_threshold = .02 if placa else .04; cy.use_denoising = True; r.image_settings.file_format = "JPEG"; r.image_settings.quality = 92; r.filepath = os.path.join(saida, f"imagem-{n + 1}.jpg"); bpy.ops.render.render(write_still=True)
+    r.resolution_x, r.resolution_y = largura, altura; cy.samples = amostras; cy.adaptive_threshold = .02 if placa else .04; cy.use_denoising = True; r.image_settings.file_format = "JPEG"; r.image_settings.quality = 95; r.filepath = os.path.join(saida, f"imagem-{n + 1}.jpg"); bpy.ops.render.render(write_still=True)
     for o in gente: me = o.data; bpy.data.objects.remove(o); bpy.data.meshes.remove(me)
     aviso("pronta", n + 1, "exposição", round(e, 2))

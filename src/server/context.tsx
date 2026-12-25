@@ -22,7 +22,7 @@ const landed = (() => {
   history.replaceState(null, "", location.pathname + location.search);
   return error ? { type: "error" as const } : type === "recovery" ? { type, acesso: q.get("access_token")!, renova: q.get("refresh_token") ?? "" } : { type: "signup" as const };
 })();
-const PREMIUM: Record<Premium, string> = { ifc: "Incluir o arquivo IFC no link", unreal: "O Tour virtual com o Unreal Engine", imagens: "Fotografar e receber imagens realistas por e-mail" };
+const PREMIUM: Record<Premium, string> = { ifc: "Incluir o arquivo IFC no link", unreal: "O Tour virtual com o Unreal Engine", imagens: "Fotografar e receber imagens fotorrealistas por e-mail" };
 /** The office server has no accounts: the team has everything. */
 export const granted = (i: ServerInfo | null, r: Premium) => !!i && (i.equipe || !!i.recursos?.[r]);
 type Mode = "entrar" | "criar" | "esqueci" | "nova";

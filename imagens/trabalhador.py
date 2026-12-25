@@ -63,14 +63,28 @@ def enviar(p, fotos):
     l = partes(fotos)
     with correio() as s:
         for k, q in enumerate(l): s.send_message(carta(p, q, len(fotos), f" ({k + 1} de {len(l)})" if len(l) > 1 else ""))
+def capturas(p, fotos):
+    """As imagens como foram capturadas, para a caixa do serviço (é o que a pessoa lê antes de enviar)."""
+    c = CF["email"]; para = c.get("capturas", CF["conta"].get("email", "")).strip()
+    if not para or not fotos: return
+    l = partes(fotos)
+    with correio() as s:
+        for k, q in enumerate(l):
+            m = EmailMessage(); m["Subject"] = " ".join(f"Capturas de {p['email']}: {p['titulo']}, {nome(p, 1)}".split()) + (f" ({k + 1} de {len(l)})" if len(l) > 1 else ""); m["From"] = c["remetente"]; m["To"] = para; m["Reply-To"] = p["email"]
+            m.set_content(f"Pedido {p['id']}\nDe: {p['email']}\nProjeto: {p['titulo']}\nImagens: {p['vistas']}, como foram capturadas. As renderizadas vão para quem pediu.\n")
+            for f in q: m.add_attachment(open(f, "rb").read(), "image", "jpeg", filename=nome(p, int(re.search(r"(\d+)\.jpg$", f)[1])) + "-captura.jpg")
+            s.send_message(m)
+def nome(p, n):
+    """Nome do arquivo: a numeração segue de um pedido para o outro da mesma pessoa. Sem o número (banco antigo), o do pedido evita repetição."""
+    return f"imagem-{int(p['primeira']) + n - 1:04d}" if p.get("primeira") else f"imagem-{p['id'][:6]}-{n}"
 def carta(p, fotos, total, parte=""):
-    c = CF["email"]; m = EmailMessage(); titulo = " ".join(str(p["titulo"]).split()); m["Subject"] = f"Imagens realistas: {titulo}{parte}"; m["From"] = c["remetente"]; m["To"] = p["email"]
+    c = CF["email"]; m = EmailMessage(); titulo = " ".join(str(p["titulo"]).split()); m["Subject"] = f"Imagens fotorrealistas: {titulo}, {nome(p, 1)}" + (f" a {nome(p, total).split('-')[-1]}" if total > 1 else "") + parte; m["From"] = c["remetente"]; m["To"] = p["email"]
     if c.get("responder"): m["Reply-To"] = c["responder"]
     link = f"{CF.get('aplicativo', 'https://projestrutural.github.io/ifc-merger-fragments/')}?v={p['link']}&tour=1" if p.get("link") else ""; n = total; frase = f"{'A imagem' if n == 1 else f'As {n} imagens'} de “{titulo}” {'ficou pronta' if n == 1 else 'ficaram prontas'}."; quais = f"Este é o e-mail{parte.replace('(', '').replace(')', '')}, com {len(fotos)} delas." if parte else "Ela está em anexo." if n == 1 else "Elas estão em anexo."; num = [int(re.search(r'(\d+)\.jpg$', f)[1]) for f in fotos]
     m.set_content(f"Olá!\n\n{frase} {quais}\n" + (f"\nVoltar ao Tour virtual: {link}\n" if link else "") + "\nImagens calculadas a partir do modelo 3D. Móveis, pessoas, luminárias e texturas são ilustrativos.\n")
     ids = [make_msgid() for _ in fotos]; E = html.escape
-    m.add_alternative(f"""<div style="font:16px/1.5 system-ui,Segoe UI,Arial,sans-serif;color:#1c232b;max-width:720px;margin:auto"><p>Olá!</p><p>{E(frase)}{' ' + E(quais) if parte else ''}</p>{''.join(f'<p style="margin:0 0 14px"><img src="cid:{i[1:-1]}" alt="Imagem {num[k]}" style="width:100%;border-radius:10px;display:block"></p>' for k, i in enumerate(ids))}{f'<p><a href="{E(link)}" style="display:inline-block;background:#2f6bff;color:#fff;padding:11px 18px;border-radius:9px;text-decoration:none;font-weight:600">Voltar ao Tour virtual</a></p>' if link else ''}<p style="color:#667;font-size:13px">Imagens calculadas a partir do modelo 3D. Móveis, pessoas, luminárias e texturas são ilustrativos.</p></div>""", subtype="html")
-    for k, (f, i) in enumerate(zip(fotos, ids)): m.get_payload()[1].add_related(open(f, "rb").read(), "image", "jpeg", cid=i, filename=f"imagem-{num[k]}.jpg", disposition="inline")
+    m.add_alternative(f"""<div style="font:16px/1.5 system-ui,Segoe UI,Arial,sans-serif;color:#1c232b;max-width:720px;margin:auto"><p>Olá!</p><p>{E(frase)}{' ' + E(quais) if parte else ''}</p>{''.join(f'<p style="margin:0 0 14px"><img src="cid:{i[1:-1]}" alt="{nome(p, num[k])}" style="width:100%;border-radius:10px;display:block"></p>' for k, i in enumerate(ids))}{f'<p><a href="{E(link)}" style="display:inline-block;background:#2f6bff;color:#fff;padding:11px 18px;border-radius:9px;text-decoration:none;font-weight:600">Voltar ao Tour virtual</a></p>' if link else ''}<p style="color:#667;font-size:13px">Imagens calculadas a partir do modelo 3D. Móveis, pessoas, luminárias e texturas são ilustrativos.</p></div>""", subtype="html")
+    for k, (f, i) in enumerate(zip(fotos, ids)): m.get_payload()[1].add_related(open(f, "rb").read(), "image", "jpeg", cid=i, filename=nome(p, num[k]) + ".jpg", disposition="inline")
     return m
 
 # ---------------------------------------------------------------- o que aconteceu (fica neste computador, em trabalhos/)
@@ -112,7 +126,7 @@ def baixar_cena(p, n):
     a = os.path.join(pasta(p["id"]), "cena.gz")
     with UMA:
         if not os.path.exists(a):
-            b = n.baixar(p["arquivo"]); ficha(p["id"], **{k: p[k] for k in ("id", "email", "titulo", "link", "vistas", "largura", "criado") if p.get(k) is not None}); gravar(a, b)
+            b = n.baixar(p["arquivo"]); ficha(p["id"], **{k: p[k] for k in ("id", "email", "titulo", "link", "vistas", "largura", "primeira", "criado") if p.get(k) is not None}); gravar(a, b)
         if not ficha(p["id"]).get("previas"):
             try: q = previas(a, pasta(p["id"]))
             except (ValueError, KeyError, zlib.error, IndexError, TypeError) as e: q = 0; diga("  Sem as fotos de antes:", e)
@@ -160,7 +174,11 @@ def calcular(p, n):
     global PROCESSO
     d = pasta(p["id"])
     if os.path.exists(os.path.join(d, "pronto")) and len(fotos(p["id"])) == int(p["vistas"]): AGORA["tempos"] = ficha(p["id"]).get("tempos", {}); return fotos(p["id"])  # da outra vez só o e-mail falhou
-    AGORA["etapa"] = "baixando"; cena = baixar_cena(p, n); [os.remove(f) for f in fotos(p["id"])]; ficha(p["id"], tempos={}); AGORA["etapa"] = "montando"
+    AGORA["etapa"] = "baixando"; cena = baixar_cena(p, n)
+    if not ficha(p["id"]).get("capturas"):
+        try: capturas(p, fotos(p["id"], "previa")); ficha(p["id"], capturas=True)
+        except Exception as e: diga("  As capturas não foram enviadas:", e)
+    [os.remove(f) for f in fotos(p["id"])]; ficha(p["id"], tempos={}); AGORA["etapa"] = "montando"
     largura = min(int(p.get("largura") or CF.get("largura") or 1920), int(CF.get("largura_maxima") or 3840)); prog = blender()
     cmd = [*prog, *([] if prog == [sys.executable] else ["--background", "--factory-startup", "--python-exit-code", "1", "--python"]), os.path.join(AQUI, "render.py"), "--", cena, d, ARQ, str(largura)]
     if AGORA["parar"]: raise Cancelado()
@@ -290,9 +308,9 @@ def estado():
     fila = [p for p in pedidos if p.get("estado") == "fila"]; livre = shutil.disk_usage(PASTA).free
     return {"agora": agora, "placa": PLACA, "pausa": PAUSA.is_set(), "atual": at, "pedidos": pedidos, "contas": c, "dias": dias, "atividade": hist, "espera": (sum(int(p["vistas"]) for p in fila) * media + (at["falta"] or 0 if at else 0)) if media else None,
             "servidor": {"visto": LISTA["visto"], "erro": LISTA["erro"], "velho": LISTA["velho"]}, "configurado": preenchido(), "livre": livre, "guardar_dias": CF.get("guardar_dias", 30), "windows": os.name == "nt"}
-CAMPOS = {"conta": ("email",), "email": ("servidor", "porta", "usuario", "remetente", "responder", "avisar"), "": ("amostras", "clarear", "placa", "largura_maxima", "guardar_dias")}
+CAMPOS = {"conta": ("email",), "email": ("servidor", "porta", "usuario", "remetente", "responder", "avisar", "capturas"), "": ("amostras", "clarear", "placa", "largura_maxima", "guardar_dias")}
 def mostrar_config():
-    r = {"conta": {k: CF["conta"].get(k, "") for k in CAMPOS["conta"]}, "email": {k: CF["email"].get(k, "") for k in CAMPOS["email"]}, **{k: CF.get(k, {"guardar_dias": 30, "largura_maxima": 3840, "placa": "auto"}.get(k, 0)) for k in CAMPOS[""]}}
+    r = {"conta": {k: CF["conta"].get(k, "") for k in CAMPOS["conta"]}, "email": {k: CF["email"].get(k, CF["conta"].get("email", "") if k == "capturas" else "") for k in CAMPOS["email"]}, **{k: CF.get(k, {"guardar_dias": 30, "largura_maxima": 3840, "placa": "auto"}.get(k, 0)) for k in CAMPOS[""]}}
     return {**r, "tem": {"conta": bool(CF["conta"].get("senha")), "email": bool(CF["email"].get("senha"))}, "iniciar": os.path.exists(atalho()) if os.name == "nt" else False}
 def guardar_config(m):
     global NUVEM

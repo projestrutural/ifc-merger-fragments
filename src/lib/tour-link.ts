@@ -18,7 +18,7 @@ export type FromVisit = { ifcTour: 1 } & ({ t: "inicio"; modelos: { n: number; l
 export type ToVisit = { ifcTour: 1 } & ({ t: "seguir"; on: boolean } | { t: "estado"; s: unknown }
   | { t: "juntos"; /** opened by a link, with a server that joins people */ pode: boolean; ligado: boolean } | { t: "gente"; lista: Guest[] } | { t: "pose"; uid: string; p: GuestPose | null } | { t: "fala"; uid: string; nome: string; texto: string }
   | { t: "unreal"; mostra: boolean; /** address of the engine, when it is installed */ motor: string | null; /** only in the answer to `abrir` */ pode?: boolean }
-  | { t: "imagens"; /** offered here */ mostra?: boolean; /** answer to `pedir`, with where the pictures will go */ pode?: boolean; email?: string; /** width of the pictures of this account, in pixels */ largura?: number; /** sending: percentage; 101 = received */ envio?: number; erro?: string });
+  | { t: "imagens"; /** offered here */ mostra?: boolean; /** with `mostra`: already signed in as */ conta?: string; /** answer to `pedir`, with where the pictures will go */ pode?: boolean; email?: string; /** width of the pictures of this account, in pixels */ largura?: number; /** sending: percentage; 101 = received */ envio?: number; erro?: string });
 /** Somebody else in the same visit; `who` = the person chosen to appear as. */
 export interface Guest { uid: string; nome: string; who: string }
 /** Feet in metres in IFC axes, where the view points and, when seated, the height of the seat. */

@@ -1,4 +1,4 @@
-// Realistic pictures of the views of IFC Merger, by e-mail (Premium), as in the Tour virtual. While the person looks at the models, each view where
+// Realistic pictures of the views of IFC Merger, by e-mail, as in the Tour virtual. While the person looks at the models, each view where
 // the camera rests is kept by itself. The finishes, doors and ground come from the tour: its page, out of sight, builds the scene and packs it;
 // then it follows the same way as the pictures of the tour (usePhotos.ts, folder imagens/).
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
@@ -11,6 +11,7 @@ import { defaultFilters, EMPTY_FILTERS } from "../lib/ifc-categories";
 import { hintsOf } from "../lib/lean";
 import { dropOtherTours, putTour, TOUR_VERSION, type FromVisit, type PhotoView, type Tour } from "../lib/tour-link";
 import type { PhotoGate } from "./useTour";
+import { About, Agree, caught, setRead, wasRead } from "./about-photos";
 
 /** Kept by themselves; and, besides those, taken by hand with the camera. */
 const MOST = 12, EXTRA = 12;
@@ -28,7 +29,7 @@ export function alike(a: PhotoView, b: PhotoView): boolean {
 const Retro = () => <svg className="retro" viewBox="0 0 48 40" aria-hidden="true"><path d="M9 6h7v4H9z" fill="#aab0b8" /><path d="M17 3h14l2 7H15z" fill="#aab0b8" /><rect x="20" y="5" width="8" height="4" rx="1" fill="#2b3038" /><rect x="2" y="9" width="44" height="28" rx="4" fill="#c3c8ce" /><path d="M2 16h44v14H2z" fill="#3a2a22" /><circle cx="24" cy="23" r="11" fill="#c9ccd1" /><circle cx="24" cy="23" r="8.5" fill="#14181f" /><circle cx="24" cy="23" r="5" fill="#35506e" /><circle cx="22" cy="21" r="1.6" fill="#e8f1fa" /><rect x="35" y="11" width="7" height="3.4" rx="1" fill="#f7e6a8" /><circle cx="9" cy="12.7" r="1.7" fill="#d1433a" /></svg>;
 export default function ShotsTool({ viewer, models, section, site, title, url, gate, offered, paused, say }: Props) {
   const [open, setOpen] = useState(false), [list, setList] = useState<Shot[]>([]), [st, setSt] = useState<State>({ s: "idle" }), [page, setPage] = useState<{ id: string; src: string } | null>(null);
-  const cur = useRef({ models, section, open, list, st }), n = useRef(0), frame = useRef<HTMLIFrameElement>(null), may = useRef(false), checking = useRef(false), [flash, setFlash] = useState(0); cur.current = { models, section, open, list, st };
+  const cur = useRef({ models, section, open, list, st }), n = useRef(0), frame = useRef<HTMLIFrameElement>(null), wanted = useRef(false), btn = useRef<HTMLButtonElement>(null), dropped = useRef(0), [read, setR] = useState(wasRead), [how, setHow] = useState(false), [agree, setAgree] = useState(false), [flash, setFlash] = useState(0); cur.current = { models, section, open, list, st };
   const shown = models.filter((m) => m.visible && m.frag), ready = shown.length > 0 && models.every((m) => !m.status || !!m.frag);
   const look = (): PhotoView | null => {
     const v = viewer.current; if (!v) return null; const c = v.camView(), b = cur.current.section?.box;
@@ -39,7 +40,8 @@ export default function ShotsTool({ viewer, models, section, site, title, url, g
     if (!mine && l.some((x) => alike(x.view, view))) return;
     if (mine) { if (l.filter((x) => x.mine).length >= EXTRA) return say(`📷 As ${EXTRA} fotos já foram tiradas. Tire uma da lista para fazer outra.`, "warn"); setFlash((n) => n + 1); }
     else if (l.filter((x) => !x.mine).length >= MOST) { const old = l.find((x) => !x.mine); l = l.filter((x) => x !== old); }
-    const id = ++n.current; setList([...l, { id, mine, thumb: v.thumb(), view, dist: len(sub(view.alvo, view.p)) }]);
+    const id = ++n.current, thumb = v.thumb(); if (!mine && Date.now() - dropped.current > 3500) { dropped.current = Date.now(); caught(btn.current, btn.current?.closest<HTMLElement>(".toolbar"), thumb); }
+    setList([...l, { id, mine, thumb, view, dist: len(sub(view.alvo, view.p)) }]);
     void v.wide().then((foto) => { if (foto) setList((x) => x.map((y) => (y.id === id ? { ...y, view: { ...y.view, foto } } : y))); });
   };
   // The camera moved and then rested: that view matters to somebody.
@@ -60,8 +62,9 @@ export default function ShotsTool({ viewer, models, section, site, title, url, g
     };
     window.addEventListener("message", hear); return () => window.removeEventListener("message", hear);
   }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
-  /** The camera. The first time, the account is checked. */
-  const snap = async () => { if (!may.current) { if (checking.current) return; checking.current = true; may.current = !!await gate.allowed().catch(() => null); checking.current = false; if (!may.current) return; } keep(true); };
+  /** The camera. Before anybody signs in, the panel explains and asks; the picture is taken right after it. */
+  const snap = () => { if (gate.user()) return keep(true); wanted.current = true; setSt({ s: "idle" }); setOpen(true); };
+  const enter = async () => { setSt({ s: "asking" }); const who = await gate.allowed().catch(() => null); setSt({ s: who ? "idle" : "denied" }); if (!who) return; setRead(); setR(true); if (wanted.current) keep(true); wanted.current = false; };
   const ask = async () => { setSt({ s: "asking" }); const who = await gate.allowed().catch(() => null); setSt(who ? { s: "confirm", ...who } : { s: "denied" }); };
   const send = async () => {
     const id = `fotos${Date.now().toString(36)}`, base: Omit<Tour, "models" | "state"> = { v: TOUR_VERSION, id, made: Date.now(), title, back: location.href, theme: "light", site: site(), auto: { following: false }, photos: list.map((x) => x.view) };
@@ -74,21 +77,26 @@ export default function ShotsTool({ viewer, models, section, site, title, url, g
   };
   if (!offered) return null;
   const stage = document.querySelector(".stage");
-  const busy = st.s === "asking" || st.s === "scene" || st.s === "sending", one = list.length === 1;
+  const busy = st.s === "asking" || st.s === "scene" || st.s === "sending", one = list.length === 1, user = gate.user(), intro = !user || !read || how;
   return <>
-    <button className={open ? "on" : ""} aria-pressed={open} disabled={!shown.length} title="Imagens realistas por e-mail" onClick={() => { setOpen((o) => !o); if (st.s !== "scene" && st.s !== "sending") setSt({ s: "idle" }); }}><ToolIcon name="imagens" />Imagens{list.length ? ` (${list.length})` : ""}</button>
-    <button disabled={!shown.length} title={`Fotografar esta vista · até ${EXTRA} fotos, além das automáticas · Premium`} onClick={() => void snap()}><Retro />Fotografar</button>
+    <button className={open ? "on" : ""} aria-pressed={open} disabled={!shown.length} title="Imagens fotorrealistas" ref={btn} onClick={() => { wanted.current = false; setHow(false); setOpen((o) => !o); if (st.s !== "scene" && st.s !== "sending") setSt({ s: "idle" }); }}><ToolIcon name="imagens" />Capturas{list.length ? ` (${list.length})` : ""}</button>
+    <button disabled={!shown.length} title={`Fotografar esta vista · até ${EXTRA} fotos, além das automáticas`} onClick={snap}><Retro />Fotografar</button>
     {flash > 0 && stage && createPortal(<i key={flash} className="shot-flash" aria-hidden="true" />, stage)}
-    {open && stage && createPortal(<div className="card shots" role="dialog" aria-label="Imagens realistas por e-mail" onClick={(e) => e.stopPropagation()}>
-      <div className="line"><b>📷 Imagens realistas por e-mail</b> <span className="premium">⭐ Premium</span><button className="icon sm push" aria-label="Fechar" onClick={() => setOpen(false)}>✕</button></div>
-      {st.s === "sent" ? <p className="small" role="status">✅ Pedido recebido. As imagens chegam no e-mail da sua conta quando ficarem prontas.</p> : <>
-        <p className="muted small">{list.length ? "As vistas em que você parou e as fotos que você tirou. Tire as que não quiser." : "Gire o modelo e pare: cada vista em que você parar é guardada aqui. Ou use o botão Fotografar."}</p>
+    {open && stage && createPortal(<div className="card shots" role="dialog" aria-label="Imagens fotorrealistas" onClick={(e) => e.stopPropagation()}>
+      <div className="line"><b>📷 Imagens fotorrealistas</b> <span className="free">Grátis por enquanto</span><button className="icon sm push" aria-label="Fechar" onClick={() => setOpen(false)}>✕</button></div>
+      {intro && !["scene", "sending", "sent"].includes(st.s) ? <><div className="about small"><About /></div>
+        {st.s === "denied" && <p className="small" role="status">Você ainda não entrou, ou a sua conta não tem este recurso.</p>}
+        <div className="row-btns">{user ? <button className="primary sm" onClick={() => { setRead(); setR(true); setHow(false); }}>{how ? "Voltar às imagens" : "Entendi, ver as imagens"}</button>
+          : <button className="primary sm" disabled={busy} onClick={() => void enter()}>{busy ? "Aguarde…" : "Entrar ou criar conta"}</button>}</div></>
+      : st.s === "sent" ? <p className="small" role="status">✅ Pedido recebido. As imagens chegam no e-mail da sua conta quando ficarem prontas.</p> : <>
+        <p className="muted small">{list.length ? "As vistas em que você parou e as fotos que você tirou. Exclua as que não quiser enviar." : "Gire o modelo e pare: cada vista em que você parar é guardada aqui. Ou use o botão Fotografar."} <button className="linkish" onClick={() => setHow(true)}>Como funciona</button></p>
         {list.length > 0 && <ul>{list.map((x, i) => <li key={x.id}><button className="see" aria-label={`Ver a imagem ${i + 1}`} disabled={busy} onClick={() => viewer.current?.setView(x.view.p, x.view.alvo)}><img src={x.thumb} alt={`Imagem ${i + 1}`} />{x.mine && <i title="Foto tirada por você"><Retro /></i>}</button><button className="del" aria-label={`Tirar a imagem ${i + 1}`} disabled={busy} onClick={() => setList((l) => l.filter((y) => y.id !== x.id))}>✕</button></li>)}</ul>}
-        {st.s === "confirm" && <p className="small">{one ? "A imagem vai" : `As ${list.length} imagens vão`} para <b>{st.email}</b>{st.largura ? `, com ${st.largura} × ${Math.round((st.largura * 9) / 16)} pixels` : ""}, com os modelos visíveis e os acabamentos do Tour virtual. O modelo vai junto para o cálculo e é apagado do servidor depois.</p>}
+        {st.s === "confirm" && <p className="small">{one ? "A imagem vai" : `As ${list.length} imagens vão`} para <b>{st.email}</b>{st.largura ? `, com ${st.largura} × ${Math.round((st.largura * 9) / 16)} pixels` : ""}, com os modelos visíveis e os acabamentos do Tour virtual. O modelo visível vai junto, sem criptografia, e é apagado do servidor no fim.</p>}
+        {st.s === "confirm" && <Agree on={agree} set={setAgree} />}
         {busy && <p className="small" role="status">{st.s === "asking" ? "Conferindo a sua conta…" : st.s === "scene" ? "Preparando a cena. Em modelos grandes, pode levar um minuto…" : `Enviando… ${st.s === "sending" ? st.pct : 0}%`}</p>}
         {st.s === "denied" && <p className="small">Sua conta ainda não tem este recurso.</p>}{st.s === "failed" && <p className="err-text small" role="alert">Não foi possível enviar: {st.error}</p>}
-        <div className="row-btns">{st.s === "confirm" ? <><button className="primary sm" disabled={!list.length} onClick={() => void send()}>Enviar pedido</button><button className="ghost-btn" onClick={() => setSt({ s: "idle" })}>Cancelar</button></>
-          : <><button className="primary sm" disabled={busy || !list.length} onClick={() => void ask()}>{busy ? "Aguarde…" : "Receber por e-mail"}</button></>}</div></>}
+        <div className="row-btns">{st.s === "confirm" ? <><button className="primary sm" disabled={!list.length || !agree} onClick={() => { setAgree(false); void send(); }}>Enviar pedido</button><button className="ghost-btn" onClick={() => { setAgree(false); setSt({ s: "idle" }); }}>Cancelar</button></>
+          : <><button className="primary sm" disabled={busy || !list.length} onClick={() => void ask()}>{busy ? "Aguarde…" : `Enviar ${one ? "esta imagem" : list.length ? `estas ${list.length} imagens` : "imagens"}…`}</button></>}</div></>}
     </div>, stage)}
     {page && createPortal(<iframe key={page.id} ref={frame} src={page.src} title="Preparação das imagens" className="shots-page" tabIndex={-1} aria-hidden="true" />, document.body)}
   </>;

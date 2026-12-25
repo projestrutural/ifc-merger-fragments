@@ -1,4 +1,4 @@
-# Imagens realistas do Tour virtual por e-mail
+# Imagens fotorrealistas por e-mail
 
 Recurso Premium. Enquanto a pessoa anda ou faz o passeio guiado, o tour guarda sozinho até 12 momentos. Com a câmera (tecla F), ela tira mais 12 fotos. Ela confere, tira os que não quiser e pede as imagens. Um computador com o Blender calcula e envia o e-mail.
 
@@ -24,7 +24,7 @@ Qualquer Windows, Linux ou Mac com o [Blender](https://www.blender.org/download/
    Essa conta vê a fila de imagens, calcula, cancela e repete pedidos. Não vê modelos nem links. A chave secreta do Supabase não é usada.
 3. Copie a pasta `imagens` para o computador e abra **`iniciar.bat`**. A **Central de imagens** abre em uma janela.
 4. Em **Configurações**, preencha a conta e o e-mail de envio e clique em **Salvar e testar**. Marque **Abrir junto com o Windows** se quiser. As senhas ficam só no `config.json` deste computador; **não envie esse arquivo ao GitHub** (já está no `.gitignore`).
-5. Em `public/nuvem.json`, acrescente `"imagens": true`. Antes disso, só a equipe vê os botões.
+5. `"imagens": true` em `public/nuvem.json` mostra os botões a todos. Sem ele, só a equipe vê.
 
 Fechar a janela da Central não desliga o programa; fechar a janela preta desliga. O pedido que ficou pela metade volta para a fila quando ele abrir de novo.
 
@@ -49,6 +49,10 @@ O `Dockerfile` leva o mesmo programa para um serviço com placa NVIDIA (RunPod, 
 select merger.liberar_premium('pessoa@exemplo.com', false, false, true);        -- só as imagens, em 1920 × 1080
 select merger.liberar_premium('pessoa@exemplo.com', false, false, true, 3840);  -- em 3840 × 2160
 ```
+
+**Por enquanto o recurso é gratuito** para toda conta com e-mail confirmado. Para voltar a liberar pessoa por pessoa, com o comando acima: `update merger.config set valor = '0' where chave = 'imagens_gratis';`
+
+Os arquivos são numerados por conta: `imagem-0001.jpg`, `imagem-0002.jpg`… O número segue de um pedido para o outro e diz quantas imagens a pessoa já recebeu (`merger.contas.imagens_prontas`).
 
 A resolução é de cada conta: de 1280 a 3840 pixels de largura. Sem dizer, vale `imagens_largura` de `merger.config` (1920); a equipe usa 3840. Em 3840, cada imagem leva cerca de quatro vezes o tempo de 1920. Muitas imagens grandes seguem em mais de um e-mail.
 
