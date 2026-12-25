@@ -1,5 +1,6 @@
 // Pictures by e-mail: the explanation and the sign that a view was kept. Same file in both apps (ifc-visita-3d: src/lib/visit/about-photos.tsx).
 import { useEffect, useRef, useState } from "react";
+import type { Quota } from "../lib/tour-link";
 const SAMPLES = [["refeitorio", "Refeitório"], ["escritorio", "Escritório"], ["vao-interno", "Vão central, por dentro"], ["vao-externo", "Vão central, por fora"]] as const;
 /** Pictures already made this way, from an IFC model (public/exemplos). */
 function Samples() {
@@ -43,6 +44,16 @@ export const setAuto = (user: string, on: boolean) => { const l = off().filter((
 export const AutoKey = ({ on, set }: { on: boolean; set: (on: boolean) => void }) => <label className="auto-key"><input type="checkbox" role="switch" checked={on} onChange={(e) => set(e.target.checked)} /><i aria-hidden="true" /><span><b>Capturas automáticas</b><small>{on ? "Ligadas: guardam vistas enquanto você navega." : "Desligadas: só entram as fotos que você tirar com a câmera."}</small></span></label>;
 /** Watching a presentation: whose pictures go where. */
 export const Watching = ({ email }: { email?: string }) => <p className="watching">Você está assistindo a uma apresentação. As imagens que o apresentador enviar chegam também em <b>{email || "seu e-mail"}</b>, sem usar a sua cota. Aqui entram só as fotos que você tirar com a câmera, e elas vão apenas para você.</p>;
+/** No request fits now. */
+export const spent = (q?: Quota) => !!q && q.limite !== null && q.usados >= q.limite;
+/** What the account may send, always in sight in the panel. */
+export function Limits({ q }: { q?: Quota }) {
+  const left = q && q.limite !== null ? Math.max(0, q.limite - q.usados) : null, full = spent(q), back = q?.volta ? new Date(q.volta * 1000).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) : "";
+  return <div className="pic-limits" role="status"><b>Limite de envios</b><span className={full ? "max" : ""}>{!q ? "10 a cada 30 dias" : q.limite === null ? "sem limite" : full ? "atingido" : left === 1 ? "resta 1" : `restam ${left}`}</span>
+    {q && q.limite !== null && <i aria-hidden="true"><i style={{ width: `${Math.min(100, (q.usados / q.limite) * 100)}%` }} /></i>}
+    <small>{q && (q.limite === null ? `Conta da equipe: ${q.usados} ${q.usados === 1 ? "envio" : "envios"} nos últimos 30 dias. ` : `${q.usados} de ${q.limite} ${q.limite === 1 ? "envio usado" : "envios usados"} nos últimos 30 dias. `)}Cada envio leva até {SEND.auto + SEND.mine} imagens: {SEND.auto} automáticas e {SEND.mine} fotos suas.</small>
+    {full ? <small className="max">{back ? `Você poderá enviar de novo em ${back}.` : "Aguarde para enviar de novo."}</small> : q?.andamento ? <small>{q.andamento === 1 ? "1 pedido está" : `${q.andamento} pedidos estão`} em andamento. Você pode enviar outro sem esperar.</small> : null}</div>;
+}
 /** Beside the button that starts the captures. */
 export const Policy = ({ on, set }: { on: boolean; set: (on: boolean) => void }) => <label className="agree policy"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} /><span>Concordo com a política do aplicativo sobre as capturas, envio e uso das imagens.</span></label>;
 /** How many go in one request: kept by themselves, and taken by hand. */

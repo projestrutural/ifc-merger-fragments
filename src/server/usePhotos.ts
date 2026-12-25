@@ -22,7 +22,8 @@ export function usePhotos(code: string | null | undefined, live: LiveSession | n
     watching: () => !!cur.current.live && !cur.current.live.dono,
     offered: () => { const i = cur.current.info; return !!i && (!!i.imagens || i.equipe); },
     user: () => { const i = cur.current.info; return i?.email && granted(i, "imagens") ? i.email : null; },
-    allowed: async () => { if (!await premium("imagens")) return null; const i = await api<ServerInfo>("conta").catch(() => null); const s = cur.current.live, publico = s?.dono ? await audience(s.id) : lastRoom.current ? await audience(lastRoom.current) : 0; return i?.email ? { email: i.email, ...(publico ? { publico } : {}), largura: i.imagensLargura, ...(i.imagensServico ? { servico: i.imagensServico } : {}) } : null; },
+    allowed: async () => { if (!await premium("imagens")) return null; const i = await api<ServerInfo>("conta").catch(() => null); const s = cur.current.live, publico = s?.dono ? await audience(s.id) : lastRoom.current ? await audience(lastRoom.current) : 0; return i?.email ? { email: i.email, ...(publico ? { publico } : {}), largura: i.imagensLargura, ...(i.imagensEnvios ? { envios: i.imagensEnvios } : {}), ...(i.imagensServico ? { servico: i.imagensServico } : {}) } : null; },
+    quota: async () => (await api<ServerInfo>("conta").catch(() => null))?.imagensEnvios,
     send: (scene, title, views, onPct, same) => sendPictures(scene, title, views, cur.current.code ?? null, onPct, same, cur.current.live ? (cur.current.live.dono ? cur.current.live.id : undefined) : lastRoom.current || undefined),
     match: (grupo, det) => (cur.current.code ? samePictures(cur.current.code, grupo, det) : Promise.resolve(null)),
   }), [premium]);

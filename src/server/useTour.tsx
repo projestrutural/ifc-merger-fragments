@@ -8,20 +8,20 @@ import { defaultFilters, EMPTY_FILTERS } from "../lib/ifc-categories";
 import type { IfcHints } from "../lib/door-hints";
 import { hintsOf } from "../lib/lean";
 import { unsent } from "./unsent";
-import { dropOtherTours, putTour, TOUR_VERSION, type FromVisit, type SameViews, type ToVisit, type Tour, type TourModel, type ViewKey } from "../lib/tour-link";
+import { dropOtherTours, putTour, TOUR_VERSION, type FromVisit, type Quota, type SameViews, type ToVisit, type Tour, type TourModel, type ViewKey } from "../lib/tour-link";
 
 /** What travels: `modelos` in the order of who opened it (the doors are numbered by it); `estado` = where the visitor is. */
 export interface TourPart { id: string; modelos: { sha: string; camada: string; placement: TourModel["placement"]; filters: TourModel["filters"]; hints: IfcHints }[]; site?: Tour["site"]; estado?: unknown }
 export interface TourRun { id: string; /** null: still choosing the models */ list: (Omit<TourPart["modelos"][number], "sha"> & { model: string })[] | null; site?: Tour["site"]; /** opened by a link or by the presenter */ start?: { estado?: unknown; following: boolean } }
 
-export interface PhotoGate { offered: () => boolean; /** who receives them and how wide they are (pixels); null = not allowed */ allowed: () => Promise<{ email: string; largura?: number; servico?: string; publico?: number } | null>; /** watching somebody else present */ watching: () => boolean; /** already signed in, with the right to them */ user: () => string | null; send: (scene: Blob, title: string, views: number, onPct: (pct: number) => void, same?: SameViews) => Promise<string>; /** which of these views somebody else of the same link already asked for */ match: (grupo: string, det: ViewKey[]) => Promise<boolean[] | null> }
+export interface PhotoGate { offered: () => boolean; /** who receives them and how wide they are (pixels); null = not allowed */ allowed: () => Promise<{ email: string; largura?: number; servico?: string; publico?: number; envios?: Quota } | null>; /** requests made and left; undefined = not known */ quota: () => Promise<Quota | undefined>; /** watching somebody else present */ watching: () => boolean; /** already signed in, with the right to them */ user: () => string | null; send: (scene: Blob, title: string, views: number, onPct: (pct: number) => void, same?: SameViews) => Promise<string>; /** which of these views somebody else of the same link already asked for */ match: (grupo: string, det: ViewKey[]) => Promise<boolean[] | null> }
 type Photos = Extract<FromVisit, { t: "imagens" }>;
 /** What the tour asks about pictures: the same answers inside IFC Merger and in the tour opened by itself (conta.tsx). */
 export async function answerPhotos(g: PhotoGate, m: Photos, back: (x: Omit<Extract<ToVisit, { t: "imagens" }>, "ifcTour" | "t">) => void, sent: (n: number, email: string) => void, left: (n: number) => void) {
   if (m.passo === "enviar") { try { const email = await g.send(m.cena, m.titulo, m.vistas, (envio) => back({ envio }), m.iguais); back({ envio: 101, email }); sent(m.vistas, email); } catch (e) { back({ erro: e instanceof Error ? e.message : String(e) }); } }
   else if (m.passo === "casar") back({ casadas: await g.match(m.grupo, m.det) });
   else if (m.passo === "guardadas") left(m.n);
-  else if (m.passo === "ver") { const conta = g.user(); back({ mostra: g.offered(), assistindo: g.watching(), ...(conta ? { conta } : {}) }); }
+  else if (m.passo === "ver") { const conta = g.user(); back({ mostra: g.offered(), assistindo: g.watching(), ...(conta ? { conta } : {}) }); if (conta) { const envios = await g.quota(); if (envios) back({ envios }); } }
   else { const x = await g.allowed(); back({ pode: !!x, ...x }); }
 }
 export interface UnrealGate { /** installed? null = no */ motor: () => Promise<string | null>; /** offered even before it is installed */ team: () => boolean; allowed: () => Promise<boolean> }
