@@ -20,6 +20,8 @@ export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => T
   const [run, setRunS] = useState<TourRun | null>(null), cur = useRef<TourRun | null>(null), setRun = (r: TourRun | null) => { cur.current = r; setRunS(r); };
   const frame = useRef<HTMLIFrameElement>(null), last = useRef<unknown>(null), follow = useRef(false), /** set by the live bar */ onLeft = useRef<() => void>(() => undefined), /** set by useMeet: the other people of the link */ onMeet = useRef<(m: FromVisit) => void>(() => undefined);
   const post = (m: ToVisit) => frame.current?.contentWindow?.postMessage(m, location.origin);
+  // Signed in or out from the top bar with the tour open: it has to know.
+  const user = a.photos.user(); useEffect(() => { if (cur.current) post({ ifcTour: 1, t: "imagens", mostra: ar.current.photos.offered(), ...(user ? { conta: user } : {}) }); }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
   const close = useCallback(() => { if (!cur.current) return; setRun(null); last.current = null; void dropOtherTours("").catch(() => undefined); ar.current.closed(); }, []);
 
   const open = async (r: TourRun, direct?: () => Promise<TourModel[]>) => {

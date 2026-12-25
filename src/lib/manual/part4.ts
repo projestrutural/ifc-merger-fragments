@@ -6,7 +6,7 @@ export const PART4: Chapter[] = [
     intro: "Ajustes visuais da janela e da vista 3D. Valem só para você e ficam guardados neste navegador.",
     sections: [
       sec("opcoes-aparencia", "Opções",
-        p("Clique em **Aparência** (paleta, no celular), na barra de título."),
+        p("Clique em **Aparência** (paleta, no celular), na barra de título, para o tema, o fundo e o grid; e em **Terreno**, na barra de ferramentas, para o nível e o acabamento do chão."),
         img("aparencia", "Menu Aparência."),
         table(["Opção", "Escolhas"], [
           ["Tema da janela", "Escuro ou Claro."],
@@ -30,7 +30,7 @@ export const PART4: Chapter[] = [
         img("celular", "No celular: barra só com ícones, ferramentas no alto, Log com duas linhas e o painel como gaveta embaixo."),
         list(
           "O painel lateral vira uma **gaveta** na parte de baixo, recolhida no início. Toque na alça (o traço no alto da gaveta) para abrir ou recolher.",
-          "Os botões da barra de título mostram só os ícones: pasta (Projetos), paleta (Aparência), globo (Mapa), engrenagem (merge), seta (Baixar IFC), envio e interrogação (Ajuda).",
+          "Os botões da barra de título mostram só os ícones: pasta (Projetos), paleta (Aparência), engrenagem (merge), seta (Baixar IFC), envio e interrogação (Ajuda).",
           "A barra de ferramentas da vista fica no alto e rola para o lado. O botão **⤢** amplia a vista: esconde a barra de título, o painel e o Log; **⤡** traz tudo de volta.",
           "Os painéis de seleção, de diferença e de corte abrem **na parte de baixo** da tela.",
           "O Log mostra as duas últimas linhas; toque para abrir.",
@@ -88,7 +88,7 @@ export const PART4: Chapter[] = [
       ),
       sec("conta", "Criar a sua conta",
         p("Vale para a versão na nuvem. No servidor da empresa, entra-se com a senha da equipe."),
-        steps("Clique em **Compartilhar** e em **Entrar ou criar conta**.", "Clique em **Criar conta**, digite o seu e-mail e uma senha com 8 caracteres ou mais.", "Abra a mensagem que chega no e-mail e clique no link para confirmar.", "Volte ao aplicativo e entre com o e-mail e a senha."),
+        steps("Clique em **Compartilhar**, na barra de ferramentas, e em **Entrar ou criar conta**.", "Clique em **Criar conta**, digite o seu e-mail e uma senha com 8 caracteres ou mais.", "Abra a mensagem que chega no e-mail e clique no link para confirmar.", "Volte ao aplicativo e entre com o e-mail e a senha."),
         list("Cada conta começa com **1 link**. A janela **Compartilhar** mostra quantos você já criou.", "Apagar um link não devolve a vez. Para criar mais, peça a liberação ao administrador.", "Com a sua conta você também apresenta ao vivo o link que criou.", "**Esqueci a senha** envia um link para escolher outra."),
       ),
       sec("link-vista", "Link de vista",

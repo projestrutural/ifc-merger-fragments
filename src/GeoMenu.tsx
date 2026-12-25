@@ -71,6 +71,7 @@ export default function GeoMenu(p: GeoMenuProps) {
       <div className="pm-head"><b>Mapa</b>
         {value ? <label className="gm-switch"><input type="checkbox" checked={value.show} onChange={(e) => onChange({ ...value, show: e.target.checked })} /> Satélite {value.show ? "ligado" : "desligado"}</label>
           : <span className="muted small">sem localização</span>}
+        <button className="icon sm" aria-label="Fechar" onClick={p.onClose}>✕</button>
       </div>
       <div className="seg pm-tabs gm-tabs" role="tablist">
         {TABS.map(([k, l, on]) => <button key={k} role="tab" aria-selected={cur === k} className={cur === k ? "on" : ""} disabled={!on} title={on ? undefined : "Defina a localização primeiro"} onClick={() => setTab(k)}>{l}</button>)}

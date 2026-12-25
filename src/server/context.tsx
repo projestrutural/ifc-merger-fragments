@@ -85,7 +85,7 @@ export function ServerProvider({ children }: { children: ReactNode }) {
           <h3>{title}</h3>
           {!cloud ? <p className="muted small">Fora da rede do escritório, criar links, apresentar e usar a IA pedem a senha da equipe. Este aparelho fica liberado por 30 dias.</p>
             : note ? <p role="status" className="small">{note}</p>
-            : mode === "entrar" ? <p className="muted small">Para criar links e apresentar, use a sua conta. Quem só recebe um link não precisa de conta.</p>
+            : mode === "entrar" ? <p className="muted small">Entre para criar links, apresentar e receber imagens fotorrealistas. Quem só recebe um link não precisa de conta.</p>
             : mode === "criar" ? <p className="muted small">Use o seu e-mail. Cada conta começa com <b>1 link</b>; para criar mais, peça a liberação ao administrador.</p>
             : mode === "esqueci" ? <p className="muted small">Enviamos um link para você escolher outra senha.</p> : null}
           {cloud && mode !== "nova" && <input type="email" required aria-label="E-mail" placeholder="E-mail" autoComplete="username" autoFocus={!mail} value={mail} onChange={(e) => setMail(e.target.value)} />}
@@ -107,6 +107,18 @@ export function AccountLine() {
   const { info, leave, signIn } = useServer(); if (!info?.nuvem) return null;
   if (!info.email) return <p className="muted small account-line">Para criar um link, entre ou crie uma conta com o seu e-mail. <button type="button" className="ghost-btn" onClick={signIn}>Entrar ou criar conta</button></p>;
   return <p className="muted small account-line"><span>👤 {info.email}{info.equipe ? " · equipe" : ` · links criados: ${info.linksCriados ?? 0} de ${info.limiteLinks ?? 1}`}</span> <button type="button" className="ghost-btn" onClick={() => void leave()}>Sair</button></p>;
+}
+/** Sign in, or see the account in use, from the top bar. */
+export function AccountButton() {
+  const { info, leave, signIn } = useServer(), [open, setOpen] = useState(false), box = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (!open) return; const out = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) setOpen(false); }; const away = () => setOpen(false); document.addEventListener("pointerdown", out); document.addEventListener("keydown", out); window.addEventListener("blur", away); /* a click inside the tour */ return () => { document.removeEventListener("pointerdown", out); document.removeEventListener("keydown", out); window.removeEventListener("blur", away); }; }, [open]);
+  if (!info?.nuvem) return null;
+  if (!info.email) return <button className="ghost-btn account-btn" onClick={signIn} aria-label="Entrar ou criar conta" title="Entrar ou criar conta">👤<span className="lbl"> Entrar</span></button>;
+  const w = info.imagensLargura, n = info.imagensProntas ?? 0;
+  return <div className="account-wrap" ref={box}><button className="ghost-btn account-btn" aria-haspopup="true" aria-expanded={open} aria-label={`Conta: ${info.email}`} title={info.email} onClick={() => setOpen((o) => !o)}><i className="account-dot" aria-hidden="true">{info.email[0]!.toUpperCase()}</i><span className="lbl">{info.email.split("@")[0]}</span></button>
+    {open && <div className="card account-menu" role="group" aria-label="Conta"><b>{info.email}</b>
+      <dl><dt>Links criados</dt><dd>{info.equipe ? `${info.linksCriados ?? 0}, sem limite` : `${info.linksCriados ?? 0} de ${info.limiteLinks ?? 1}`}</dd>{w ? <><dt>Imagens fotorrealistas</dt><dd>{w} × {Math.round((w * 9) / 16)}</dd><dt>Imagens já recebidas</dt><dd>{n}</dd></> : null}</dl>
+      <button className="ghost-btn" onClick={() => { setOpen(false); void leave(); }}>Sair da conta</button></div>}</div>;
 }
 /** The account has no links left to make. */
 export const noLinksLeft = (i: ServerInfo | null) => !!i?.nuvem && !!i.email && !i.equipe && (i.linksCriados ?? 0) >= (i.limiteLinks ?? 1);

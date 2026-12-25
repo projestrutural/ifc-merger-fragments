@@ -73,7 +73,7 @@ export const PART3: Chapter[] = [
     sections: [
       sec("definir", "Definir a localização",
         steps(
-          "Clique em **🌎 Mapa** (Localização da obra), na barra de título.",
+          "Clique em **Mapa** (Localização da obra), na barra de ferramentas.",
           "Informe o local de uma destas formas: **Ler do IFC (terreno)**, se o arquivo traz latitude e longitude; colar um link do Google Maps ou um par latitude, longitude; ou digitar **Latitude (°)** e **Longitude (°)**.",
           "Em **Ponto do modelo que fica nessa coordenada (m)**, informe X e Y, ou selecione um elemento e clique em **Usar ponto do elemento selecionado**.",
           "Ligue **Mostrar satélite**.",

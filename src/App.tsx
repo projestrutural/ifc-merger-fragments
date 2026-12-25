@@ -9,7 +9,7 @@ import { findLive, useShare } from "./server/useShare";
 import ShareDialog from "./server/ShareDialog";
 import ToolIcon from "./ToolIcon";
 import SendLinkDialog, { FileLinkScreen } from "./server/SendLinkDialog";
-import { useServer } from "./server/context";
+import { AccountButton, useServer } from "./server/context";
 import LiveBar from "./server/LiveBar";
 import { useTour, type TourHook } from "./server/useTour";
 import { useMeet } from "./server/useMeet";
@@ -100,7 +100,7 @@ export default function App() {
   const [tint, setTint] = useState(true);
   const tintRef = useRef(true);
   tintRef.current = tint;
-  const [lookOpen, setLookOpen] = useState(false);
+  const [lookOpen, setLookOpen] = useState(false), [groundOpen, setGroundOpen] = useState(false);
   const pressed = useRef({ x: 0, y: 0 });
   // Move mode: drag a model in the 3D to change its DX/DY (Shift: DZ), as typing in Ajustes do modelo.
   const [moveOn, setMoveOn] = useState(false);
@@ -489,10 +489,10 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [clearPick]);
 
-  /** With Mapa or Aparência open, a click on the model only closes the menu; dragging still turns the view. */
+  /** With Mapa, Terreno or Aparência open, a click on the model only closes the menu; dragging still turns the view. */
   const closeMenus = (e: React.MouseEvent) => {
-    if ((!lookOpen && !geoS.menu) || !(e.target instanceof HTMLCanvasElement) || Math.hypot(e.clientX - pressed.current.x, e.clientY - pressed.current.y) > 5) return;
-    e.stopPropagation(); setLookOpen(false); geoS.setMenu(false);
+    if ((!lookOpen && !groundOpen && !geoS.menu) || !(e.target instanceof HTMLCanvasElement) || Math.hypot(e.clientX - pressed.current.x, e.clientY - pressed.current.y) > 5) return;
+    e.stopPropagation(); setLookOpen(false); setGroundOpen(false); geoS.setMenu(false);
   };
   /** The models panel makes room for the view (or comes back). */
   const tuck = (open: boolean) => { setSheet(open); foldSide(!open); };
@@ -753,26 +753,19 @@ export default function App() {
         <div className="actions">
           <button className="ghost-btn" onClick={() => setProjOpen(true)} aria-label="Projetos">📂<span className="lbl"> Projetos</span></button>
           <div className="pop-wrap">
-            <button className="ghost-btn" onClick={() => { setLookOpen((o) => !o); geoS.setMenu(false); }} aria-label="Aparência">🎨<span className="lbl"> Aparência</span></button>
-            {lookOpen && <AppearanceMenu dark={dark} setDark={setDark} bg={bg} setBg={setBg} grid={grid} setGrid={setGrid} floor={floor} setFloor={setFloor} groundLevel={groundLevel} setGroundLevel={setGroundLevel} groundAuto={groundAuto} say={say} modelsCenter={() => viewer.current?.modelsCenter() ?? [0, 0]} />}
-          </div>
-          <div className="pop-wrap">
-            <button className={`ghost-btn ${geoS.geo?.show ? "on" : ""}`} aria-label="Localização da obra" title="Localização da obra" aria-pressed={geoS.menu} onClick={() => { geoS.setMenu(!geoS.menu); setLookOpen(false); }}>🌎<span className="lbl"> Mapa</span></button>
-            {geoS.menu && <GeoMenu value={geoS.geo} onChange={geoS.setGeoTurn} onLog={say} selPoint={selInfo ? { x: selInfo.pointScene[0], y: selInfo.pointScene[1] } : null}
-              models={models.filter((m) => m.status !== "Falhou").map((m) => { const o = placementOrigin(m.placement); return { id: m.id, name: m.name, bytes: async () => new Uint8Array(await m.ifc.arrayBuffer()), origin: { x: o.x, y: o.y } }; })}
-              mapTransp={geoS.mapTransp} onMapTransp={geoS.setMapTransp} margin={geoS.margin} onMargin={geoS.setMargin} quality={geoS.quality} onQuality={geoS.setQuality}
-              transp={geoS.transp} onTransp={geoS.setTransp} onRecenter={() => geoS.recenter()} onFit={geoS.startFit} writeProps={geoS.writeProps} onWriteProps={geoS.setWriteProps}
-              onClose={() => geoS.setMenu(false)} onKey={geoS.keyChanged} cesium={{ ...geoS, refit: geoS.refit3d }} />}
+            <button className="ghost-btn" onClick={() => { setLookOpen((o) => !o); setGroundOpen(false); geoS.setMenu(false); }} aria-label="Aparência">🎨<span className="lbl"> Aparência</span></button>
+            {lookOpen && <AppearanceMenu part="look" dark={dark} setDark={setDark} bg={bg} setBg={setBg} grid={grid} setGrid={setGrid} floor={floor} setFloor={setFloor} groundLevel={groundLevel} setGroundLevel={setGroundLevel} groundAuto={groundAuto} say={say} modelsCenter={() => viewer.current?.modelsCenter() ?? [0, 0]} />}
           </div>
           <button className="primary" disabled={!models.length || busy || merging} onClick={() => void runMerge()} aria-label="Gerar IFC">⚙<span className="lbl"> {merging ? "Gerando…" : models.length === 1 ? "Gerar IFC" : "Iniciar merge"}</span></button>
           {merged && <button className="accent" onClick={exp.download} aria-label="Baixar IFC">⬇<span className="lbl"> Baixar IFC</span></button>}
           {merged && <button className="ghost-btn" onClick={exp.send} aria-label="Enviar arquivo">📤<span className="lbl"> Enviar…</span></button>}
-          {share.info && models.length > 0 && !share.code && <button className="ghost-btn" onClick={() => setShareOpen(true)} aria-label="Compartilhar">🔗<span className="lbl"> Compartilhar</span></button>}
+          {share.info && models.length > 0 && !share.code && tour.run && <button className="ghost-btn" onClick={() => setShareOpen(true)} aria-label="Compartilhar">🔗<span className="lbl"> Compartilhar</span></button>}
           {tour.run && !share.direct && <button className="ghost-btn tour-back" onClick={() => { const f = share.live; tour.close(); if (f) tour.onLeft.current(); }} aria-label="Voltar aos modelos">✕<span className="lbl"> Voltar aos modelos</span></button>}
           <LiveBar tour={tour} share={share} inputs={[models, section, sketches, geoS.geo, cmp.reviews, tint, groundLevel, texShare, floorPart, tour.run]} selKey={picked ? `${picked.modelId}:${picked.localId}` : ""} say={say}
             setCamera={(v) => viewer.current?.setView(v.position, v.target)} getSel={() => share.selOf(pickedRef.current)}
             applySel={async (s) => { const m = s && share.modelIdOf(s.sha); if (!m) { await clearPick(); return; } if (pickedRef.current?.modelId === m && pickedRef.current.localId === s.id) return; await showPickedRef.current(await viewer.current!.pickById(m, s.id)); }}
             onEnded={() => { if (inShare.current) void saveCopy(`${project.title} · apresentação de ${new Date().toLocaleDateString("pt-BR")}`).catch((e) => say(`⚠️ O estado final está no link, mas não foi salvo neste navegador: ${e instanceof Error ? e.message : e}`, "warn")); }} />
+          <AccountButton />
           <button className="ghost-btn help-btn" onClick={() => setHelp(true)} aria-label="Ajuda">❔<span className="lbl"> Ajuda</span></button>
         </div>
       </header>
@@ -956,6 +949,14 @@ export default function App() {
         {moveOn && <div className="card move-hint" onClick={(e) => e.stopPropagation()}>{models.find((m) => m.id === sel)
           ? <>{snapNote ? <b className="snap">🧲 {snapNote} · </b> : null}Arraste no 3D para mover <b>{models.find((m) => m.id === sel)!.name}</b> na horizontal · <b>Shift</b> ao começar: na vertical · <b>Ctrl+Z</b> desfaz · <b>Esc</b> sai</>
           : <>Escolha na lista de modelos qual mover · <b>Esc</b> sai</>}</div>}
+        {(groundOpen || geoS.menu) && <div className="tool-pop" onClick={(e) => e.stopPropagation()}>
+          {groundOpen && <AppearanceMenu part="ground" onClose={() => setGroundOpen(false)} dark={dark} setDark={setDark} bg={bg} setBg={setBg} grid={grid} setGrid={setGrid} floor={floor} setFloor={setFloor} groundLevel={groundLevel} setGroundLevel={setGroundLevel} groundAuto={groundAuto} say={say} modelsCenter={() => viewer.current?.modelsCenter() ?? [0, 0]} />}
+          {geoS.menu && <GeoMenu value={geoS.geo} onChange={geoS.setGeoTurn} onLog={say} selPoint={selInfo ? { x: selInfo.pointScene[0], y: selInfo.pointScene[1] } : null}
+              models={models.filter((m) => m.status !== "Falhou").map((m) => { const o = placementOrigin(m.placement); return { id: m.id, name: m.name, bytes: async () => new Uint8Array(await m.ifc.arrayBuffer()), origin: { x: o.x, y: o.y } }; })}
+              mapTransp={geoS.mapTransp} onMapTransp={geoS.setMapTransp} margin={geoS.margin} onMargin={geoS.setMargin} quality={geoS.quality} onQuality={geoS.setQuality}
+              transp={geoS.transp} onTransp={geoS.setTransp} onRecenter={() => geoS.recenter()} onFit={geoS.startFit} writeProps={geoS.writeProps} onWriteProps={geoS.setWriteProps}
+              onClose={() => geoS.setMenu(false)} onKey={geoS.keyChanged} cesium={{ ...geoS, refit: geoS.refit3d }} />}
+        </div>}
         <ToolDock onTool={() => tuck(false)}>
           <button className={exp.resultReady && exp.view === "models" ? "on" : ""} data-models="1" onClick={() => { setTab("models"); tuck(true); exp.setView("models"); }}><ToolIcon name="modelos" />Modelos</button>
           {exp.resultReady && <button className={exp.view === "result" ? "on" : ""} aria-pressed={exp.view === "result"} onClick={() => exp.setView("result")}><ToolIcon name="resultado" />Resultado</button>}
@@ -966,9 +967,12 @@ export default function App() {
           <button className={measureOn ? "on" : ""} aria-pressed={measureOn} disabled={!models.length} onClick={() => setMeasureOn((o) => !o)}><ToolIcon name="medir" />Medir</button>
           <TourButton inside={share.info?.tour ? tour.openMine : undefined} models={models} site={geoS.tourSite} project={project.title} projectId={project.id} sketches={sketches} say={say} />
           <ShotsTool viewer={viewer} models={models} section={section} site={geoS.tourSite} title={project.title} url={share.info?.tourUrl} gate={photos} offered={!!share.info?.tour && photos.offered()} paused={!!tour.run || share.direct} say={say} />
+          <button className={geoS.menu || geoS.geo?.show ? "on" : ""} aria-pressed={geoS.menu} title="Localização da obra" onClick={() => { geoS.setMenu(!geoS.menu); setGroundOpen(false); setLookOpen(false); }}><ToolIcon name="mapa" />Mapa</button>
+          <button className={groundOpen ? "on" : ""} aria-pressed={groundOpen} title="Nível e acabamento do chão" onClick={() => { setGroundOpen((o) => !o); geoS.setMenu(false); setLookOpen(false); }}><ToolIcon name="terreno" />Terreno</button>
           <Textures viewer={() => viewer.current} models={models} project={project.id} onShare={share.info ? setTexShare : undefined} />
           <ClashTool viewer={() => viewer.current} models={models} tint={tint} say={say} onSave={(l) => setSketches((x) => [...x, ...l])} />
           <label className="check"><input type="checkbox" checked={tint} onChange={() => void applyTint(!tint)} /><ToolIcon name="cor" />Cor por modelo</label>
+          {share.info && !share.code && <button disabled={!models.length} title="Criar um link para mostrar os modelos" onClick={() => setShareOpen(true)}><ToolIcon name="compartilhar" />Compartilhar</button>}
           <ZenButton />
         </ToolDock>
 
