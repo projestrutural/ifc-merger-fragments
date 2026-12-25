@@ -36,6 +36,11 @@ const POLICY = "ifm-imagens-politica", accounts = (): string[] => { try { const 
 /** This account agreed, on this device, with how the pictures are kept, sent and used. Nothing is captured before that. */
 export const agreed = (user?: string | null) => !!user && accounts().includes(user);
 export const setAgreed = (user: string, on: boolean) => { const l = accounts().filter((x) => x !== user); try { localStorage.setItem(POLICY, JSON.stringify(on ? [...l, user] : l)); } catch { /* private mode */ } };
+const HAND = "ifm-imagens-manual", off = (): string[] => { try { const x: unknown = JSON.parse(localStorage.getItem(HAND) ?? "[]"); return Array.isArray(x) ? x.map(String) : []; } catch { return []; } };
+/** Views kept by themselves: on until this account switches it off, and it stays as it was left. The camera works either way. */
+export const auto = (user?: string | null) => !user || !off().includes(user);
+export const setAuto = (user: string, on: boolean) => { const l = off().filter((x) => x !== user); try { localStorage.setItem(HAND, JSON.stringify(on ? l : [...l, user])); } catch { /* private mode */ } };
+export const AutoKey = ({ on, set }: { on: boolean; set: (on: boolean) => void }) => <label className="auto-key"><input type="checkbox" role="switch" checked={on} onChange={(e) => set(e.target.checked)} /><i aria-hidden="true" /><span><b>Capturas automáticas</b><small>{on ? "Ligadas: guardam vistas enquanto você navega." : "Desligadas: só entram as fotos que você tirar com a câmera."}</small></span></label>;
 /** Beside the button that starts the captures. */
 export const Policy = ({ on, set }: { on: boolean; set: (on: boolean) => void }) => <label className="agree policy"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} /><span>Concordo com a política do aplicativo sobre as capturas, envio e uso das imagens.</span></label>;
 /** How many go in one request: kept by themselves, and taken by hand. */

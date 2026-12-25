@@ -11,7 +11,7 @@ import { defaultFilters, EMPTY_FILTERS } from "../lib/ifc-categories";
 import { hintsOf } from "../lib/lean";
 import { dropOtherTours, putTour, TOUR_VERSION, type FromVisit, type PhotoView, type Tour } from "../lib/tour-link";
 import type { PhotoGate } from "./useTour";
-import { About, Agree, AskExtras, extras, caught, agreed, Chooser, Count, Policy, room, SEND, setAgreed, Where } from "./about-photos";
+import { About, Agree, AskExtras, auto, AutoKey, setAuto, extras, caught, agreed, Chooser, Count, Policy, room, SEND, setAgreed, Where } from "./about-photos";
 
 /** Kept by themselves (which ones go is chosen later); and, besides those, taken by hand with the camera. */
 const KEPT = 60, EXTRA = SEND.mine;
@@ -29,7 +29,7 @@ export function alike(a: PhotoView, b: PhotoView): boolean {
 const Retro = () => <svg className="retro" viewBox="0 0 48 40" aria-hidden="true"><path d="M9 6h7v4H9z" fill="#aab0b8" /><path d="M17 3h14l2 7H15z" fill="#aab0b8" /><rect x="20" y="5" width="8" height="4" rx="1" fill="#2b3038" /><rect x="2" y="9" width="44" height="28" rx="4" fill="#c3c8ce" /><path d="M2 16h44v14H2z" fill="#3a2a22" /><circle cx="24" cy="23" r="11" fill="#c9ccd1" /><circle cx="24" cy="23" r="8.5" fill="#14181f" /><circle cx="24" cy="23" r="5" fill="#35506e" /><circle cx="22" cy="21" r="1.6" fill="#e8f1fa" /><rect x="35" y="11" width="7" height="3.4" rx="1" fill="#f7e6a8" /><circle cx="9" cy="12.7" r="1.7" fill="#d1433a" /></svg>;
 export default function ShotsTool({ viewer, models, section, site, title, url, gate, offered, paused, say }: Props) {
   const [open, setOpen] = useState(false), [list, setList] = useState<Shot[]>([]), [st, setSt] = useState<State>({ s: "idle" }), [page, setPage] = useState<{ id: string; src: string } | null>(null);
-  const cur = useRef({ models, section, open, list, st }), n = useRef(0), frame = useRef<HTMLIFrameElement>(null), btn = useRef<HTMLButtonElement>(null), dropped = useRef(0), user = gate.user(), [, again] = useState(0), ok = agreed(user), [policy, setPolicy] = useState(ok), [how, setHow] = useState(false), [picking, setPicking] = useState(false), [agree, setAgree] = useState(false), [flash, setFlash] = useState(0); cur.current = { models, section, open, list, st };
+  const cur = useRef({ models, section, open, list, st }), n = useRef(0), frame = useRef<HTMLIFrameElement>(null), btn = useRef<HTMLButtonElement>(null), dropped = useRef(0), user = gate.user(), [, again] = useState(0), ok = agreed(user), self = auto(user), [policy, setPolicy] = useState(ok), [how, setHow] = useState(false), [picking, setPicking] = useState(false), [agree, setAgree] = useState(false), [flash, setFlash] = useState(0); cur.current = { models, section, open, list, st };
   const shown = models.filter((m) => m.visible && m.frag), ready = shown.length > 0 && models.every((m) => !m.status || !!m.frag);
   const look = (): PhotoView | null => {
     const v = viewer.current; if (!v) return null; const c = v.camView(), b = cur.current.section?.box;
@@ -46,10 +46,10 @@ export default function ShotsTool({ viewer, models, section, site, title, url, g
   };
   // The camera moved and then rested: that view matters to somebody.
   useEffect(() => {
-    if (!offered || !ready || paused || !ok) return; let last = "", since = 0, done = true;
+    if (!offered || !ready || paused || !ok || !self) return; let last = "", since = 0, done = true;
     const h = setInterval(() => { if (document.hidden || cur.current.open || cur.current.st.s === "scene" || cur.current.st.s === "sending") return; const v = look(); if (!v) return; const j = JSON.stringify(v, (_, x) => (typeof x === "number" ? Math.round(x * 100) / 100 : x)); if (j !== last) { if (last) done = false; last = j; since = Date.now(); return; } if (!done && Date.now() - since > 1600) { done = true; keep(false); } }, 400);
     return () => clearInterval(h);
-  }, [offered, ready, paused, ok]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [offered, ready, paused, ok, self]); // eslint-disable-line react-hooks/exhaustive-deps
   // Nobody signed in, or did not agree: nothing is captured, and what was goes away.
   useEffect(() => { setPolicy(ok); if (!ok) setList([]); }, [ok, user]);
   useEffect(() => { if (!models.length) { setList([]); setOpen(false); setSt({ s: "idle" }); } }, [models.length]);
@@ -76,12 +76,13 @@ export default function ShotsTool({ viewer, models, section, site, title, url, g
       await putTour({ ...base, state: "ready", models: l });
     } catch (e) { end({ s: "failed", error: e instanceof Error ? e.message : String(e) }); }
   };
-  if (!offered) return null;
   const stage = document.querySelector(".stage");
   const busy = st.s === "asking" || st.s === "scene" || st.s === "sending", one = going.length === 1, taken = list.filter((x) => x.mine).length, intro = !ok || how, decide = (on: boolean) => { if (user) setAgreed(user, on); again((x) => x + 1); };
+  // Without an account, the account comes first; then the panel explains and asks.
+  const need = () => { if (!offered) { say("As capturas precisam da conta na nuvem, que não está disponível agora. Tente de novo em alguns minutos.", "warn"); return true; } if (user) return false; setHow(false); setOpen(true); if (st.s !== "asking") void enter(); return true; };
   return <>
-    <button className={open ? "on" : ""} aria-pressed={open} disabled={!shown.length} title="Imagens fotorrealistas" ref={btn} onClick={() => { setHow(false); setOpen((o) => !o); if (st.s !== "scene" && st.s !== "sending") setSt({ s: "idle" }); }}><ToolIcon name="imagens" />Capturas{list.length ? ` (${list.length})` : ""}</button>
-    {user && shown.length > 0 && !open && !paused && stage && createPortal(<button className="shot-camera" disabled={taken >= EXTRA} title={taken >= EXTRA ? `As ${EXTRA} fotos já foram tiradas. Exclua uma para fazer outra.` : `Fotografar esta vista · até ${EXTRA} fotos, além das automáticas`} aria-label="Fotografar esta vista" onClick={(e) => { e.stopPropagation(); if (ok) keep(true); else setOpen(true); }}><Retro />{taken > 0 && <em>{taken}</em>}</button>, stage)}
+    <button className={open ? "on" : ""} aria-pressed={open} title="Imagens fotorrealistas" ref={btn} onClick={() => { if (!open && need()) return; setHow(false); setOpen((o) => !o); if (st.s !== "scene" && st.s !== "sending") setSt({ s: "idle" }); }}><ToolIcon name="imagens" />Capturas{list.length ? ` (${list.length})` : ""}</button>
+    {offered && shown.length > 0 && !open && !paused && stage && createPortal(<button className="shot-camera" disabled={taken >= EXTRA} title={taken >= EXTRA ? `As ${EXTRA} fotos já foram tiradas. Exclua uma para fazer outra.` : `Fotografar esta vista · até ${EXTRA} fotos, além das automáticas`} aria-label="Fotografar esta vista" onClick={(e) => { e.stopPropagation(); if (need()) return; if (ok) keep(true); else setOpen(true); }}><Retro />{taken > 0 && <em>{taken}</em>}</button>, stage)}
     {flash > 0 && stage && createPortal(<i key={flash} className="shot-flash" aria-hidden="true" />, stage)}
     {open && stage && createPortal(<div className="card shots" role="dialog" aria-label="Imagens fotorrealistas" onClick={(e) => e.stopPropagation()}>
       <div className="line"><b>📷 Imagens fotorrealistas</b> <span className="free">Grátis por enquanto</span><button className="icon sm push" aria-label="Fechar" onClick={() => setOpen(false)}>✕</button></div>
@@ -90,7 +91,8 @@ export default function ShotsTool({ viewer, models, section, site, title, url, g
         <div className={`row-btns ${user ? "start" : ""}`}>{user ? <><Policy on={policy} set={(on) => { setPolicy(on); if (!on && ok) decide(false); }} /><button className="primary sm" disabled={!policy} onClick={() => { decide(true); setHow(false); }}>{ok ? "Voltar às imagens" : "Iniciar capturas e ver imagens"}</button></>
           : <button className="primary sm" disabled={busy} onClick={() => void enter()}>{busy ? "Aguarde…" : "Entrar ou criar conta"}</button>}</div></>
       : st.s === "sent" ? <p className="small" role="status">✅ Pedido recebido. As imagens chegam no e-mail da sua conta quando ficarem prontas.</p> : <>
-        <p className="muted small">{list.length ? "Tire do envio as que não quiser, ou abra em tela grande para comparar e escolher." : "Gire o modelo e pare: cada vista em que você parar é guardada aqui. Ou use a câmera, no canto da vista."} <button className="linkish" onClick={() => setHow(true)}>Como funciona</button></p>
+        <p className="muted small">{list.length ? "Tire do envio as que não quiser, ou abra em tela grande para comparar e escolher." : self ? "Gire o modelo e pare: cada vista em que você parar é guardada aqui. Ou use a câmera, no canto da vista." : "Use a câmera, no canto da vista, para fotografar o que quiser enviar."} <button className="linkish" onClick={() => setHow(true)}>Como funciona</button></p>
+        {st.s !== "confirm" && !busy && user && <AutoKey on={self} set={(on) => { setAuto(user, on); again((x) => x + 1); }} />}
         {list.length > 0 && st.s !== "confirm" && <div className="pic-list">{[false, true].map((mine) => <div key={String(mine)}><Count list={list} mine={mine} />{going.some((x) => x.mine === mine) && <ul>{going.filter((x) => x.mine === mine).map((x, i) => <li key={x.id}><button className="see" aria-label={`Ver a imagem ${i + 1}`} disabled={busy} onClick={() => viewer.current?.setView(x.view.p, x.view.alvo)}><img src={x.thumb} alt={`Imagem ${i + 1}`} />{x.mine && <i title="Foto tirada por você"><Retro /></i>}</button><button className="del" aria-label={`Não enviar a imagem ${i + 1}`} title="Não enviar" disabled={busy} onClick={() => pick(x.id, false)}>✕</button></li>)}</ul>}</div>)}</div>}
         {list.length > 0 && !busy && <button className="see-all" onClick={() => setPicking(true)}>Ver em tela grande e escolher</button>}
         {picking && <Chooser list={list.map((x) => ({ ...x, big: x.view.foto }))} choose={pick} drop={(id) => setList((l) => l.filter((x) => x.id !== id))} close={() => setPicking(false)} />}
