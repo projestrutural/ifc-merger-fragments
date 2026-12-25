@@ -257,21 +257,12 @@ def medir():
     """Uma prova pequena diz quanta luz há na vista; a exposição sai dela, dentro e fora do prédio."""
     p = os.path.join(saida, "prova.exr"); r.resolution_x, r.resolution_y = 192, 108; cy.samples = 24; cy.use_denoising = False; r.image_settings.file_format = "OPEN_EXR"; r.filepath = p; bpy.ops.render.render(write_still=True)
     im = bpy.data.images.load(p); a = np.empty(192 * 108 * 4, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im); os.remove(p); l = a.reshape(-1, 4)[:, :3] @ np.array([.2126, .7152, .0722]); l = np.clip(l, 1e-3, np.percentile(l, 97)); return float(np.clip(math.log2(.34 / math.exp(np.mean(np.log(l)))), -5, 6))
-def miniatura(de, para):
-    """Cópia pequena para a galeria do painel. Sem ela, o painel mostra a grande."""
-    try: im = bpy.data.images.load(de); im.scale(480, max(1, round(480 * im.size[1] / im.size[0]))); im.file_format = "JPEG"; im.save(filepath=para, quality=85); bpy.data.images.remove(im)
-    except Exception as e: print("sem miniatura:", e)
-def legendar(base, png, destino):
-    """Põe sobre a imagem pronta o que a pessoa pediu: nome do projeto, pavimento e minimapa (legenda.ts)."""
-    def abrir(p):
-        im = bpy.data.images.load(p); im.colorspace_settings.name = "Non-Color"; w, h = im.size; a = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im); os.remove(p); return a.reshape(h, w, 4)
-    p = os.path.join(saida, "legenda.png"); open(p, "wb").write(png); c, a = abrir(p), abrir(base); h, w = a.shape[:2]; c[:, :, :3] *= c[:, :, 3:]
-    def esticar(m, n, eixo):
-        x = np.clip((np.arange(n) + .5) * m.shape[eixo] / n - .5, 0, m.shape[eixo] - 1); i = np.floor(x).astype(int); k = (x - i).astype(np.float32).reshape((-1, 1, 1) if eixo == 0 else (1, -1, 1)); return np.take(m, i, eixo) * (1 - k) + np.take(m, np.minimum(i + 1, m.shape[eixo] - 1), eixo) * k
-    c = esticar(esticar(c, h, 0), w, 1); a[:, :, :3] = a[:, :, :3] * (1 - c[:, :, 3:]) + c[:, :, :3]; a[:, :, 3] = 1
-    im = bpy.data.images.new("pronta", w, h); im.colorspace_settings.name = "Non-Color"; im.pixels.foreach_set(a.ravel()); im.file_format = "JPEG"; im.save(filepath=destino, quality=95); bpy.data.images.remove(im)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from montar import legendar, miniatura, limpa  # noqa: E402
 R = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+SO = {int(x) for x in _a[4].split(",")} if len(_a) > 4 and _a[4] else None  # só estas vistas (as outras já existem)
 for n, v in enumerate(H["vistas"][:24]):
+    if SO is not None and n + 1 not in SO: continue
     aviso("vista", n + 1)
     gente = povo(v); s = Vector(eixos(np.array([v["sol"]], float))[0]); s = s.normalized() if s.length > .1 else Vector((.4, -.5, .7)); alto = max(.05, math.asin(max(-1, min(1, s.z)))); s = Vector((s.x, s.y, 0)).normalized() * math.cos(alto) + Vector((0, 0, math.sin(alto)))
     so.rotation_euler = s.to_track_quat("Z", "Y").to_euler(); sol.energy = 9 * min(1, alto / .35 + .15); ve.inputs[1].default_value = .22
@@ -286,6 +277,7 @@ for n, v in enumerate(H["vistas"][:24]):
             elif not q and f.is_linked: t.links.remove(f.links[0]); f.default_value = 0
     sc.view_settings.exposure = 0; sc.view_settings.exposure = e = medir() + float(CF.get("clarear") or 0); aviso("calculando", n + 1)
     r.resolution_x, r.resolution_y = largura, altura; cy.samples = amostras; cy.adaptive_threshold = .02 if placa else .04; cy.use_denoising = True; final = os.path.join(saida, f"imagem-{n + 1}.jpg"); q = v.get("legenda"); r.image_settings.file_format = "PNG" if q else "JPEG"; r.image_settings.quality = 95; r.filepath = os.path.join(saida, "sem-legenda.png") if q else final; bpy.ops.render.render(write_still=True)
+    limpa(r.filepath, os.path.join(saida, f"limpa-{n + 1}.jpg"))
     if q: legendar(r.filepath, ler(q[0], q[1], np.uint8).tobytes(), final)
     for o in gente: me = o.data; bpy.data.objects.remove(o); bpy.data.meshes.remove(me)
     miniatura(final, os.path.join(saida, f"mini-{n + 1}.jpg"))

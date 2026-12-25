@@ -7,6 +7,7 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import { sha256Of } from "../lib/sha256";
 import type { Guest, GuestPose } from "../lib/tour-link";
+import type { SameViews, ViewKey } from "../lib/tour-link";
 import { ApiError, type Access, type Meet, type MeetEvents, type Room, type ServerInfo } from "./api";
 
 export interface CloudConfig { url: string; chave: string; /** a computer is on, calculating the pictures of the tour (imagens/) */ imagens?: boolean }
@@ -129,8 +130,12 @@ export class Cloud {
     return b;
   }
   /** Asks for the realistic pictures: the scene goes to a bucket of its own and stays there only until they are ready. */
-  async pictures(scene: Blob, title: string, views: number, link: string | null, onPct: (pct: number) => void): Promise<string> {
-    const r = await this.rpc<{ id: string; arquivo: string; email: string }>("pedir_imagens", { p_titulo: title, p_vistas: views, p_tamanho: scene.size, p_link: link, p_aceite: true }, this.team), token = await this.token(this.team);
+  async inAudience(room: string, session: string): Promise<boolean | null> { return this.rpc<boolean>("assistir_apresentacao", { p_sala: room, p_sessao: session }, this.team).catch(() => null); }
+  async audience(room: string): Promise<number> { return this.rpc<number>("plateia_imagens", { p_sala: room }, this.team).catch(() => 0); }
+  /** Which of these views somebody else of the same link already asked for. Null: this server does not tell. */
+  async sameViews(link: string, grupo: string, det: ViewKey[]): Promise<boolean[] | null> { return this.rpc<boolean[]>("casar_imagens", { p_link: link, p_grupo: grupo, p_vistas: det }, this.team).catch(() => null); }
+  async pictures(scene: Blob, title: string, views: number, link: string | null, onPct: (pct: number) => void, same?: SameViews, room?: string): Promise<string> {
+    const r = await this.rpc<{ id: string; arquivo: string; email: string }>("pedir_imagens", { p_titulo: title, p_vistas: views, p_tamanho: scene.size, p_link: link, p_aceite: true, ...(same && link ? { p_grupo: same.grupo, p_det: same.det, p_sem: same.sem } : {}), ...(room && await this.audience(room) ? { p_sala: room } : {}) }, this.team), token = await this.token(this.team);
     const st = await new Promise<number>((ok) => {
       const x = new XMLHttpRequest(); x.open("POST", `${this.c.url}/storage/v1/object/imagens/${r.arquivo}`);
       x.setRequestHeader("Authorization", `Bearer ${token}`); x.setRequestHeader("apikey", this.c.chave); x.setRequestHeader("Content-Type", "application/octet-stream");

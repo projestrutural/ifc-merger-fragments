@@ -14,11 +14,17 @@ export type FromVisit = { ifcTour: 1 } & ({ t: "inicio"; modelos: { n: number; l
   // Unreal Engine (Premium): `abrir` false = is it offered here?; true = the person wants it (the merger asks for the account and answers `pode`).
   | { t: "unreal"; abrir: boolean }
   // Pictures by e-mail (Premium). `ver`: is it offered?; `pedir`: account and permission; `enviar`: the scene with the chosen views.
-  | { t: "imagens"; passo: "ver" | "pedir" } | { t: "imagens"; passo: "enviar"; cena: Blob; vistas: number; titulo: string } | { t: "imagens"; passo: "falhou"; erro: string });
+  | { t: "imagens"; passo: "ver" | "pedir" } | { t: "imagens"; passo: "enviar"; cena: Blob; vistas: number; titulo: string; /** where the views are, and which came without the model because their picture exists */ iguais?: SameViews }
+  // `casar`: which of these views does the server already have, asked for by somebody else of the same link?; `guardadas`: pictures not sent yet.
+  | { t: "imagens"; passo: "casar"; grupo: string; det: ViewKey[] } | { t: "imagens"; passo: "guardadas"; n: number } | { t: "imagens"; passo: "falhou"; erro: string });
 export type ToVisit = { ifcTour: 1 } & ({ t: "seguir"; on: boolean } | { t: "estado"; s: unknown }
   | { t: "juntos"; /** opened by a link, with a server that joins people */ pode: boolean; ligado: boolean } | { t: "gente"; lista: Guest[] } | { t: "pose"; uid: string; p: GuestPose | null } | { t: "fala"; uid: string; nome: string; texto: string }
   | { t: "unreal"; mostra: boolean; /** address of the engine, when it is installed */ motor: string | null; /** only in the answer to `abrir` */ pode?: boolean }
-  | { t: "imagens"; /** offered here */ mostra?: boolean; /** with `mostra`: already signed in as */ conta?: string; /** answer to `pedir`, with where the pictures will go */ pode?: boolean; email?: string; /** width of the pictures of this account, in pixels */ largura?: number; /** address of the service that makes them */ servico?: string; /** sending: percentage; 101 = received */ envio?: number; erro?: string });
+  | { t: "imagens"; /** offered here */ mostra?: boolean; /** with `mostra`: already signed in as */ conta?: string; /** answer to `pedir`, with where the pictures will go */ pode?: boolean; email?: string; /** width of the pictures of this account, in pixels */ largura?: number; /** address of the service that makes them */ servico?: string; /** answer to `casar`; null = no use here */ casadas?: boolean[] | null; /** somebody clicked on leaving, in the bar of the merger: the visit asks about the pictures not sent */ sair?: boolean; /** open the list of pictures */ abrir?: boolean; /** with `mostra`: watching a presentation. The pictures of who presents come too, and only photos taken by hand are kept here */ assistindo?: boolean; /** with `pode`: how many people of the presentation also receive them */ publico?: number; /** sending: percentage; 101 = received */ envio?: number; erro?: string });
+/** Where a view is, in metres from the shared origin: two people of the same link who keep the same view get the same picture. `mao`: framed by hand. */
+export interface ViewKey { p: [number, number, number]; giro: number; olhar: number; campo: number; sol: [number, number, number]; corte: string; mao: boolean }
+/** `grupo`: the finishes in use; `sem`: views sent without the model. */
+export interface SameViews { grupo: string; det: ViewKey[]; sem: boolean[] }
 /** Somebody else in the same visit; `who` = the person chosen to appear as. */
 export interface Guest { uid: string; nome: string; who: string }
 /** Feet in metres in IFC axes, where the view points and, when seated, the height of the seat. */

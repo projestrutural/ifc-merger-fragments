@@ -84,4 +84,8 @@ Um pedido que falha volta para a fila e é tentado até 3 vezes. O registro do B
 
 `painel.html` segue o desenho "Central de imagens · Painel", no Subframe.
 
+Em uma visita guiada, as imagens que o apresentador pede vão também para cada participante que entrou com a conta, em mensagens separadas. Cada participante conta como um e-mail (ou mais, quando as imagens passam de 17 MB) no limite diário do seu provedor.
+
+Várias pessoas de um mesmo link pedem as mesmas vistas. Cada uma é calculada uma vez só: `montar.py` põe a legenda e os dados de cada pessoa sobre a cópia limpa (`limpa-N.jpg`), que fica guardada por pelo menos 8 dias. Pedidos com todas as imagens prontas passam na frente da fila.
+
 `render.py` lê o formato de `src/lib/visit/fotos.ts`, do repositório `ifc-visita-3d`. Mude os dois juntos.

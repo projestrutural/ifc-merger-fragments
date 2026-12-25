@@ -9,14 +9,15 @@ import type { SectionState } from "../SectionPanel";
 import ToolIcon from "../ToolIcon";
 import { defaultFilters, EMPTY_FILTERS } from "../lib/ifc-categories";
 import { hintsOf } from "../lib/lean";
-import { dropOtherTours, putTour, TOUR_VERSION, type FromVisit, type PhotoView, type Tour } from "../lib/tour-link";
+import { dropOtherTours, putTour, TOUR_VERSION, type FromVisit, type ToVisit, type PhotoView, type Tour } from "../lib/tour-link";
 import type { PhotoGate } from "./useTour";
-import { About, Agree, AskExtras, auto, AutoKey, setAuto, extras, caught, agreed, Chooser, Count, Policy, room, SEND, setAgreed, Where } from "./about-photos";
+import { unsent } from "./unsent";
+import { About, Agree, AskExtras, auto, AutoKey, setAuto, extras, caught, agreed, Chooser, Count, Policy, room, SEND, setAgreed, Watching, Where } from "./about-photos";
 
 /** Kept by themselves (which ones go is chosen later); and, besides those, taken by hand with the camera. */
 const KEPT = 60, EXTRA = SEND.mine;
 interface Shot { id: number; mine: boolean; chosen: boolean; thumb: string; view: PhotoView; dist: number }
-type State = { s: "idle" | "asking" | "scene" | "sent" | "denied" } | { s: "confirm"; email: string; largura?: number; servico?: string } | { s: "sending"; pct: number } | { s: "failed"; error: string };
+type State = { s: "idle" | "asking" | "scene" | "sent" | "denied" } | { s: "confirm"; email: string; largura?: number; servico?: string; publico?: number } | { s: "sending"; pct: number } | { s: "failed"; error: string };
 interface Props { viewer: MutableRefObject<Viewer | null>; models: Model[]; section: SectionState | null; site: () => Tour["site"]; title: string; url?: string; gate: PhotoGate; offered: boolean; /** something else has the screen */ paused: boolean; say: (t: string, k?: "ok" | "warn" | "err") => void }
 
 const sub = (a: readonly number[], b: readonly number[]) => [a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!], len = (a: readonly number[]) => Math.hypot(a[0]!, a[1]!, a[2]!);
@@ -29,7 +30,7 @@ export function alike(a: PhotoView, b: PhotoView): boolean {
 const Retro = () => <svg className="retro" viewBox="0 0 48 40" aria-hidden="true"><path d="M9 6h7v4H9z" fill="#aab0b8" /><path d="M17 3h14l2 7H15z" fill="#aab0b8" /><rect x="20" y="5" width="8" height="4" rx="1" fill="#2b3038" /><rect x="2" y="9" width="44" height="28" rx="4" fill="#c3c8ce" /><path d="M2 16h44v14H2z" fill="#3a2a22" /><circle cx="24" cy="23" r="11" fill="#c9ccd1" /><circle cx="24" cy="23" r="8.5" fill="#14181f" /><circle cx="24" cy="23" r="5" fill="#35506e" /><circle cx="22" cy="21" r="1.6" fill="#e8f1fa" /><rect x="35" y="11" width="7" height="3.4" rx="1" fill="#f7e6a8" /><circle cx="9" cy="12.7" r="1.7" fill="#d1433a" /></svg>;
 export default function ShotsTool({ viewer, models, section, site, title, url, gate, offered, paused, say }: Props) {
   const [open, setOpen] = useState(false), [list, setList] = useState<Shot[]>([]), [st, setSt] = useState<State>({ s: "idle" }), [page, setPage] = useState<{ id: string; src: string } | null>(null);
-  const cur = useRef({ models, section, open, list, st }), n = useRef(0), frame = useRef<HTMLIFrameElement>(null), btn = useRef<HTMLButtonElement>(null), dropped = useRef(0), user = gate.user(), [, again] = useState(0), ok = agreed(user), self = auto(user), [policy, setPolicy] = useState(ok), [how, setHow] = useState(false), [picking, setPicking] = useState(false), [agree, setAgree] = useState(false), [flash, setFlash] = useState(0); cur.current = { models, section, open, list, st };
+  const cur = useRef({ models, section, open, list, st }), n = useRef(0), frame = useRef<HTMLIFrameElement>(null), btn = useRef<HTMLButtonElement>(null), dropped = useRef(0), user = gate.user(), [, again] = useState(0), ok = agreed(user), watching = gate.watching(), self = auto(user) && !watching, [policy, setPolicy] = useState(ok), [how, setHow] = useState(false), [picking, setPicking] = useState(false), [agree, setAgree] = useState(false), [flash, setFlash] = useState(0), [sent, setSent] = useState<number[]>([]), /** on their way */ sending = useRef<number[]>([]); cur.current = { models, section, open, list, st };
   const shown = models.filter((m) => m.visible && m.frag), ready = shown.length > 0 && models.every((m) => !m.status || !!m.frag);
   const look = (): PhotoView | null => {
     const v = viewer.current; if (!v) return null; const c = v.camView(), b = cur.current.section?.box;
@@ -59,8 +60,9 @@ export default function ShotsTool({ viewer, models, section, site, title, url, g
     if (!page) return;
     const hear = (e: MessageEvent) => {
       const m = e.data as FromVisit; if (!frame.current || e.source !== frame.current.contentWindow || e.origin !== location.origin || m?.ifcTour !== 1 || m.t !== "imagens") return;
+      if (m.passo === "casar") { void gate.match(m.grupo, m.det).then((casadas) => frame.current?.contentWindow?.postMessage({ ifcTour: 1, t: "imagens", casadas } satisfies ToVisit, location.origin)); return; }
       if (m.passo === "falhou") end({ s: "failed", error: m.erro });
-      else if (m.passo === "enviar") { setSt({ s: "sending", pct: 0 }); void gate.send(m.cena, m.titulo, m.vistas, (pct) => setSt((x) => (x.s === "sending" ? { s: "sending", pct } : x))).then((email) => { say(`📷 Pedido de ${m.vistas} imagem(ns) recebido. Elas chegam em ${email}.`, "ok"); end({ s: "sent" }); }).catch((x) => end({ s: "failed", error: x instanceof Error ? x.message : String(x) })); }
+      else if (m.passo === "enviar") { setSt({ s: "sending", pct: 0 }); void gate.send(m.cena, m.titulo, m.vistas, (pct) => setSt((x) => (x.s === "sending" ? { s: "sending", pct } : x)), m.iguais).then((email) => { setSent((l) => [...l, ...sending.current]); say(`📷 Pedido de ${m.vistas} imagem(ns) recebido. Elas chegam em ${email}.`, "ok"); end({ s: "sent" }); }).catch((x) => end({ s: "failed", error: x instanceof Error ? x.message : String(x) })); }
     };
     window.addEventListener("message", hear); return () => window.removeEventListener("message", hear);
   }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -69,13 +71,15 @@ export default function ShotsTool({ viewer, models, section, site, title, url, g
   const going = list.filter((x) => x.chosen), pick = (id: number, on: boolean) => setList((l) => l.map((x) => (x.id === id && (!on || room(l, x.mine)) ? { ...x, chosen: on } : x)));
   const send = async () => {
     const id = `fotos${Date.now().toString(36)}`, base: Omit<Tour, "models" | "state"> = { v: TOUR_VERSION, id, made: Date.now(), title, back: location.href, theme: "light", site: site(), auto: { following: false }, photos: going.map((x) => x.view), legenda: { ...extras(), mapa: false } };
-    setSt({ s: "scene" });
+    sending.current = going.map((x) => x.id); setSt({ s: "scene" });
     try {
       await putTour({ ...base, state: "preparing", models: [] }); setPage({ id, src: new URL(`${url ?? "ifc-visita-3d/"}?tour=${id}&dentro=1`, new URL(".", document.baseURI)).href });
       const l = []; for (const m of shown) l.push({ key: m.id, name: m.name, size: m.size, frag: m.frag!, placement: m.placement, filters: m.filters ?? (m.meta ? defaultFilters(m.meta).filters : EMPTY_FILTERS), hints: await hintsOf(m) });
       await putTour({ ...base, state: "ready", models: l });
     } catch (e) { end({ s: "failed", error: e instanceof Error ? e.message : String(e) }); }
   };
+  useEffect(() => { unsent.models = user ? list.filter((x) => !sent.includes(x.id)).length : 0; }, [list, sent, user]);
+  useEffect(() => { const h = () => { if (paused) return; setHow(false); setSt((x) => (x.s === "scene" || x.s === "sending" ? x : { s: "idle" })); setOpen(true); setPicking(true); }; window.addEventListener("ifm-photos", h); return () => window.removeEventListener("ifm-photos", h); }, [paused]);
   const stage = document.querySelector(".stage");
   const busy = st.s === "asking" || st.s === "scene" || st.s === "sending", one = going.length === 1, taken = list.filter((x) => x.mine).length, intro = !ok || how, decide = (on: boolean) => { if (user) setAgreed(user, on); again((x) => x + 1); };
   // Without an account, the account comes first; then the panel explains and asks.
@@ -92,11 +96,11 @@ export default function ShotsTool({ viewer, models, section, site, title, url, g
           : <button className="primary sm" disabled={busy} onClick={() => void enter()}>{busy ? "Aguarde…" : "Entrar ou criar conta"}</button>}</div></>
       : st.s === "sent" ? <p className="small" role="status">✅ Pedido recebido. As imagens chegam no e-mail da sua conta quando ficarem prontas.</p> : <>
         <p className="muted small">{list.length ? "Tire do envio as que não quiser, ou abra em tela grande para comparar e escolher." : self ? "Gire o modelo e pare: cada vista em que você parar é guardada aqui. Ou use a câmera, no canto da vista." : "Use a câmera, no canto da vista, para fotografar o que quiser enviar."} <button className="linkish" onClick={() => setHow(true)}>Como funciona</button></p>
-        {st.s !== "confirm" && !busy && user && <AutoKey on={self} set={(on) => { setAuto(user, on); again((x) => x + 1); }} />}
+        {st.s !== "confirm" && !busy && user && (watching ? <Watching email={user} /> : <AutoKey on={self} set={(on) => { setAuto(user, on); again((x) => x + 1); }} />)}
         {list.length > 0 && st.s !== "confirm" && <div className="pic-list">{[false, true].map((mine) => <div key={String(mine)}><Count list={list} mine={mine} />{going.some((x) => x.mine === mine) && <ul>{going.filter((x) => x.mine === mine).map((x, i) => <li key={x.id}><button className="see" aria-label={`Ver a imagem ${i + 1}`} disabled={busy} onClick={() => viewer.current?.setView(x.view.p, x.view.alvo)}><img src={x.thumb} alt={`Imagem ${i + 1}`} />{x.mine && <i title="Foto tirada por você"><Retro /></i>}</button><button className="del" aria-label={`Não enviar a imagem ${i + 1}`} title="Não enviar" disabled={busy} onClick={() => pick(x.id, false)}>✕</button></li>)}</ul>}</div>)}</div>}
         {list.length > 0 && !busy && <button className="see-all" onClick={() => setPicking(true)}>Ver em tela grande e escolher</button>}
         {picking && <Chooser list={list.map((x) => ({ ...x, big: x.view.foto }))} choose={pick} drop={(id) => setList((l) => l.filter((x) => x.id !== id))} close={() => setPicking(false)} />}
-        {st.s === "confirm" && <p className="small"><Where n={going.length} to={st.servico} email={st.email} width={st.largura} /></p>}
+        {st.s === "confirm" && <p className="small"><Where n={going.length} to={st.servico} email={st.email} width={st.largura} others={st.publico} /></p>}
         {st.s === "confirm" && <AskExtras map={false} />}
         {st.s === "confirm" && <Agree on={agree} set={setAgree} />}
         {busy && <p className="small" role="status">{st.s === "asking" ? "Conferindo a sua conta…" : st.s === "scene" ? "Preparando a cena. Em modelos grandes, pode levar um minuto…" : `Enviando… ${st.s === "sending" ? st.pct : 0}%`}</p>}

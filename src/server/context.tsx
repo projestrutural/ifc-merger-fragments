@@ -1,3 +1,4 @@
+import { showUnsent, unsentCount } from "./unsent";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, findServer, type Premium, type ServerInfo } from "./api";
 
@@ -110,7 +111,8 @@ export function AccountLine() {
 }
 /** Sign in, or see the account in use, from the top bar. */
 export function AccountButton() {
-  const { info, leave, signIn } = useServer(), [open, setOpen] = useState(false), box = useRef<HTMLDivElement>(null);
+  const { info, leave, signIn } = useServer(), [open, setOpen] = useState(false), [left, setLeft] = useState(0), box = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (!open) setLeft(0); }, [open]);
   useEffect(() => { if (!open) return; const out = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) setOpen(false); }; const away = () => setOpen(false); document.addEventListener("pointerdown", out); document.addEventListener("keydown", out); window.addEventListener("blur", away); /* a click inside the tour */ return () => { document.removeEventListener("pointerdown", out); document.removeEventListener("keydown", out); window.removeEventListener("blur", away); }; }, [open]);
   if (!info?.nuvem) return null;
   if (!info.email) return <button className="ghost-btn account-btn" onClick={signIn} aria-label="Entrar ou criar conta" title="Entrar ou criar conta">👤<span className="lbl"> Entrar</span></button>;
@@ -118,7 +120,8 @@ export function AccountButton() {
   return <div className="account-wrap" ref={box}><button className="ghost-btn account-btn" aria-haspopup="true" aria-expanded={open} aria-label={`Conta: ${info.email}`} title={info.email} onClick={() => setOpen((o) => !o)}><i className="account-dot" aria-hidden="true">{info.email[0]!.toUpperCase()}</i><span className="lbl">{info.email.split("@")[0]}</span></button>
     {open && <div className="card account-menu" role="group" aria-label="Conta"><b>{info.email}</b>
       <dl><dt>Links criados</dt><dd>{info.equipe ? `${info.linksCriados ?? 0}, sem limite` : `${info.linksCriados ?? 0} de ${info.limiteLinks ?? 1}`}</dd>{w ? <><dt>Imagens fotorrealistas</dt><dd>{w} × {Math.round((w * 9) / 16)}</dd><dt>Imagens já recebidas</dt><dd>{n}</dd></> : null}</dl>
-      <button className="ghost-btn" onClick={() => { setOpen(false); void leave(); }}>Sair da conta</button></div>}</div>;
+      {left ? <div className="account-left" role="alert"><p>Você tem {left === 1 ? "1 imagem não enviada, que será descartada" : `${left} imagens não enviadas, que serão descartadas`} ao sair da conta. Quer escolher e enviar agora?</p><button className="primary sm" autoFocus onClick={() => { setOpen(false); showUnsent(); }}>Escolher e enviar</button><button className="ghost-btn" onClick={() => { setOpen(false); void leave(); }}>Sair sem enviar</button></div>
+        : <button className="ghost-btn" onClick={() => { const n = unsentCount(); if (n) { setLeft(n); return; } setOpen(false); void leave(); }}>Sair da conta</button>}</div>}</div>;
 }
 /** The account has no links left to make. */
 export const noLinksLeft = (i: ServerInfo | null) => !!i?.nuvem && !!i.email && !i.equipe && (i.linksCriados ?? 0) >= (i.limiteLinks ?? 1);

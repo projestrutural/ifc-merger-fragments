@@ -6,6 +6,7 @@ import type { Guest, GuestPose } from "../lib/tour-link";
 let cloud: Cloud | null = null;
 const BASE = () => new URL("api/", new URL(".", document.baseURI)).href;
 /** Paid extras: the IFC inside a link; the tour drawn by Unreal Engine; realistic pictures of the tour by e-mail. */
+import type { SameViews, ViewKey } from "../lib/tour-link";
 export type Premium = "ifc" | "unreal" | "imagens";
 export interface ServerInfo { servidor: string; versao: string; equipe: boolean; ia: boolean; /** the tour app is served too */ tour?: boolean; /** its address, when not ifc-visita-3d/ inside this one */ tourUrl?: string; /** Supabase instead of the local server */ nuvem?: boolean; /** account in use (Supabase); `limiteLinks` null = team, no limit */ email?: string | null; /** a computer is calculating pictures (public/nuvem.json); before that only the team sees the button */ imagens?: boolean; /** Premium, granted account by account (Supabase) */ recursos?: Record<Premium, boolean>; /** width of the pictures of this account, in pixels */ imagensLargura?: number; /** how many it received */ imagensProntas?: number; /** address the pictures come from, told by the computer that makes them */ imagensServico?: string | null; limiteLinks?: number | null; linksCriados?: number; diasLink: number; limiteArquivoMB: number; enderecoPublico: string | null; enderecosRede?: string[] }
 export class ApiError extends Error { constructor(msg: string, readonly status: number, readonly needsPassword = false) { super(msg); } }
@@ -96,4 +97,9 @@ export async function copyText(t: string): Promise<boolean> {
 }
 export const randomId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 /** Realistic pictures of the tour, by e-mail (Supabase only). Returns the address that receives them. */
-export const sendPictures = (scene: Blob, title: string, views: number, link: string | null, onPct: (pct: number) => void): Promise<string> => cloud?.pictures(scene, title, views, link, onPct) ?? Promise.reject(new ApiError("Este servidor não envia imagens.", 404));
+/** This account is in the presentation. Null: the server does not keep that. */
+export const inAudience = (room: string, session: string): Promise<boolean | null> => cloud?.inAudience(room, session) ?? Promise.resolve(null);
+/** How many people of this presentation also receive the pictures. */
+export const audience = (room: string): Promise<number> => cloud?.audience(room) ?? Promise.resolve(0);
+export const samePictures = (link: string, grupo: string, det: ViewKey[]): Promise<boolean[] | null> => cloud?.sameViews(link, grupo, det) ?? Promise.resolve(null);
+export const sendPictures = (scene: Blob, title: string, views: number, link: string | null, onPct: (pct: number) => void, same?: SameViews, room?: string): Promise<string> => cloud?.pictures(scene, title, views, link, onPct, same, room) ?? Promise.reject(new ApiError("Este servidor não envia imagens.", 404));

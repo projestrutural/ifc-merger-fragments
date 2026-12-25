@@ -70,6 +70,16 @@ def enviar(p, fotos):
     l = partes(fotos)
     with correio() as s:
         for k, q in enumerate(l): s.send_message(carta(p, q, len(fotos), f" ({k + 1} de {len(l)})" if len(l) > 1 else ""))
+def enviar_plateia(p, fotos):
+    """Visita guiada: quem assistiu com a conta recebe as mesmas imagens, uma mensagem para cada um, sem ver o endereço dos outros. Uma falha aqui não refaz o pedido."""
+    feitos = ficha(p["id"]).get("plateia") or []; faltam = [e for e in p.get("tambem") or [] if e not in feitos and re.fullmatch(r"[^@\s<>\"]+@[^@\s<>\"]+", str(e))]
+    for vez in range(3):
+        for e in list(faltam):
+            try: enviar({**p, "email": e, "plateia": True}, fotos); faltam.remove(e); feitos.append(e); ficha(p["id"], plateia=feitos)
+            except Exception as x: diga(f"  Participante {e}: {x}")
+        if not faltam: break
+        time.sleep(20 * (vez + 1))
+    if feitos or faltam: anotar("aviso", f"Imagens enviadas também para {len(feitos)} participante(s) da apresentação" + (f"; {len(faltam)} não receberam: {', '.join(faltam)}" if faltam else ""), p)
 def capturas(p, fotos):
     """As imagens como foram capturadas, para a caixa do serviço (é o que a pessoa lê antes de enviar)."""
     c = CF["email"]; para = c.get("capturas", CF["conta"].get("email", "")).strip()
@@ -88,9 +98,10 @@ def carta(p, fotos, total, parte=""):
     c = CF["email"]; m = EmailMessage(); titulo = " ".join(str(p["titulo"]).split()); m["Subject"] = f"Imagens fotorrealistas: {titulo}, {nome(p, 1)}" + (f" a {nome(p, total).split('-')[-1]}" if total > 1 else "") + parte; m["From"] = c["remetente"]; m["To"] = p["email"]
     if c.get("responder"): m["Reply-To"] = c["responder"]
     link = f"{CF.get('aplicativo', 'https://projestrutural.github.io/ifc-merger-fragments/')}?v={p['link']}&tour=1" if p.get("link") else ""; n = total; frase = f"{'A imagem' if n == 1 else f'As {n} imagens'} de “{titulo}” {'ficou pronta' if n == 1 else 'ficaram prontas'}."; quais = f"Este é o e-mail{parte.replace('(', '').replace(')', '')}, com {len(fotos)} delas." if parte else "Ela está em anexo." if n == 1 else "Elas estão em anexo."; num = [int(re.search(r'(\d+)\.jpg$', f)[1]) for f in fotos]
-    m.set_content(f"Olá!\n\n{frase} {quais}\n" + (f"\nVoltar ao Tour virtual: {link}\n" if link else "") + "\nImagens calculadas a partir do modelo 3D. Móveis, pessoas, luminárias e texturas são ilustrativos.\n")
+    porque = "Você recebeu estas imagens porque participou da apresentação com a sua conta." if p.get("plateia") else ""
+    m.set_content(f"Olá!\n\n{frase} {quais}\n" + (f"\n{porque}\n" if porque else "") + (f"\nVoltar ao Tour virtual: {link}\n" if link else "") + "\nImagens calculadas a partir do modelo 3D. Móveis, pessoas, luminárias e texturas são ilustrativos.\n")
     ids = [make_msgid() for _ in fotos]; E = html.escape
-    m.add_alternative(f"""<div style="font:16px/1.5 system-ui,Segoe UI,Arial,sans-serif;color:#1c232b;max-width:720px;margin:auto"><p>Olá!</p><p>{E(frase)}{' ' + E(quais) if parte else ''}</p>{''.join(f'<p style="margin:0 0 14px"><img src="cid:{i[1:-1]}" alt="{nome(p, num[k])}" style="width:100%;border-radius:10px;display:block"></p>' for k, i in enumerate(ids))}{f'<p><a href="{E(link)}" style="display:inline-block;background:#2f6bff;color:#fff;padding:11px 18px;border-radius:9px;text-decoration:none;font-weight:600">Voltar ao Tour virtual</a></p>' if link else ''}<p style="color:#667;font-size:13px">Imagens calculadas a partir do modelo 3D. Móveis, pessoas, luminárias e texturas são ilustrativos.</p></div>""", subtype="html")
+    m.add_alternative(f"""<div style="font:16px/1.5 system-ui,Segoe UI,Arial,sans-serif;color:#1c232b;max-width:720px;margin:auto"><p>Olá!</p><p>{E(frase)}{' ' + E(quais) if parte else ''}</p>{f'<p>{E(porque)}</p>' if porque else ''}{''.join(f'<p style="margin:0 0 14px"><img src="cid:{i[1:-1]}" alt="{nome(p, num[k])}" style="width:100%;border-radius:10px;display:block"></p>' for k, i in enumerate(ids))}{f'<p><a href="{E(link)}" style="display:inline-block;background:#2f6bff;color:#fff;padding:11px 18px;border-radius:9px;text-decoration:none;font-weight:600">Voltar ao Tour virtual</a></p>' if link else ''}<p style="color:#667;font-size:13px">Imagens calculadas a partir do modelo 3D. Móveis, pessoas, luminárias e texturas são ilustrativos.</p></div>""", subtype="html")
     for k, (f, i) in enumerate(zip(fotos, ids)): m.get_payload()[1].add_related(open(f, "rb").read(), "image", "jpeg", cid=i, filename=nome(p, num[k]) + ".jpg", disposition="inline")
     return m
 
@@ -167,7 +178,12 @@ def faxina():
     if not dias: return
     for d in os.listdir(PASTA):
         a = os.path.join(PASTA, d)
-        if re.fullmatch(r"[0-9a-f]{32}", d) and os.path.isdir(a) and os.path.getmtime(a) < time.time() - dias * 86400 and not (AGORA and AGORA["id"] == d): shutil.rmtree(a, ignore_errors=True)
+        if re.fullmatch(r"[0-9a-f]{32}", d) and os.path.isdir(a) and os.path.getmtime(a) < time.time() - dias * 86400 and not (AGORA and AGORA["id"] == d):
+            for f in os.listdir(a):  # por 8 dias, as imagens limpas ainda servem a quem pedir a mesma vista
+                if os.path.getmtime(a) < time.time() - 8 * 86400 or not re.fullmatch(r"limpa-\d+\.jpg", f):
+                    try: os.remove(os.path.join(a, f))
+                    except OSError: pass
+            if not os.listdir(a): os.rmdir(a)
 
 # ---------------------------------------------------------------- a cena
 UMA = threading.Lock()  # um arquivo grande por vez
@@ -223,6 +239,9 @@ def previas(cena, saida):
             if not v.get("previa"): continue
             de, t = (int(x) for x in v["previa"]); de += 12 + k; ate(de + t); x = bytes(b[de:de + t])
             if x[:3] == b"\xff\xd8\xff": gravar(os.path.join(saida, f"previa-{i + 1}.jpg"), x); q += 1
+        for i, v in enumerate(h["vistas"][:24]):  # a legenda de quem pediu, para pôr sobre uma imagem já calculada
+            if not v.get("legenda"): continue
+            de, t = (int(x) for x in v["legenda"]); de += 12 + k; ate(de + t); gravar(os.path.join(saida, f"legenda-{i + 1}.png"), bytes(b[de:de + t]))
     return q
 
 # ---------------------------------------------------------------- o cálculo
@@ -233,17 +252,17 @@ def blender():
     if b: return [b]
     import bpy
     return [bpy.app.binary_path] if bpy.app.binary_path else [sys.executable]  # o módulo bpy não tem programa próprio
-def ouvir(linha, p, t):
+def ouvir(linha, p, t, nomes=None):
     """Lê o que o render.py e o Cycles escrevem para saber em que ponto está."""
     global PLACA
     if linha.startswith("IMAGENS "):
         w = linha.split()
         if w[1] == "cálculo:": PLACA = " ".join(w[2:])
-        elif w[1] == "vista": AGORA.update(imagem=int(w[2]), parte=0.0, etapa="calculando", vez=time.time()); t[0] = time.time()
+        elif w[1] == "vista": AGORA.update(imagem=(nomes or {}).get(int(w[2]), int(w[2])), parte=0.0, etapa="calculando", vez=time.time()); t[0] = time.time()
         elif w[1] == "calculando": t[1] = True  # antes disso é só a prova da exposição
         elif w[1] == "amostra" and t[1]: AGORA["parte"] = round(int(w[2]) / max(1, int(w[3])), 3)
         elif w[1] == "pronta":
-            s = round(time.time() - t[0], 1); t[1] = False; k = int(w[2]); AGORA["tempos"][str(k)] = s; AGORA["parte"] = 1.0; ficha(p["id"], tempos=AGORA["tempos"]); anotar("imagem", f"Imagem {k} de {p['vistas']} pronta em {tempo(s)}", p, n=k, s=s, largura=p.get("largura"))
+            s = round(time.time() - t[0], 1); t[1] = False; k = (nomes or {}).get(int(w[2]), int(w[2])); AGORA["tempos"][str(k)] = s; AGORA["parte"] = 1.0; ficha(p["id"], tempos=AGORA["tempos"]); anotar("imagem", f"Imagem {k} de {p['vistas']} pronta em {tempo(s)}", p, n=k, s=s, largura=p.get("largura"))
 def tempo(s): s = int(round(s)); return f"{s} s" if s < 60 else f"{s // 60} min {s % 60:02d} s" if s < 3600 else f"{s // 3600} h {s % 3600 // 60:02d} min"
 INFORMADO = None  # (o que foi dito ao servidor, quando)
 def informar(n):
@@ -267,9 +286,36 @@ def calcular(p, n):
     if not ficha(p["id"]).get("capturas"):
         try: assinar(p, fotos(p["id"], "previa"), "Captura de tela do modelo 3D"); capturas(p, fotos(p["id"], "previa")); ficha(p["id"], capturas=True)
         except Exception as e: diga("  As capturas não foram enviadas:", e)
-    [os.remove(f) for f in fotos(p["id"])]; ficha(p["id"], tempos={}); AGORA["etapa"] = "montando"
-    largura = largura_de(p); prog = blender()
-    cmd = [*prog, *([] if prog == [sys.executable] else ["--background", "--factory-startup", "--python-exit-code", "1", "--python"]), os.path.join(AQUI, "render.py"), "--", cena, d, ARQ, str(largura)]
+    [os.remove(f) for f in fotos(p["id"])]; ficha(p["id"], tempos={}); AGORA["etapa"] = "montando"; largura = largura_de(p); reuso = {int(x["n"]): (x["de"], int(x["m"])) for x in p.get("reuso") or [] if re.fullmatch(r"[0-9a-f]{32}", str(x["de"]))}
+    if reuso: aproveitar(p, n, reuso, largura)
+    novas = [k for k in range(1, int(p["vistas"]) + 1) if k not in reuso]
+    if novas: renderizar(p, cena, d, largura, novas if reuso else None)
+    l = fotos(p["id"])
+    if len(l) != int(p["vistas"]): raise RuntimeError(f"saíram {len(l)} de {p['vistas']} imagens")
+    assinar(p, l, "Imagem renderizada no Blender a partir do modelo 3D"); open(os.path.join(d, "pronto"), "w").close(); return l
+def rodar(programa, *a):
+    prog = blender(); return [*prog, *([] if prog == [sys.executable] else ["--background", "--factory-startup", "--python-exit-code", "1", "--python"]), os.path.join(AQUI, programa), "--", *a]
+def aproveitar(p, n, reuso, largura):
+    """Imagens que outra pessoa do mesmo link já pediu: recebem a legenda e os dados deste pedido, sem novo cálculo."""
+    faltam = {}
+    for k, (de, m) in reuso.items():
+        if not os.path.exists(os.path.join(pasta(de), f"limpa-{m}.jpg")): faltam.setdefault(de, set()).add(m)
+    for de, ms in faltam.items():  # o pedido de origem foi cancelado antes, ou a pasta foi limpa: calcula com a cena dele
+        a = os.path.join(pasta(de), "cena.gz")
+        if not os.path.exists(a):
+            try: b = n.baixar(de + "/cena")
+            except Exception as e: raise RuntimeError(f"a imagem aproveitada do pedido {de[:6]} não existe mais e o modelo dela também não: {e}")
+            os.makedirs(pasta(de), exist_ok=True); gravar(a, b)
+        diga(f"  Calculando {len(ms)} vista(s) do pedido {de[:6]}, que servem para este"); renderizar(p, a, pasta(de), max(largura, int(ficha(de).get("largura") or 0)), sorted(ms), {m: k for k, (x, m) in reuso.items() if x == de}); [os.remove(f) for m in ms for f in [os.path.join(pasta(de), f"imagem-{m}.jpg")] if os.path.exists(f)]
+    d = pasta(p["id"]); lista = [{"n": k, "base": os.path.join(pasta(de), f"limpa-{m}.jpg"), "legenda": next((x for x in [os.path.join(d, f"legenda-{k}.png")] if os.path.exists(x)), None), "largura": largura, "destino": os.path.join(d, f"imagem-{k}.jpg"), "mini": os.path.join(d, f"mini-{k}.jpg")} for k, (de, m) in reuso.items()]
+    a = os.path.join(d, "aproveitar.json"); gravar(a, json.dumps(lista).encode()); r = subprocess.run(rodar("montar.py", a), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", timeout=900, env={**os.environ, "PYTHONIOENCODING": "utf-8"}, **({"creationflags": 0x00004000} if os.name == "nt" else {})); os.remove(a)
+    if r.returncode or any(not os.path.exists(x["destino"]) for x in lista): raise RuntimeError("não consegui aproveitar as imagens já prontas: " + r.stdout[-300:])
+    for x in lista: AGORA["tempos"][str(x["n"])] = 0.1
+    ficha(p["id"], tempos=AGORA["tempos"], repetidas=len(lista)); anotar("aviso", f"{len(lista)} de {p['vistas']} imagens aproveitadas: já tinham sido calculadas para outra pessoa do mesmo link", p)
+def renderizar(p, cena, d, largura, so=None, nomes=None):
+    """so: números das vistas a calcular; nomes: o número de cada uma neste pedido, quando a cena é de outro."""
+    global PROCESSO
+    cmd = rodar("render.py", cena, d, ARQ, str(largura), *([",".join(map(str, so))] if so else []))
     if AGORA["parar"]: raise Cancelado()
     limite = time.time() + float(CF.get("limite_minutos", 330)) * 60; t = [time.time(), False]; ult = []
     with open(os.path.join(d, "registro.txt"), "w", encoding="utf-8") as reg:
@@ -280,16 +326,14 @@ def calcular(p, n):
                 l = l.rstrip()
                 if not l: continue
                 reg.write(l + "\n"); reg.flush(); ult = [*ult[-2:], l]
-                try: ouvir(l, p, t)
+                try: ouvir(l, p, t, nomes)
                 except (ValueError, IndexError): pass
             r = q.wait()
         finally:
             relogio.cancel(); PROCESSO = None
             if q.poll() is None: q.kill()
     if AGORA["parar"]: raise Cancelado()
-    l = fotos(p["id"])
-    if r or len(l) != int(p["vistas"]): raise RuntimeError(("passou do tempo limite" if time.time() >= limite else "o Blender não terminou: " + " | ".join(ult))[-400:])
-    assinar(p, l, "Imagem renderizada no Blender a partir do modelo 3D"); open(os.path.join(d, "pronto"), "w").close(); return l
+    if r or any(not os.path.exists(os.path.join(d, f"imagem-{k}.jpg")) for k in so or range(1, int(p["vistas"]) + 1)): raise RuntimeError(("passou do tempo limite" if time.time() >= limite else "o Blender não terminou: " + " | ".join(ult))[-400:])
 def acordado(sim):
     """O Windows não dorme no meio de um cálculo."""
     if os.name == "nt":
@@ -297,7 +341,11 @@ def acordado(sim):
         except Exception: pass
 def atender(n):
     global AGORA
-    r = n.rpc("pegar_imagens"); p = r.get("pedido")
+    try: r = n.rpc("pegar_imagens", p_aproveita=True)
+    except RuntimeError as e:
+        if getattr(e, "codigo", 0) != 404: raise
+        r = n.rpc("pegar_imagens")  # banco sem a base_12
+    p = r.get("pedido")
     if r.get("apagar"): n.apagar(r["apagar"])
     if not p: return False
     t0 = time.time(); AGORA = {**p, "etapa": "baixando", "imagem": 0, "parte": 0.0, "tempos": {}, "desde": t0, "parar": False}
@@ -308,7 +356,9 @@ def fazer(n, p, t0):
     ficha(p["id"], **{**{k: v for k, v in p.items() if k != "arquivo"}, "estado": "fazendo", "inicio": t0, "erro": None}); acordado(True)
     anotar("inicio", f"Começou: {p['vistas']} imagem(ns) para {p['email']}" + (f", tentativa {p['tentativa']}" if p["tentativa"] > 1 else ""), p)
     try:
-        l = calcular(p, n); AGORA["etapa"] = "enviando"; enviar(p, l)
+        l = calcular(p, n); AGORA["etapa"] = "enviando"
+        if not ficha(p["id"]).get("dono_recebeu"): enviar(p, l); ficha(p["id"], dono_recebeu=True)
+        enviar_plateia(p, l)
     except Cancelado:
         ficha(p["id"], estado="falhou", erro="Cancelado no painel", fim=time.time()); anotar("cancelado", "Pedido cancelado", p)
     except Exception as e:

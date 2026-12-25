@@ -656,7 +656,7 @@ export default function App() {
     title: project.title, setTitle: (title) => setProject((p) => ({ ...p, title })), section, setSection, sketches, setSketches, geo: geoS.geo, setGeo: geoS.setGeo,
     reviews: cmp.reviews, setReviews: cmp.setReviews, tint, applyTint, groundLevel, setGroundLevel,
     textures: texShare, showTextures: (t) => showTextures(t, say), floor: floorPart, showFloor, tour: tourRef });
-  const unreal = useUnreal(), photos = usePhotos(share.code ?? share.live?.code);
+  const unreal = useUnreal(), photos = usePhotos(share.code ?? share.live?.code, share.live, say);
   const tour = useTour({ modelsRef, site: geoS.tourSite, title: project.title, url: share.info?.tourUrl, project: project.id, sketches, ensureIfc: share.ensureIfc, closed: share.leaveTour, unreal, photos, say }); tourRef.current = tour;
   useMeet(tour, share.code ?? share.live?.code);
   useEffect(() => { if (!share.direct) return; const was = document.title; document.title = `${project.title} · Tour virtual IFC 3D`; return () => { document.title = was; }; }, [share.direct, project.title]);
@@ -760,7 +760,7 @@ export default function App() {
           {merged && <button className="accent" onClick={exp.download} aria-label="Baixar IFC">⬇<span className="lbl"> Baixar IFC</span></button>}
           {merged && <button className="ghost-btn" onClick={exp.send} aria-label="Enviar arquivo">📤<span className="lbl"> Enviar…</span></button>}
           {share.info && models.length > 0 && !share.code && tour.run && <button className="ghost-btn" onClick={() => setShareOpen(true)} aria-label="Compartilhar">🔗<span className="lbl"> Compartilhar</span></button>}
-          {tour.run && !share.direct && <button className="ghost-btn tour-back" onClick={() => { const f = share.live; tour.close(); if (f) tour.onLeft.current(); }} aria-label="Voltar aos modelos">✕<span className="lbl"> Voltar aos modelos</span></button>}
+          {tour.run && !share.direct && <button className="ghost-btn tour-back" onClick={tour.quit} aria-label="Voltar aos modelos">✕<span className="lbl"> Voltar aos modelos</span></button>}
           <LiveBar tour={tour} share={share} inputs={[models, section, sketches, geoS.geo, cmp.reviews, tint, groundLevel, texShare, floorPart, tour.run]} selKey={picked ? `${picked.modelId}:${picked.localId}` : ""} say={say}
             setCamera={(v) => viewer.current?.setView(v.position, v.target)} getSel={() => share.selOf(pickedRef.current)}
             applySel={async (s) => { const m = s && share.modelIdOf(s.sha); if (!m) { await clearPick(); return; } if (pickedRef.current?.modelId === m && pickedRef.current.localId === s.id) return; await showPickedRef.current(await viewer.current!.pickById(m, s.id)); }}

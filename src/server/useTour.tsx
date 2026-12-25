@@ -7,13 +7,14 @@ import type { Sketch } from "../lib/sketch";
 import { defaultFilters, EMPTY_FILTERS } from "../lib/ifc-categories";
 import type { IfcHints } from "../lib/door-hints";
 import { hintsOf } from "../lib/lean";
-import { dropOtherTours, putTour, TOUR_VERSION, type FromVisit, type ToVisit, type Tour, type TourModel } from "../lib/tour-link";
+import { unsent } from "./unsent";
+import { dropOtherTours, putTour, TOUR_VERSION, type FromVisit, type SameViews, type ToVisit, type Tour, type TourModel, type ViewKey } from "../lib/tour-link";
 
 /** What travels: `modelos` in the order of who opened it (the doors are numbered by it); `estado` = where the visitor is. */
 export interface TourPart { id: string; modelos: { sha: string; camada: string; placement: TourModel["placement"]; filters: TourModel["filters"]; hints: IfcHints }[]; site?: Tour["site"]; estado?: unknown }
 export interface TourRun { id: string; /** null: still choosing the models */ list: (Omit<TourPart["modelos"][number], "sha"> & { model: string })[] | null; site?: Tour["site"]; /** opened by a link or by the presenter */ start?: { estado?: unknown; following: boolean } }
 
-export interface PhotoGate { offered: () => boolean; /** who receives them and how wide they are (pixels); null = not allowed */ allowed: () => Promise<{ email: string; largura?: number; servico?: string } | null>; /** already signed in, with the right to them */ user: () => string | null; send: (scene: Blob, title: string, views: number, onPct: (pct: number) => void) => Promise<string> }
+export interface PhotoGate { offered: () => boolean; /** who receives them and how wide they are (pixels); null = not allowed */ allowed: () => Promise<{ email: string; largura?: number; servico?: string; publico?: number } | null>; /** watching somebody else present */ watching: () => boolean; /** already signed in, with the right to them */ user: () => string | null; send: (scene: Blob, title: string, views: number, onPct: (pct: number) => void, same?: SameViews) => Promise<string>; /** which of these views somebody else of the same link already asked for */ match: (grupo: string, det: ViewKey[]) => Promise<boolean[] | null> }
 export interface UnrealGate { /** installed? null = no */ motor: () => Promise<string | null>; /** offered even before it is installed */ team: () => boolean; allowed: () => Promise<boolean> }
 export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => Tour["site"]; title: string; /** address of the tour app, when not inside this one */ url?: string; project: string; sketches: Sketch[]; ensureIfc: () => Promise<void>; /** the visit was left */ closed: () => void; /** Unreal Engine, a Premium extra */ unreal: UnrealGate; /** realistic pictures by e-mail, another one */ photos: PhotoGate; say: (t: string, k?: "ok" | "warn" | "err") => void }) {
   const ar = useRef(a); ar.current = a;
@@ -21,8 +22,11 @@ export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => T
   const frame = useRef<HTMLIFrameElement>(null), last = useRef<unknown>(null), follow = useRef(false), /** set by the live bar */ onLeft = useRef<() => void>(() => undefined), /** set by useMeet: the other people of the link */ onMeet = useRef<(m: FromVisit) => void>(() => undefined);
   const post = (m: ToVisit) => frame.current?.contentWindow?.postMessage(m, location.origin);
   // Signed in or out from the top bar with the tour open: it has to know.
-  const user = a.photos.user(); useEffect(() => { if (cur.current) post({ ifcTour: 1, t: "imagens", mostra: ar.current.photos.offered(), ...(user ? { conta: user } : {}) }); }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
-  const close = useCallback(() => { if (!cur.current) return; setRun(null); last.current = null; void dropOtherTours("").catch(() => undefined); ar.current.closed(); }, []);
+  const user = a.photos.user(), watching = a.photos.watching(); useEffect(() => { if (cur.current) post({ ifcTour: 1, t: "imagens", mostra: ar.current.photos.offered(), assistindo: ar.current.photos.watching(), ...(user ? { conta: user } : {}) }); }, [user, watching]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** From the bar of the merger: with pictures not sent, the tour asks first; a second click leaves. */
+  const asked = useRef(0), quit = () => { if (unsent.tour && Date.now() - asked.current > 15000) { asked.current = Date.now(); post({ ifcTour: 1, t: "imagens", sair: true }); frame.current?.focus(); return; } const f = follow.current; close(); if (f) onLeft.current(); };
+  useEffect(() => { const h = () => { if (cur.current) post({ ifcTour: 1, t: "imagens", abrir: true }); }; window.addEventListener("ifm-photos", h); return () => window.removeEventListener("ifm-photos", h); }, []);
+  const close = useCallback(() => { if (!cur.current) return; unsent.tour = 0; asked.current = 0; setRun(null); last.current = null; void dropOtherTours("").catch(() => undefined); ar.current.closed(); }, []);
 
   const open = async (r: TourRun, direct?: () => Promise<TourModel[]>) => {
     setRun(r); last.current = r.start?.estado ?? null; follow.current = !!r.start?.following;
@@ -68,8 +72,10 @@ export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => T
       if (m.t === "oi" || m.t === "juntos" || m.t === "pose" || m.t === "fala") { onMeet.current(m); return; }
       if (m.t === "imagens") {
         const g = ar.current.photos, back = (x: Omit<Extract<ToVisit, { t: "imagens" }>, "ifcTour" | "t">) => { if (cur.current?.id === r.id) post({ ifcTour: 1, t: "imagens", ...x }); };
-        if (m.passo === "enviar") void g.send(m.cena, m.titulo, m.vistas, (envio) => back({ envio })).then((email) => { back({ envio: 101, email }); ar.current.say(`📷 Pedido de ${m.vistas} imagem(ns) recebido. Elas chegam em ${email}.`, "ok"); }).catch((e) => back({ erro: e instanceof Error ? e.message : String(e) }));
-        else if (m.passo === "ver") { const conta = g.user(); back({ mostra: g.offered(), ...(conta ? { conta } : {}) }); }
+        if (m.passo === "enviar") void g.send(m.cena, m.titulo, m.vistas, (envio) => back({ envio }), m.iguais).then((email) => { back({ envio: 101, email }); ar.current.say(`📷 Pedido de ${m.vistas} imagem(ns) recebido. Elas chegam em ${email}.`, "ok"); }).catch((e) => back({ erro: e instanceof Error ? e.message : String(e) }));
+        else if (m.passo === "casar") void g.match(m.grupo, m.det).then((casadas) => back({ casadas }));
+        else if (m.passo === "guardadas") unsent.tour = m.n;
+        else if (m.passo === "ver") { const conta = g.user(); back({ mostra: g.offered(), assistindo: g.watching(), ...(conta ? { conta } : {}) }); }
         else void g.allowed().then((x) => back({ pode: !!x, ...x }));
         return;
       }
@@ -85,6 +91,6 @@ export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => T
   }, [close]);
   const view = run && <iframe key={run.id} ref={frame} className="tour-frame" title="Tour virtual" allow="fullscreen" src={new URL(`${ar.current.url ?? "ifc-visita-3d/"}?tour=${run.id}&dentro=1`, new URL(".", document.baseURI)).href}
     onLoad={(e) => { e.currentTarget.focus(); if (run.start) post({ ifcTour: 1, t: "seguir", on: follow.current }); }} />;
-  return { run, cur, last, view, openMine, openShared, openDirect, rebind, part, show, setFollowing, close, onLeft, onMeet, post };
+  return { run, cur, last, view, openMine, openShared, openDirect, rebind, part, show, setFollowing, close, quit, onLeft, onMeet, post };
 }
 export type TourHook = ReturnType<typeof useTour>;
