@@ -116,6 +116,7 @@ export default function App() {
   const [groundAuto, setGroundAuto] = useState<GroundInfo | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
   const pickedRef = useRef<Picked | null>(null);
+  const placeWorker = useRef<Worker | null>(null), placeSeq = useRef(0);
   const [props, setProps] = useState<[string, string][]>([]);
   const [selInfo, setSelInfo] = useState<SelInfo | null>(null);
   // Section box (view only), as in IFC Merger Online: the toolbar button turns it on fitted to the models.
@@ -528,15 +529,16 @@ export default function App() {
       const info: SelInfo = { type: val(top, "_category") ?? "", name: val(top, "Name") ?? "", id: p.localId, model: model.name, ...c, insertionLocal: null, insertionScene: null };
       setSelInfo(info);
       // Insertion point: read from the IFC text in a worker (the .frag has no placements).
-      const w = model.awaitIfc || model.lean ? null : new Worker(new URL("./workers/placement.worker.ts", import.meta.url), { type: "module" });
+      // One worker for the whole session: it indexes each IFC once and then answers every click in milliseconds.
+      const w = model.awaitIfc || model.lean ? null : (placeWorker.current ??= new Worker(new URL("./workers/placement.worker.ts", import.meta.url), { type: "module" }));
+      const seq = ++placeSeq.current;
       if (w) w.onmessage = (ev: MessageEvent<PlacementReply>) => {
-        w.terminate();
-        if (pickedRef.current !== p) return;
+        if (ev.data.seq !== seq || pickedRef.current !== p) return;
         if (!ev.data.ok) { setSelInfo((s) => (s ? { ...s, insertionError: ev.data.ok ? undefined : ev.data.message } : s)); return; }
         const q = ev.data.point;
         setSelInfo((s) => (s ? { ...s, insertionLocal: q, insertionScene: toScene(q, model.placement) } : s));
       };
-      w?.postMessage({ file: model.ifc, id: p.localId });
+      w?.postMessage({ file: model.ifc, id: p.localId, seq });
     }
     for (const k of Object.keys(label)) { const v = val(top, k); if (v) rows.push([label[k], v]); }
     // Property sets: one heading per set, then "property: value" (single values only).
@@ -674,7 +676,7 @@ export default function App() {
     const ids = selModel.meta.filter((x) => x.storey === selStorey).map((x) => x.id);
     const z = await viewer.current?.zRange(selModel.id, ids);
     if (!z) return;
-    setSection({ ...section, box: { min: [section.box.min[0], section.box.min[1], z[0] - 0.02], max: [section.box.max[0], section.box.max[1], z[1] + 0.02] } });
+    setSection({ ...section, box: { ...section.box, min: [section.box.min[0], section.box.min[1], z[0] - 0.02], max: [section.box.max[0], section.box.max[1], z[1] + 0.02] } });
     say(`✂️ Caixa de corte limitada ao pavimento ${selStorey}`);
   };
   const hideStack = async () => {
@@ -920,7 +922,7 @@ export default function App() {
           onEdit={(id) => { setViewCmt(null); setDrawOn(true); setTool(null); setSkSel(id); setFocusComment((n) => n + 1); }} />
         {section && !drawOn && (
           <SectionPanel s={section} busy={capsBusy} storey={selStorey} onChange={setSection}
-            onFit={() => { const box = viewer.current?.sectionFit(); if (box) setSection((s) => (s ? { ...s, box } : s)); }}
+            onFit={() => { const box = viewer.current?.sectionFit(section?.box.rot ?? 0); if (box) setSection((s) => (s ? { ...s, box } : s)); }}
             onStorey={() => void cutStorey()} />
         )}
         {cmp.compare && cmp.cmpFocus && (

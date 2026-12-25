@@ -193,8 +193,8 @@ export function detachSketch(sk: Sketch, pl: Placement | undefined): Sketch {
 }
 
 /** A saved measure shows only while all of it is inside the section box (box in IFC axes, scene metres from the origin). */
-export function inSectionBox(s: Sketch, b?: { min: number[]; max: number[] } | null): boolean {
+export function inSectionBox(s: Sketch, b?: { min: number[]; max: number[]; rot?: number } | null): boolean {
   if (!b || s.kind !== "measure") return true;
-  const e = 0.01;
-  return sketchPath(s).every((p) => p[0] >= b.min[0]! - e && p[0] <= b.max[0]! + e && -p[2] >= b.min[1]! - e && -p[2] <= b.max[1]! + e && p[1] >= b.min[2]! - e && p[1] <= b.max[2]! + e);
+  const e = 0.01, a = (-(b.rot ?? 0) * Math.PI) / 180, c = Math.cos(a), n = Math.sin(a);
+  return sketchPath(s).every((p) => { const x = p[0] * c + p[2] * n, y = p[0] * n - p[2] * c; return x >= b.min[0]! - e && x <= b.max[0]! + e && y >= b.min[1]! - e && y <= b.max[1]! + e && p[1] >= b.min[2]! - e && p[1] <= b.max[2]! + e; });
 }

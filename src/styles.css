@@ -616,3 +616,7 @@ label.chip { cursor: pointer; }
 .shot-camera { position: absolute; right: 18px; bottom: 104px; z-index: 5; width: 64px; height: 64px; padding: 10px; border-radius: 50%; border: 2px solid #fff; background: rgba(20, 24, 31, .72); box-shadow: 0 4px 16px rgba(0, 0, 0, .28); display: grid; place-items: center; cursor: pointer; transition: transform .12s; }
 .shot-camera svg { width: 100%; height: auto; } .shot-camera:hover { background: rgba(20, 24, 31, .9); } .shot-camera:active { transform: scale(.93); } .shot-camera:disabled { opacity: .5; cursor: default; }
 .shot-camera em { position: absolute; top: -4px; right: -4px; min-width: 22px; padding: 1px 6px; border-radius: 99px; background: #fff; color: #14181f; font: 600 12px/18px system-ui, sans-serif; text-align: center; box-shadow: 0 1px 4px rgba(0, 0, 0, .3); }
+
+/* Section box: turning row */
+.sec-rot { align-items: center; gap: 6px; }
+.sec-rot input { width: 64px; text-align: right; }

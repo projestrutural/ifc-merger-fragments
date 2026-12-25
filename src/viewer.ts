@@ -25,7 +25,20 @@ import { clickable, insidePoly, pickInside } from "./lib/sketch-pick";
 import { buildSketchObjects } from "./lib/sketch-render";
 
 /** Section box in scene metres, IFC axes (Z up), as in IFC Merger Online. View only. */
-export interface SectionBox { min: [number, number, number]; max: [number, number, number] }
+/** Section box in its own frame: min/max along the box axes, which are the scene axes turned by `rot` degrees about Z. */
+export interface SectionBox { min: [number, number, number]; max: [number, number, number]; rot?: number }
+/** Turns a scene point (IFC axes, metres) about the vertical axis by `deg` degrees. */
+export function turnZ(p: readonly number[], deg = 0): [number, number, number] {
+  if (!deg) return [p[0]!, p[1]!, p[2]!];
+  const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  return [p[0]! * c - p[1]! * s, p[0]! * s + p[1]! * c, p[2]!];
+}
+/** The same box turned to another angle about its own centre. */
+export function turnBox(b: SectionBox, deg: number): SectionBox {
+  const rot = ((Math.round(deg * 100) / 100) % 360 + 360) % 360;
+  const half = [0, 1, 2].map((i) => (b.max[i]! - b.min[i]!) / 2), c = turnZ(turnZ([0, 1, 2].map((i) => (b.max[i]! + b.min[i]!) / 2), b.rot), -rot);
+  return { min: [0, 1, 2].map((i) => c[i]! - half[i]!) as SectionBox["min"], max: [0, 1, 2].map((i) => c[i]! + half[i]!) as SectionBox["max"], rot };
+}
 export type Face = { axis: 0 | 1 | 2; side: "min" | "max" };
 export const FACES: Face[] = [0, 1, 2].flatMap((axis) => (["min", "max"] as const).map((side) => ({ axis: axis as 0 | 1 | 2, side })));
 const OVERLAY = 1; // camera layer drawn without the cut: grid, section box, caps
@@ -108,6 +121,9 @@ export class Viewer {
   private capsKey = "";
   private capsDue = 0;
   private dragFace: { face: Face; p0: THREE.Vector3; d: THREE.Vector3; start: number; t0: number } | null = null;
+  private dragTurn: { box: SectionBox; c: THREE.Vector3; a0: number; plane: THREE.Plane } | null = null;
+  private turnHandle!: THREE.Mesh;
+  private turnStalk!: THREE.Line;
   private readonly boxCache = new Map<string, Map<number, THREE.Box3>>();
   onSectionChange?: (b: SectionBox) => void;
   // Sketches (port of IFC Merger Online): drawn on the overlay pass, uncut, in scene metres from the shared origin.
@@ -242,7 +258,7 @@ export class Viewer {
   private inSection(v: THREE.Vector3) {
     const b = this.section;
     if (!b) return true;
-    const p = this.toScene(v);
+    const p = turnZ(this.toScene(v), -(b.rot ?? 0));
     return p.every((c, i) => c >= b.min[i]! - 1e-6 && c <= b.max[i]! + 1e-6);
   }
 
@@ -253,6 +269,11 @@ export class Viewer {
     this.sbGroup.add(this.sbEdges);
     const hMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, depthTest: false, transparent: true, opacity: 0.9 });
     this.handles = FACES.map((f) => { const h = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), hMat); h.userData["face"] = f; h.renderOrder = 999; this.sbGroup.add(h); return h; });
+    // Turning handle: a blue ring on a stalk off the top of the box; dragging it turns the box about the vertical axis.
+    this.turnHandle = new THREE.Mesh(new THREE.TorusGeometry(1, 0.32, 10, 24), new THREE.MeshBasicMaterial({ color: 0x2f6bff, depthTest: false, transparent: true, opacity: 0.95 }));
+    this.turnHandle.rotation.x = Math.PI / 2; this.turnHandle.renderOrder = 999; this.sbGroup.add(this.turnHandle);
+    this.turnStalk = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(1, 0, 0)]), new THREE.LineBasicMaterial({ color: 0x2f6bff, depthTest: false, transparent: true }));
+    this.turnStalk.renderOrder = 998; this.sbGroup.add(this.turnStalk);
     this.sbGroup.visible = false;
     this.sbGroup.traverse((o) => o.layers.set(OVERLAY));
     this.scene.add(this.sbGroup);
@@ -274,7 +295,8 @@ export class Viewer {
     const el = this.renderer.domElement, ray = new THREE.Raycaster();
     ray.layers.set(OVERLAY);
     const ndc = (e: PointerEvent) => { const r = el.getBoundingClientRect(); return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); };
-    const AX = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0)]; // IFC X, Y, Z in three
+    // Box axes in three (IFC X → three X, IFC Y → three −Z, IFC Z → three Y), turned with the box.
+    const AX = (rot = 0) => { const a = (rot * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); return [new THREE.Vector3(c, 0, -s), new THREE.Vector3(-s, 0, -c), new THREE.Vector3(0, 1, 0)]; };
     const closest = (p0: THREE.Vector3, d: THREE.Vector3) => {
       const o = ray.ray.origin, u = ray.ray.direction, w = o.clone().sub(p0), b = d.dot(u), den = 1 - b * b;
       return den < 1e-9 ? null : (d.dot(w) - b * u.dot(w)) / den;
@@ -283,18 +305,35 @@ export class Viewer {
       const b = this.section;
       if (e.button !== 0 || !b || !this.sbGroup.visible) return;
       ray.setFromCamera(ndc(e), this.camera);
-      const hit = ray.intersectObjects(this.handles, false)[0];
+      const hit = ray.intersectObjects([...this.handles, this.turnHandle], false)[0];
       if (!hit) return;
       e.stopImmediatePropagation(); e.preventDefault();
-      const face = hit.object.userData["face"] as Face, p0 = hit.object.position.clone(), d = AX[face.axis]!.clone();
+      if (hit.object === this.turnHandle) {
+        const c = this.toWorld(turnZ([0, 1, 2].map((i) => (b.max[i]! + b.min[i]!) / 2), b.rot));
+        const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -hit.object.position.y), q = ray.ray.intersectPlane(plane, new THREE.Vector3());
+        if (!q) return;
+        this.dragTurn = { box: b, c, a0: Math.atan2(-(q.z - c.z), q.x - c.x), plane };
+        this.downAt = null; el.setPointerCapture(e.pointerId);
+        return;
+      }
+      const face = hit.object.userData["face"] as Face, p0 = hit.object.position.clone(), d = AX(b.rot)[face.axis]!.clone();
       this.dragFace = { face, p0, d, start: b[face.side][face.axis], t0: closest(p0, d) ?? 0 };
       this.downAt = null;
       el.setPointerCapture(e.pointerId);
     }, { capture: true });
     el.addEventListener("pointermove", (e) => {
       const b = this.section;
+      if (this.dragTurn && b) {
+        ray.setFromCamera(ndc(e), this.camera);
+        const t = this.dragTurn, q = ray.ray.intersectPlane(t.plane, new THREE.Vector3());
+        if (!q) return;
+        let deg = (t.box.rot ?? 0) + ((Math.atan2(-(q.z - t.c.z), q.x - t.c.x) - t.a0) * 180) / Math.PI;
+        if (!e.shiftKey) deg = Math.round(deg); else deg = Math.round(deg / 15) * 15; // Shift: steps of 15°
+        this.onSectionChange?.(turnBox(t.box, deg));
+        return;
+      }
       if (!this.dragFace || !b) {
-        if (this.sbGroup.visible && e.buttons === 0) { ray.setFromCamera(ndc(e), this.camera); el.style.cursor = ray.intersectObjects(this.handles, false).length ? "grab" : ""; }
+        if (this.sbGroup.visible && e.buttons === 0) { ray.setFromCamera(ndc(e), this.camera); el.style.cursor = ray.intersectObjects([...this.handles, this.turnHandle], false).length ? "grab" : ""; }
         return;
       }
       ray.setFromCamera(ndc(e), this.camera);
@@ -302,7 +341,7 @@ export class Viewer {
       if (t === null) return;
       this.onSectionChange?.(moveFace(b, this.dragFace.face, this.dragFace.start + (t - this.dragFace.t0)));
     });
-    el.addEventListener("pointerup", (e) => { if (this.dragFace) { this.dragFace = null; el.releasePointerCapture(e.pointerId); this.capsKey = ""; this.request(); } });
+    el.addEventListener("pointerup", (e) => { if (this.dragTurn) { this.dragTurn = null; el.releasePointerCapture(e.pointerId); this.capsKey = ""; this.request(); } if (this.dragFace) { this.dragFace = null; el.releasePointerCapture(e.pointerId); this.capsKey = ""; this.request(); } });
 
     // Move mode: the model chosen in the list follows the drag on a horizontal plane through its centre
     // (Shift at the start: on a vertical plane facing the camera, to change its height). The 3D is not picked.
@@ -450,14 +489,15 @@ export class Viewer {
     this.activePlanes.length = 0;
     if (b) {
       const o = this.origin ?? new THREE.Vector3(), pl = this.allPlanes;
-      // n·p + c ≥ 0 is kept. IFC X → three X, IFC Y → three −Z, IFC Z → three Y.
-      pl[0]!.set(new THREE.Vector3(1, 0, 0), -(b.min[0] + o.x)); pl[1]!.set(new THREE.Vector3(-1, 0, 0), b.max[0] + o.x);
-      pl[2]!.set(new THREE.Vector3(0, 0, -1), o.z - b.min[1]); pl[3]!.set(new THREE.Vector3(0, 0, 1), b.max[1] - o.z);
-      pl[4]!.set(new THREE.Vector3(0, 1, 0), -(b.min[2] + o.y)); pl[5]!.set(new THREE.Vector3(0, -1, 0), b.max[2] + o.y);
+      // n·p + c ≥ 0 is kept, with n along each box axis (the scene axes turned by `rot` about the vertical).
+      const a = ((b.rot ?? 0) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+      const ax = [new THREE.Vector3(c, 0, -s), new THREE.Vector3(-s, 0, -c), new THREE.Vector3(0, 1, 0)];
+      ax.forEach((u, i) => { const uo = u.dot(o); pl[2 * i]!.set(u, -uo - b.min[i]!); pl[2 * i + 1]!.set(u.clone().negate(), uo + b.max[i]!); });
       this.activePlanes.push(...pl);
       const sz = [0, 1, 2].map((i) => b.max[i]! - b.min[i]!);
-      this.sbEdges.position.copy(this.toWorld([0, 1, 2].map((i) => (b.max[i]! + b.min[i]!) / 2)));
+      this.sbEdges.position.copy(this.toWorld(turnZ([0, 1, 2].map((i) => (b.max[i]! + b.min[i]!) / 2), b.rot)));
       this.sbEdges.scale.set(sz[0]!, sz[2]!, sz[1]!);
+      this.sbEdges.rotation.set(0, a, 0);
     }
     for (const [, m] of this.fragments.models.list) m.useClippingPlanes(this.activePlanes);
     this.fragments.update(true);
@@ -465,14 +505,21 @@ export class Viewer {
   }
 
   /** Box around what is visible, 2% clearance (at least 5 cm), scene metres. */
-  sectionFit(): SectionBox | null {
-    const box = new THREE.Box3();
-    for (const [, m] of this.fragments.models.list) if (m.object.visible) { m.object.updateMatrixWorld(true); box.union(m.box.clone()); }
-    if (box.isEmpty()) return null;
-    const a = this.toScene(box.min), c = this.toScene(box.max);
-    const min = [0, 1, 2].map((i) => Math.min(a[i]!, c[i]!)), max = [0, 1, 2].map((i) => Math.max(a[i]!, c[i]!));
+  sectionFit(rot = 0): SectionBox | null {
+    const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    for (const [, m] of this.fragments.models.list) {
+      if (!m.object.visible) continue;
+      m.object.updateMatrixWorld(true);
+      const bx = m.box.clone();
+      if (bx.isEmpty()) continue;
+      for (let i = 0; i < 8; i++) {
+        const p = turnZ(this.toScene(new THREE.Vector3(i & 1 ? bx.max.x : bx.min.x, i & 2 ? bx.max.y : bx.min.y, i & 4 ? bx.max.z : bx.min.z)), -rot);
+        for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k]!, p[k]!); max[k] = Math.max(max[k]!, p[k]!); }
+      }
+    }
+    if (!Number.isFinite(min[0]!)) return null;
     const pad = (i: number) => Math.max((max[i]! - min[i]!) * 0.02, 0.05);
-    return { min: [0, 1, 2].map((i) => min[i]! - pad(i)) as SectionBox["min"], max: [0, 1, 2].map((i) => max[i]! + pad(i)) as SectionBox["max"] };
+    return { min: [0, 1, 2].map((i) => min[i]! - pad(i)) as SectionBox["min"], max: [0, 1, 2].map((i) => max[i]! + pad(i)) as SectionBox["max"], ...(rot ? { rot } : {}) };
   }
 
   /** Height (scene Z) of some elements, for "cut at the selected storey". */
@@ -493,8 +540,14 @@ export class Viewer {
       this.handles.forEach((h) => {
         const f = h.userData["face"] as Face, p = [0, 1, 2].map((i) => (b.max[i]! + b.min[i]!) / 2);
         p[f.axis] = b[f.side][f.axis];
-        h.position.copy(this.toWorld(p)); h.scale.setScalar(Math.max(this.camera.position.distanceTo(h.position) * k, 0.005));
+        h.position.copy(this.toWorld(turnZ(p, b.rot))); h.scale.setScalar(Math.max(this.camera.position.distanceTo(h.position) * k, 0.005));
       });
+      // Turning ring: past the corner (max X, max Y) on the top face, on a stalk from that corner.
+      const corner = this.toWorld(turnZ([b.max[0], b.max[1], b.max[2]], b.rot));
+      const out = this.toWorld(turnZ([b.max[0], b.max[1], b.max[2]], b.rot)).sub(this.toWorld(turnZ([0, 1, 2].map((i) => (b.max[i]! + b.min[i]!) / 2).map((v, i) => (i === 2 ? b.max[2] : v)), b.rot))).setY(0);
+      const ring = corner.clone().add(out.normalize().multiplyScalar(this.camera.position.distanceTo(corner) * k * 5));
+      this.turnHandle.position.copy(ring); this.turnHandle.scale.setScalar(Math.max(this.camera.position.distanceTo(ring) * k * 1.1, 0.005));
+      (this.turnStalk.geometry as THREE.BufferGeometry).setFromPoints([corner, ring]);
     }
     this.sbGroup.visible = !!b && this.sectionShow;
     // Pass 0: background and floor, uncut. Pass 1: models, cut by the box. Pass 2: grid, box and caps, uncut, sharing depth.
@@ -537,7 +590,7 @@ export class Viewer {
     if (!b) return;
     const id = ++this.capsSeq;
     this.onCapsBusy?.(true);
-    const region = new THREE.Box3().setFromPoints([this.toWorld(b.min), this.toWorld(b.max)]).expandByScalar(1e-3);
+    const region = new THREE.Box3().setFromPoints([0, 1, 2, 3, 4, 5, 6, 7].map((i) => this.toWorld(turnZ([i & 1 ? b.max[0] : b.min[0], i & 2 ? b.max[1] : b.min[1], i & 4 ? b.max[2] : b.min[2]], b.rot)))).expandByScalar(1e-3);
     const shells: Float32Array[] = [];
     const perPlane: number[][] = this.allPlanes.map(() => []);
     for (const [mid, m] of this.fragments.models.list) {
@@ -1150,5 +1203,5 @@ export function moveFace(b: SectionBox, f: Face, value: number): SectionBox {
   const min = [...b.min] as SectionBox["min"], max = [...b.max] as SectionBox["max"];
   if (f.side === "min") min[f.axis] = Math.min(value, max[f.axis] - 0.05);
   else max[f.axis] = Math.max(value, min[f.axis] + 0.05);
-  return { min, max };
+  return { min, max, ...(b.rot ? { rot: b.rot } : {}) };
 }
