@@ -72,7 +72,8 @@ Cada conta pode fazer 10 pedidos em 30 dias, um por vez; a equipe não tem limit
 | `largura_maxima` | Maior largura calculada neste computador, mesmo que a conta permita mais. |
 | `clarear` | Clareia (positivo) ou escurece (negativo) todas as imagens. `0.5` já se nota. |
 | `placa` | `auto` ou `cpu`. |
-| `guardar_dias` | Por quantos dias as imagens ficam em `trabalhos`; `0` é para sempre. |
+| `pasta` | Pasta onde as imagens ficam guardadas; vazia, é a `trabalhos`, ao lado do programa. Mude pelo painel, que leva junto o que já existe. |
+| `guardar_dias` | Por quantos dias as imagens ficam nessa pasta; `0` é para sempre. |
 | `porta_painel` | Porta da Central neste computador: 8765. |
 | `avisar` | E-mail que recebe um aviso quando um pedido falha 3 vezes. |
 

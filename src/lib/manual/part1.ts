@@ -17,7 +17,7 @@ export const PART1: Chapter[] = [
           ["Cortar e anotar", "Caixa de corte com tampas; linhas, nuvens de revisão, círculos, textos e imagens; comentários editáveis e clicáveis no 3D; rascunhos vinculados ao modelo que acompanham seu deslocamento.", "Caixa de corte e Rascunhos e comentários"],
           ["Comparar revisões", "Reconhecer uma nova revisão no carregamento ou escolher dois modelos já abertos, mesmo com nomes diferentes; vistas Antiga, Nova e Ambas, com piscar; pareceres Aprovada, Revisar e Reprovada; relatórios Excel e BCF.", "Comparar revisões"],
           ["Localizar a obra", "Satélite (Esri, ou Google com chave própria); relevo e edifícios vizinhos em 3D (Cesium); encaixe por pontos ou automático; cota do terreno e cota Z de exibição do mapa; transparências independentes; qualidade e área do mapa; girar o modelo e gravar latitude/longitude no IFC.", "Localização da obra e mapa"],
-          ["Salvar", "Projetos guardados no próprio navegador com salvamento automático, incluindo a câmera da última visita.", "Projetos salvos"],
+          ["Salvar", "Projetos guardados no próprio navegador com salvamento automático.", "Projetos salvos"],
           ["Aparência e aparelhos", "Tema claro ou escuro; fundo 3D, chão e grid configuráveis; imagem no chão; uso em computador, tablet e celular; ajuda com busca, capturas ampliáveis e impressão em PDF.", "Aparência e Uso no celular"],
         ]),
         img("visao-geral", "Tela principal com três modelos abertos: barra de título, painel lateral, vista 3D e Log."),
@@ -98,7 +98,7 @@ export const PART1: Chapter[] = [
         list(
           "**Modelos**: abre o painel lateral na aba **Modelos**, inclusive no celular, e retorna à vista dos modelos carregados. Se houver comparação ativa, ela é preservada e pode ser reaberta por **Voltar à comparação**.",
            "**Resultado**: aparece depois do merge e mostra o arquivo gerado como um modelo só; **Modelos** volta aos modelos separados.",
-          "**Enquadrar**: ajusta a câmera para caber tudo o que está visível.",
+          "**Enquadrar**: ajusta a câmera para caber tudo o que está visível. Isso também acontece sozinho a cada arquivo carregado e ao reabrir um projeto.",
           "**Caixa de corte**: liga e desliga o corte. Veja o capítulo próprio.",
           "**Mover modelo**: arrasta no 3D o modelo escolhido na lista (veja Posicionar modelos).",
           "**Desenhar**: abre as ferramentas de rascunho.",

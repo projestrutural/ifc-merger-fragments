@@ -15,7 +15,14 @@ def ler_config():
     a = ARQ if os.path.exists(ARQ) else os.path.join(AQUI, "config.exemplo.json"); CF.clear(); CF.update(json.load(open(a, encoding="utf-8-sig")))
     if a != ARQ: CF["conta"] = {"email": "", "senha": ""}; CF["email"] = {"servidor": "", "porta": 587, "usuario": "", "senha": "", "remetente": "", "responder": "", "avisar": ""}
 if not os.path.exists(ARQ) and not PAINEL: raise SystemExit(f"Falta o arquivo {ARQ}. Copie config.exemplo.json e preencha, ou use --painel.")
-ler_config(); PASTA = os.path.abspath(CF.get("pasta") or os.path.join(AQUI, "trabalhos")); os.makedirs(PASTA, exist_ok=True)
+def caminho(t):
+    """A pasta das imagens escrita nas configurações; vazia, é a "trabalhos", ao lado do programa."""
+    t = os.path.expanduser(os.path.expandvars(str(t or "").strip().strip('"').strip()))
+    if t and not os.path.isabs(t): raise ValueError("Escreva o caminho completo da pasta, por exemplo D:\\Imagens do tour")
+    return os.path.normpath(t) if t else os.path.join(AQUI, "trabalhos")
+ler_config(); SEM_PASTA = ""
+try: PASTA = caminho(CF.get("pasta")); os.makedirs(PASTA, exist_ok=True)
+except (OSError, ValueError): SEM_PASTA = str(CF.get("pasta")); PASTA = caminho(""); os.makedirs(PASTA, exist_ok=True)  # disco removido, rede fora do ar: continua na pasta do programa e avisa
 def preenchido(): return bool(CF.get("conta", {}).get("email") and CF["conta"].get("senha") and CF.get("email", {}).get("servidor") and CF["email"].get("remetente"))
 def diga(*a): print(time.strftime("%d/%m %H:%M:%S"), *a, flush=True)
 def gravar(caminho, dados):
@@ -164,6 +171,31 @@ def faxina():
 
 # ---------------------------------------------------------------- a cena
 UMA = threading.Lock()  # um arquivo grande por vez
+MUDANDO = threading.Lock()  # quem atende um pedido e quem troca a pasta não andam juntos
+def mudar_pasta(nova):
+    """Leva o que está guardado para a pasta nova. Copia tudo antes de trocar; devolve o que pode ser apagado da antiga."""
+    global PASTA, HIST, SEM_PASTA
+    if os.path.normcase(nova) == os.path.normcase(PASTA): SEM_PASTA = ""; return []
+    try:
+        os.makedirs(nova, exist_ok=True); t = os.path.join(nova, ".teste-" + secrets.token_hex(4)); open(t, "w").close(); os.remove(t)
+    except OSError as e: raise ValueError(f"Não consigo gravar em {nova}: {e.strerror or e}")
+    if not MUDANDO.acquire(timeout=5): raise ValueError("Há um pedido em andamento. Espere terminar, ou use Pausar, e mude a pasta depois.")
+    try:
+        if not UMA.acquire(timeout=20): raise ValueError("Há uma cena sendo baixada. Tente de novo em um minuto.")
+        try:
+            with TRANCA:
+                l = [os.path.join(PASTA, d) for d in os.listdir(PASTA) if re.fullmatch(r"[0-9a-f]{32}", d) and os.path.isdir(os.path.join(PASTA, d))]; peso = sum(os.path.getsize(os.path.join(a, f)) for d in l for a, _, q in os.walk(d) for f in q)
+                if shutil.disk_usage(nova).free < peso + 1e9: raise ValueError(f"Falta espaço em {nova}: as imagens guardadas ocupam {peso / 1e9:.1f} GB.")
+                try:
+                    for d in l: shutil.copytree(d, os.path.join(nova, os.path.basename(d)), dirs_exist_ok=True)
+                    velho, novo = HIST, os.path.join(nova, "historico.jsonl"); linhas = {}
+                    for h in (novo, velho):
+                        if os.path.exists(h): linhas.update(dict.fromkeys(open(h, encoding="utf-8", errors="replace").read().splitlines()))
+                    gravar(novo, "".join(x + "\n" for x in linhas if x).encode())
+                except (OSError, shutil.Error) as e: raise ValueError(f"Não consegui copiar as imagens; nada mudou. {str(e)[:200]}")
+                PASTA, HIST, SEM_PASTA = nova, novo, ""; HISTORICO.clear(); ler_historico(); HISTORICO.sort(key=lambda e: e.get("t", 0)); return [*l, velho]
+        finally: UMA.release()
+    finally: MUDANDO.release()
 def baixar_cena(p, n):
     """Baixa a cena e tira dela as fotos de antes, feitas na tela de quem pediu. A fila é baixada com antecedência: o painel mostra e o cálculo começa logo."""
     a = os.path.join(pasta(p["id"]), "cena.gz")
@@ -309,7 +341,8 @@ def trabalhar():
                     for a in glob.glob(os.path.join(PASTA, "*", "pedido.json")):
                         f = json.load(open(a, encoding="utf-8"))
                         if f.get("estado") == "fazendo": n.rpc("refazer_imagens", p_id=f["id"]); ficha(f["id"], estado="fila")
-                largados = False; fez = atender(n)
+                largados = False
+                with MUDANDO: fez = atender(n)
                 if avisou: avisou = False; anotar("aviso", "O servidor voltou a responder")
             except KeyboardInterrupt: raise
             except Exception as e:
@@ -350,11 +383,11 @@ def estado():
         total = int(at["vistas"]); foi = max(0, at["imagem"] - 1) + at["parte"] if at["imagem"] else 0; at["pct"] = 1 if at["etapa"] == "enviando" else foi / total; at["falta"] = (total - foi) * m if m else None; at.pop("arquivo", None)
     fila = [p for p in pedidos if p.get("estado") == "fila"]; livre = shutil.disk_usage(PASTA).free
     return {"agora": agora, "placa": PLACA, "pausa": PAUSA.is_set(), "atual": at, "pedidos": pedidos, "contas": c, "dias": dias, "atividade": hist, "espera": (sum(int(p["vistas"]) for p in fila) * media + (at["falta"] or 0 if at else 0)) if media else None,
-            "servidor": {"visto": LISTA["visto"], "erro": LISTA["erro"], "velho": LISTA["velho"]}, "configurado": preenchido(), "livre": livre, "guardar_dias": CF.get("guardar_dias", 30), "windows": os.name == "nt"}
+            "servidor": {"visto": LISTA["visto"], "erro": LISTA["erro"], "velho": LISTA["velho"]}, "configurado": preenchido(), "livre": livre, "guardar_dias": CF.get("guardar_dias", 30), "sem_pasta": SEM_PASTA, "pasta": PASTA, "windows": os.name == "nt"}
 CAMPOS = {"conta": ("email",), "email": ("servidor", "porta", "usuario", "remetente", "responder", "avisar", "capturas"), "": ("amostras", "clarear", "placa", "largura_maxima", "guardar_dias")}
 def mostrar_config():
     r = {"conta": {k: CF["conta"].get(k, "") for k in CAMPOS["conta"]}, "email": {k: CF["email"].get(k, CF["conta"].get("email", "") if k == "capturas" else "") for k in CAMPOS["email"]}, **{k: CF.get(k, {"guardar_dias": 30, "largura_maxima": 3840, "placa": "auto"}.get(k, 0)) for k in CAMPOS[""]}}
-    return {**r, "tem": {"conta": bool(CF["conta"].get("senha")), "email": bool(CF["email"].get("senha"))}, "iniciar": os.path.exists(atalho()) if os.name == "nt" else False}
+    return {**r, "pasta": CF.get("pasta") or "", "pasta_padrao": caminho(""), "tem": {"conta": bool(CF["conta"].get("senha")), "email": bool(CF["email"].get("senha"))}, "iniciar": os.path.exists(atalho()) if os.name == "nt" else False}
 def guardar_config(m):
     global NUVEM
     novo = json.loads(json.dumps(CF)); num = lambda v, a, b: max(a, min(b, float(v or 0)))
@@ -364,7 +397,10 @@ def guardar_config(m):
     for g in ("conta", "email"):
         if m[g].get("senha"): novo[g]["senha"] = str(m[g]["senha"])
     novo.update(amostras=int(num(m.get("amostras"), 0, 4096)), clarear=num(m.get("clarear"), -5, 5), placa="cpu" if m.get("placa") == "cpu" else "auto", largura_maxima=int(num(m.get("largura_maxima"), 640, 3840)), guardar_dias=int(num(m.get("guardar_dias"), 0, 3650))); novo.pop("guardar", None); novo.pop("largura", None)
+    velhos = []
+    if "pasta" in m: t = str(m["pasta"] or "").strip().strip('"').strip(); velhos = mudar_pasta(caminho(t)); novo["pasta"] = t
     gravar(ARQ, json.dumps(novo, ensure_ascii=False, indent=2).encode()); ler_config(); NUVEM = None
+    for a in velhos: shutil.rmtree(a, ignore_errors=True) if os.path.isdir(a) else os.path.exists(a) and os.remove(a)
     if os.name == "nt" and "iniciar" in m:
         a = atalho()
         if m["iniciar"]: open(a, "w", encoding="mbcs").write(f'@echo off\r\nstart "Central de imagens" /min cmd /c "{os.path.join(AQUI, "iniciar.bat")}"\r\n')

@@ -612,3 +612,7 @@ label.chip { cursor: pointer; }
 .shots .extras { border: 1px solid var(--rule); border-radius: 8px; padding: 6px 10px 8px; margin: 0; display: grid; gap: 6px; font-size: 13px; } .shots .extras legend { padding: 0 4px; font-weight: 600; } .shots .extras label { display: flex; gap: 8px; align-items: center; min-height: 24px; cursor: pointer; }
 /* The bar never leaves the screen: it takes a second row when the window is narrow. */
 @media (min-width: 768px) { .toolbar { left: 12px; right: 12px; margin: 0 auto; width: fit-content; max-width: calc(100% - 24px); transform: none; flex-wrap: wrap; justify-content: center; border-radius: 26px; } }
+/* The camera floats over the view, by itself, once somebody signed in. */
+.shot-camera { position: absolute; right: 18px; bottom: 104px; z-index: 5; width: 64px; height: 64px; padding: 10px; border-radius: 50%; border: 2px solid #fff; background: rgba(20, 24, 31, .72); box-shadow: 0 4px 16px rgba(0, 0, 0, .28); display: grid; place-items: center; cursor: pointer; transition: transform .12s; }
+.shot-camera svg { width: 100%; height: auto; } .shot-camera:hover { background: rgba(20, 24, 31, .9); } .shot-camera:active { transform: scale(.93); } .shot-camera:disabled { opacity: .5; cursor: default; }
+.shot-camera em { position: absolute; top: -4px; right: -4px; min-width: 22px; padding: 1px 6px; border-radius: 99px; background: #fff; color: #14181f; font: 600 12px/18px system-ui, sans-serif; text-align: center; box-shadow: 0 1px 4px rgba(0, 0, 0, .3); }

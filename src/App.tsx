@@ -166,12 +166,6 @@ export default function App() {
   const worldSketchesRef = useRef<Sketch[]>([]);
   const geoS = useGeo({ viewer, models, modelsRef, setPlacement, say });
   useEffect(() => { if (geoS.fit) setSection(null); }, [geoS.fit]); // the map fit starts without the section box
-  // Camera kept per project (checked every 2 s, written only when it moved).
-  useEffect(() => {
-    let last = "";
-    const t = window.setInterval(() => { const v = viewer.current; if (!v || !modelsRef.current.length || inShare.current) return; const j = JSON.stringify(v.camView()); if (j !== last) { last = j; try { localStorage.setItem(`ifm-cam-${project.id}`, j); } catch { /* private mode */ } } }, 2000);
-    return () => window.clearInterval(t);
-  }, [project.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [measureOn, setMeasureOn] = useState(false);
   const geoPick = useRef<((e: { clientX: number; clientY: number }) => Promise<boolean>) | null>(null);
   const exp = useExport({ viewer, models, modelsRef, say, title: project.title, getSketches: () => worldSketchesRef.current, reviews: cmp.reviews, reviewTopics: cmp.reviewTopics, wasm: new URL("wasm/", base()).href, mergeGeo: geoS.mergeGeo, offerLink: (bytes, name) => { if (!srvInfo) return false; setSendLink({ bytes, name }); return true; } });
@@ -306,6 +300,7 @@ export default function App() {
             await show({ ...m, frag }, r.frag, first);
             const cur = modelsRef.current.find((x) => x.id === m.id);
             if (!first && cur && modelsRef.current[0]?.id !== m.id) await autoFitRef.current({ ...cur, frag });
+            viewer.current?.fit(); // in its place: everything in view again, as with "Enquadrar"
           } catch (e) { say(`${m.name}: não abriu — ${e instanceof Error ? e.message : e}`, "err"); }
           done();
         };
@@ -390,8 +385,8 @@ export default function App() {
     setGroundLevel(p.groundLevel ?? null);
     geoS.setGeo(parseGeo(p.geo));
     cmp.setReviews(parseReviews(p.reviews));
-    // The camera of the last visit, as IFC Merger Online's projects keep it.
-    try { const c = JSON.parse(localStorage.getItem(`ifm-cam-${p.id}`) ?? "null") as { position: [number, number, number]; target: [number, number, number] } | null; if (c) setTimeout(() => viewer.current?.lookFrom(c.position, c.target), 400); } catch { /* none */ }
+    // The whole project in view: the camera of another visit may look at an empty place.
+    viewer.current?.fit();
     say(`Projeto reaberto em ${s(performance.now() - t0)}, sem reconverter os IFC.`, "ok");
   }, [show, say]);
 
@@ -664,7 +659,7 @@ export default function App() {
     await share.ensureIfc();
     const id = newProjectId();
     await saveProject(stored.current(id, title, Date.now())); await keepTextures(modelsRef.current, id);
-    try { localStorage.setItem(`ifm-cam-${id}`, JSON.stringify(viewer.current?.camView())); localStorage.setItem("ifm-last", JSON.stringify({ id, title, n: modelsRef.current.length })); } catch { /* private mode */ }
+    try { localStorage.setItem("ifm-last", JSON.stringify({ id, title, n: modelsRef.current.length })); } catch { /* private mode */ }
     say(`💾 Cópia salva nos seus projetos: “${title}”.`, "ok");
   };
   const mergeRef = useRef(exp.merge); mergeRef.current = exp.merge;

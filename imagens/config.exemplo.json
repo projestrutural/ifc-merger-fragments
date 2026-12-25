@@ -11,6 +11,7 @@
   "clarear": 0,
   "intervalo_segundos": 60,
   "limite_minutos": 330,
+  "pasta": "",
   "guardar_dias": 30,
   "porta_painel": 8765
 }

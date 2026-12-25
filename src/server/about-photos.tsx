@@ -12,7 +12,7 @@ export const About = () => <>
   <p>Receba no seu e-mail <b>imagens renderizadas de forma profissional no software Blender</b>, a partir das vistas do seu modelo, com luz, sombras e materiais fotorrealistas.</p>
   <Samples />
   <ol>
-    <li>Enquanto você navega, o aplicativo guarda sozinho até <b>12 vistas</b>. Com a câmera, você tira mais <b>12 fotos</b>.</li>
+    <li>Enquanto você navega, o aplicativo guarda sozinho até <b>12 vistas</b>. Com a câmera, que aparece na vista depois que você entra na sua conta, você tira mais <b>12 fotos</b>.</li>
     <li>Aqui você confere todas, escolhe quais enviar e exclui as que não quer. <b>Nada sai deste aparelho antes de você clicar em Enviar pedido.</b></li>
     <li>Após sua aprovação, as imagens serão enviadas para o e-mail <b>imagens@projestrutural.com.br</b> na forma como foram capturadas, e você receberá um retorno por e-mail com as mesmas imagens renderizadas, para utilizar da forma que preferir. Dependendo da fila, isso leva de alguns minutos a algumas horas.</li>
   </ol>

@@ -240,7 +240,7 @@ export function useShare(a: Args) {
     const c = rest.current; if (!c || !code) return scene.current; rest.current = null; setOpening(true);
     return (scene.current = applyParts({ ...c, tour: undefined }, { code }, false).then(async () => { await settle(); ar.current.tour.current?.rebind(modelIdOf); lookAt(c.vista); }).finally(() => { got3d.current.clear(); setOpening(false); }));
   };
-  const lookAt = (v?: CameraView | null) => { const c = camera(); if (v && c) setTimeout(() => { const g = fitAspect(v, c.aspect ?? 1, c.fov ?? 45); ar.current.viewer.current?.setView(g.position, g.target); }, 300); };
+  const lookAt = (v?: CameraView | null) => { const c = camera(); if (v && c) setTimeout(() => { const g = fitAspect(v, c.aspect ?? 1, c.fov ?? 45); ar.current.viewer.current?.setView(g.position, g.target); }, 300); else ar.current.viewer.current?.fit(); };
   const leaveTour = () => { setDirect(false); void openScene().catch((e) => ar.current.say(`⚠️ ${e instanceof Error ? e.message : e}`, "err")); };
   const straight = async (c: Parts, t: TourPart, access: Access) => {
     const list = t.modelos.map((x) => ({ x, sm: c.modelos?.find((m) => m.sha === x.sha) })); if (!list.length || list.some((l) => !l.sm)) return false;
