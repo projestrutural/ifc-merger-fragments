@@ -14,6 +14,15 @@ A cena sai do servidor assim que as imagens são enviadas. O endereço é sempre
 
 Qualquer Windows, Linux ou Mac com o [Blender](https://www.blender.org/download/) 5.2 ou mais novo. Uma placa NVIDIA, AMD ou Intel é usada sozinha; sem placa, funciona no processador, bem mais devagar. O programa busca os pedidos: não é preciso abrir portas nem ter endereço fixo.
 
+### Dois ou mais computadores
+
+Todos atendem a mesma fila: quem fica livre pega o próximo pedido, e um pedido nunca vai para dois computadores. A divisão é por pedido, não por imagem: as 12 imagens de um pedido saem todas do mesmo computador.
+
+- Crie **uma conta para cada computador** e autorize cada uma com `merger.autorizar_computador`. Com a mesma conta nos dois, um não sabe que a imagem a reaproveitar está no outro, e o pedido pode falhar.
+- Use o mesmo e-mail de envio e a mesma resolução nas Configurações: o aplicativo mostra ao cliente os dados do computador que respondeu por último.
+- Se um computador desligar no meio, o pedido volta para a fila quando a Central dele abrir de novo ou, sem isso, depois de 6 horas.
+- A Galeria de cada computador mostra só o que ele calculou.
+
 ## Preparar (uma vez)
 
 1. No Supabase, em **Authentication → Users → Add user**, crie uma conta só para o computador, com **Auto Confirm User**.

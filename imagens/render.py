@@ -101,11 +101,19 @@ def vidro():
     lw = N("ShaderNodeLayerWeight"); lw.inputs[0].default_value = .5; pw = N("ShaderNodeMath"); pw.operation = "POWER"; pw.inputs[1].default_value = 4; K(lw.outputs["Facing"], pw.inputs[0]); f = N("ShaderNodeMath"); f.operation = "MULTIPLY_ADD"; f.inputs[1].default_value = .75; f.inputs[2].default_value = .045; K(pw.outputs[0], f.inputs[0])
     lp = N("ShaderNodeLightPath"); inv = N("ShaderNodeMath"); inv.operation = "SUBTRACT"; inv.inputs[0].default_value = 1; K(lp.outputs["Is Shadow Ray"], inv.inputs[1]); s = N("ShaderNodeMath"); s.operation = "MULTIPLY"; K(f.outputs[0], s.inputs[0]); K(inv.outputs[0], s.inputs[1])
     x = N("ShaderNodeMixShader"); K(s.outputs[0], x.inputs[0]); K(tr.outputs[0], x.inputs[1]); K(gl.outputs[0], x.inputs[2]); K(x.outputs[0], o.inputs[0]); return m
+def agua(nome):
+    """Lâmina de água: deixa ver o fundo azulado e reflete o céu, com ondas leves."""
+    m, t, b, N, K = novo(nome); t.nodes.remove(b); o = t.nodes["Material Output"]; tr = N("ShaderNodeBsdfTransparent"); tr.inputs[0].default_value = (.5, .8, .88, 1); gl = N("ShaderNodeBsdfGlossy"); gl.inputs["Roughness"].default_value = .02
+    g = N("ShaderNodeNewGeometry"); r = N("ShaderNodeTexNoise"); r.inputs["Scale"].default_value = 2.2; r.inputs["Detail"].default_value = 3; K(g.outputs["Position"], r.inputs["Vector"]); bp = N("ShaderNodeBump"); bp.inputs["Strength"].default_value = .12; bp.inputs["Distance"].default_value = .1; K(r.outputs[0], bp.inputs["Height"]); K(bp.outputs[0], gl.inputs["Normal"])
+    fr = N("ShaderNodeFresnel"); fr.inputs[0].default_value = 1.33; K(bp.outputs[0], fr.inputs["Normal"]); lp = N("ShaderNodeLightPath"); inv = N("ShaderNodeMath"); inv.operation = "SUBTRACT"; inv.inputs[0].default_value = 1; K(lp.outputs["Is Shadow Ray"], inv.inputs[1]); s = N("ShaderNodeMath"); s.operation = "MULTIPLY"; K(fr.outputs[0], s.inputs[0]); K(inv.outputs[0], s.inputs[1])
+    fora = N("ShaderNodeMath"); fora.operation = "SUBTRACT"; fora.inputs[0].default_value = 1; K(g.outputs["Backfacing"], fora.inputs[1]); w = N("ShaderNodeMath"); w.operation = "MULTIPLY"; K(s.outputs[0], w.inputs[0]); K(fora.outputs[0], w.inputs[1])  # só a face de cima reflete
+    x = N("ShaderNodeMixShader"); K(w.outputs[0], x.inputs[0]); K(tr.outputs[0], x.inputs[1]); K(gl.outputs[0], x.inputs[2]); K(x.outputs[0], o.inputs[0]); return m
 def material(n, m):
     tipo, ac, cor, asp, met = m.get("tipo") or "", m.get("acabamento") or "", [float(x) for x in m["cor"]], float(m["aspereza"]), float(m["metal"]); nome = f"{n} {tipo}"
     if m.get("foto"):
         p = os.path.join(saida, f"foto{n}.jpg"); open(p, "wb").write(ler(m["foto"][0], m["foto"][1], np.uint8).tobytes()); return vestir(nome, lambda t: misturar(t, "MULTIPLY", caixa(t, p, float(m["metros"])), tuple(cor)), asp, .15, met)
     if tipo == "glass": return vidro()
+    if tipo == "water": return agua(nome)
     if tipo == "mirror": return liso(nome, (.9, .92, .92), .01, 1.0)
     if tipo == "floor": f, a, r, b = PISO.get(ac, PISO["porcelain"]); return vestir(nome, f(*a), r, b, 0.0, .05)
     if tipo == "wall" and ac in PAREDE_FOTO: i, k, r, b = PAREDE_FOTO[ac]; return vestir(nome, foto(i, k), r, b)
@@ -181,10 +189,21 @@ for ex, ey, ez in olhos:
             feitas.add(c); ok, p, _, _, ob, _ = sc.ray_cast(dg, Vector((x, y, de)), Vector((0, 0, 1)), distance=9)
             if not ok or not re.search(r"ceiling|floor|oncrete|furniture|generic|roof|sheet", ob.name): continue
             z = p.z - .03
+            if sum(sc.ray_cast(dg, Vector((x, y, max(de, z - .7))), Vector((np.cos(k * .785 + .2), np.sin(k * .785 + .2), 0)), distance=30)[0] for k in range(8)) < 5: continue  # beiral, guarda-sol, varanda aberta: ali a luz é a do dia
             if any(sc.ray_cast(dg, Vector((x + a, y + b, de)), Vector((0, 0, 1)), distance=max(.01, z - de - .02))[0] for a in (-.6, .6) for b in (-.05, .05)): continue
             k = len(V); V += [(x - .6, y - .045, z), (x + .6, y - .045, z), (x + .6, y + .045, z), (x - .6, y + .045, z)]; T += [k, k + 2, k + 1, k, k + 3, k + 2]
 if V:
     lm = bpy.data.materials.new("luminaria"); lm.use_nodes = True; t = lm.node_tree; t.nodes.clear(); e = t.nodes.new("ShaderNodeEmission"); e.inputs[0].default_value = (1, .955, .9, 1); e.inputs[1].default_value = 60; o = t.nodes.new("ShaderNodeOutputMaterial"); t.links.new(e.outputs[0], o.inputs[0]); malha("luminarias", np.array(V), np.array(T), [lm])
+
+# ---- televisores e computadores ligados, com a imagem que mostravam em cada vista
+telas = {}
+for i, v in enumerate(H["vistas"]):
+    for k, q in enumerate(v.get("telas") or []):
+        try:
+            p = os.path.join(saida, f"tela{i}-{k}.jpg"); open(p, "wb").write(ler(q["foto"][0], q["foto"][1], np.uint8).tobytes()); c = np.array(q["onde"], float).reshape(-1, 5); n = len(c) // 4
+            m = bpy.data.materials.new(f"tela {i}-{k}"); m.use_nodes = True; t = m.node_tree; t.nodes.clear(); im = t.nodes.new("ShaderNodeTexImage"); im.image = bpy.data.images.load(p); im.extension = "EXTEND"; e = t.nodes.new("ShaderNodeEmission"); e.inputs[1].default_value = 1.6; o = t.nodes.new("ShaderNodeOutputMaterial"); t.links.new(im.outputs[0], e.inputs[0]); t.links.new(e.outputs[0], o.inputs[0])
+            o = malha(f"tela {i}-{k}", eixos(c[:, :3]), np.array([[j * 4 + x for x in (0, 2, 1, 2, 3, 1)] for j in range(n)]).ravel(), [m], uv=c[:, 3:]); o.hide_render = True; telas.setdefault(i, []).append(o)
+        except Exception as e: aviso("tela:", e)
 
 # ---- pessoas: a biblioteca do tour, com a pose de cada vista
 TINTAS = [None, (.62, .66, .74), (.95, .78, .55), (.72, .88, .55), (1.15, .5, .55), (.4, .95, .95), (.45, .62, 1.3)]; quem_ = {}; roupa = {}
@@ -342,6 +361,8 @@ for n, v in enumerate(H["vistas"][:24]):
     if hasattr(ceu, "sun_elevation"): ceu.sun_elevation = alto; ceu.sun_rotation = math.atan2(s.x, s.y)
     cam.matrix_world = R @ Matrix.Translation(Vector(v["p"])) @ Euler((0, float(v["giro"]), 0)).to_matrix().to_4x4() @ Euler((max(-1.55, min(1.55, float(v["olhar"]))), 0, 0)).to_matrix().to_4x4(); co.angle = math.radians(max(15, min(80, float(v["campo"]))))
     arrumar(v); raio(v)
+    for i, l in telas.items():
+        for x in l: x.hide_render = i != n
     if corte:
         q = v.get("corte"); lados = (q.get("faces") or [[*[s_ if x == k else 0 for x in range(3)], -s_ * float((q["min"] if s_ > 0 else q["max"])[k])] for k in range(3) for s_ in (1, -1)]) if q else [[0, 0, 0, 1]] * 6
         for (d, f), p in zip(planos, lados): d.inputs[1].default_value = tuple(float(x) for x in eixos(np.array([p[:3]], float))[0]); f.inputs[1].default_value = -float(p[3])
