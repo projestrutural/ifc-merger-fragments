@@ -258,6 +258,21 @@ select teste.sou('pc2@e'); do $$ declare r jsonb := public.informar_andamento('{
   perform teste.ok(jsonb_array_length(r) = 2 and a->'andamento'->>'imagem' = '3' and (a->>'informou')::int < 5 and b->'andamento'->>'etapa' = 'livre', 'uma Central vê o que a outra está fazendo');
   perform teste.ok((a->>'hoje')::int + (b->>'hoje')::int = (select coalesce(sum(vistas), 0) from (select (x->>'vistas')::int - (x->>'repetidas')::int as vistas from jsonb_array_elements(public.fila_imagens()) x where x->>'estado' = 'pronto') y), 'e quantas imagens cada uma já calculou, sem contar as aproveitadas');
   perform teste.ok(jsonb_array_length(a->'pedidos') + jsonb_array_length(b->'pedidos') = (select count(*) from jsonb_array_elements(public.fila_imagens()) x where x->>'estado' = 'fazendo'), 'os pedidos em andamento aparecem no computador que os pegou'); end $$;
+-- o que falha três vezes em um computador passa para outro (base_15)
+reset role; delete from merger.pedidos; delete from storage.objects where bucket_id = 'imagens'; set role authenticated; select teste.sou('conta@e');
+do $$ declare r jsonb; k text; begin foreach k in array array['tm', 'so'] loop r := public.pedir_imagens('Teimoso ' || k, 1, 1000, null, true); insert into storage.objects (bucket_id, name, metadata) values ('imagens', r->>'arquivo', '{"size":1000}'); perform public.confirmar_imagens(r->>'id'), teste.s(k, r->>'id'); end loop; end $$;
+reset role; update merger.pedidos set criado = now() - interval '1 hour' where id = teste.g('tm'); set role authenticated;
+do $$ declare k int; e text; r jsonb; begin perform teste.sou('pc2@e'); perform public.informar_andamento('{"maquina":"C"}'); perform teste.sou('pc@e');
+  for k in 1..3 loop perform teste.ok(public.pegar_imagens(true)->'pedido'->>'id' = teste.g('tm'), 'o primeiro computador tenta ' || k); e := public.terminar_imagens(teste.g('tm'), false, 'quebrou'); end loop;
+  perform teste.ok(e = 'fila', 'na terceira falha, com outro computador ligado, o pedido volta para a fila');
+  perform teste.ok(public.pegar_imagens(true)->'pedido'->>'id' = teste.g('so'), 'e quem desistiu dele não o pega de novo'); perform public.terminar_imagens(teste.g('so'), false, 'quebrou');
+  perform teste.sou('pc2@e'); r := public.pegar_imagens(true)->'pedido'; perform teste.ok(r->>'id' = teste.g('tm') and r->>'tentativa' = '1', 'o outro computador o pega, com as tentativas zeradas');
+  e := public.terminar_imagens(teste.g('tm'), false, 'quebrou'); for k in 2..3 loop perform public.pegar_imagens(true); e := public.terminar_imagens(teste.g('tm'), false, 'quebrou'); end loop;
+  perform teste.ok(e = 'falhou', 'quando todos os computadores desistiram, falha de vez');
+  perform teste.ok(public.refazer_imagens(teste.g('tm')) and public.pegar_imagens(true)->'pedido'->>'id' = teste.g('tm'), 'tentar de novo no painel vale para todos de novo'); perform public.terminar_imagens(teste.g('tm'), true);
+  perform teste.sou('pc@e'); for k in 2..3 loop perform public.pegar_imagens(true); e := public.terminar_imagens(teste.g('so'), false, 'quebrou'); end loop; perform teste.ok(e = 'fila', 'outro pedido também passa adiante'); end $$;
+reset role; update merger.computadores set visto = now() - interval '1 hour' where nome = 'PC 2'; set role authenticated; select teste.sou('pc@e');
+select teste.ok(public.pegar_imagens(true)->'pedido' = 'null' and (select x->>'estado' from jsonb_array_elements(public.fila_imagens()) x where x->>'id' = teste.g('so')) = 'falhou', 'se o outro computador desliga antes de pegar, o pedido falha');
 reset role; delete from auth.users where email = 'pc2@e'; set role authenticated;
 select teste.sou('ana@e'); select teste.ok(public.minha_conta()->'imagensEnvios'->>'limite' is null, 'a equipe não tem limite'); select teste.nega('select merger.envios_de(auth.uid())', '42501', 'a contagem não é chamada direto');
 reset role; delete from merger.pedidos; delete from storage.objects where bucket_id = 'imagens'; set role authenticated;

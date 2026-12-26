@@ -46,6 +46,8 @@ No Linux ou no Mac: `blender --background --factory-startup --python trabalhador
 - **Ver** abre cada imagem antes e depois do cálculo, lado a lado ou em tamanho real. O "antes" é a tela de quem pediu.
 - **Pausar** termina o pedido atual e segura os outros. **Cancelar**, **Tentar de novo** e **Reenviar e-mail** ficam em cada pedido.
 - **Atividades** guarda tudo o que aconteceu e baixa em planilha.
+- **Galeria**: filtros por situação (concluídas ou em andamento), resolução e qualidade do cálculo (Alta: 150 amostras ou mais, com placa de vídeo; Média: 80 a 149; Básica: abaixo de 80, com o processador). A qualidade é anotada nos pedidos calculados a partir desta versão; os anteriores aparecem como "Sem registro".
+- **Versão nova**: de 6 em 6 horas a Central consulta o site e avisa quando há uma versão mais nova, com o link para baixar (`central/central-de-imagens.zip`). Para atualizar: feche a Central, troque os arquivos da pasta pelos do zip mantendo o `config.json` e abra de novo o `iniciar.bat`. O quadro **Computadores** também mostra qual computador está com a Central desatualizada. `"atualizacoes": ""` no config.json desliga a consulta.
 
 A Central só responde neste computador (`127.0.0.1`). As imagens ficam em `trabalhos/` por 30 dias; mude em Configurações.
 
@@ -90,7 +92,7 @@ Cada conta pode fazer 10 pedidos a cada 30 dias (o período começa no primeiro 
 
 ## Se algo der errado
 
-Um pedido que falha volta para a fila e é tentado até 3 vezes. O registro do Blender fica em `trabalhos/<pedido>/registro.txt`. Para ver a fila: `select id, email, estado, tentativas, erro from merger.pedidos order by criado desc;`
+Um pedido que falha volta para a fila e é tentado até 3 vezes. Se falhar as 3 vezes e houver outro computador ligado que ainda não tentou, ele passa para esse computador, com as tentativas zeradas (base_15); só falha de vez quando todos os computadores ligados já desistiram. **Tentar de novo** no painel libera o pedido para todos os computadores de novo. O registro do Blender fica em `trabalhos/<pedido>/registro.txt`. Para ver a fila: `select id, email, estado, tentativas, erro from merger.pedidos order by criado desc;`
 
 `painel.html` segue o desenho "Central de imagens · Painel", no Subframe.
 

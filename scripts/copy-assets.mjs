@@ -4,3 +4,29 @@ mkdirSync("public/wasm", { recursive: true });
 for (const f of ["web-ifc.wasm", "web-ifc-mt.wasm"]) copyFileSync(`node_modules/web-ifc/${f}`, `public/wasm/${f}`);
 copyFileSync("node_modules/@thatopen/fragments/dist/Worker/worker.mjs", "public/fragments-worker.mjs");
 console.log("assets ok");
+
+// Central de imagens: publica no site a versão atual (o mesmo código que imagens/trabalhador.py calcula de si) e um zip da pasta,
+// para a Central avisar quando estiver desatualizada e o download funcionar mesmo com o repositório privado.
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { execSync } from "node:child_process";
+import { zipSync } from "fflate";
+{
+  const tr = readFileSync("imagens/trabalhador.py", "utf8");
+  const lista = [...tr.match(/^PROGRAMA = \(([^)]*)\)/m)[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  const h = createHash("sha256");
+  for (const a of lista) {
+    const b = existsSync(`imagens/${a}`) ? Buffer.from(readFileSync(`imagens/${a}`).filter((c) => c !== 13)) : Buffer.alloc(0);
+    h.update(Buffer.concat([Buffer.from(a), Buffer.from([0]), b, Buffer.from([0])]));
+  }
+  let arquivos;
+  try { arquivos = execSync("git ls-files imagens", { encoding: "utf8" }).split("\n").filter(Boolean); } catch { arquivos = []; }
+  if (!arquivos.length) arquivos = ["trabalhador.py", "render.py", "montar.py", "painel.html", "iniciar.bat", "achar-blender.ps1", "LEIA-ME.md", "config.exemplo.json", "Dockerfile"].map((a) => `imagens/${a}`).filter(existsSync);
+  arquivos = arquivos.filter((a) => !/(^|\/)config\.json$/.test(a));  // nunca as senhas
+  const zip = zipSync(Object.fromEntries(arquivos.map((a) => [a.replace(/^imagens\//, "central-de-imagens/"), readFileSync(a)])), { level: 9 });
+  const data = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" }).format(new Date());
+  mkdirSync("public/central", { recursive: true });
+  writeFileSync("public/central/central-de-imagens.zip", zip);
+  writeFileSync("public/central/versao.json", JSON.stringify({ versao: h.digest("hex").slice(0, 12), data, zip: "central-de-imagens.zip" }));
+  console.log("central ok", arquivos.length, "arquivos");
+}

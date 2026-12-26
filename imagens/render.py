@@ -360,7 +360,7 @@ if CF.get("placa", "auto") != "cpu":
         if l:
             for x in pr.devices: x.use = x.type == tipo
             cy.device = "GPU"; placa = f"{l[0].name} ({tipo})"; break
-aviso("cálculo:", placa or "processador"); amostras = int(CF.get("amostras") or (160 if placa else 48)); largura = max(640, min(3840, int(_a[3] if len(_a) > 3 else CF.get("largura") or 1920))) // 16 * 16
+aviso("cálculo:", placa or "processador"); amostras = int(CF.get("amostras") or (160 if placa else 48)); aviso("qualidade:", amostras); largura = max(640, min(3840, int(_a[3] if len(_a) > 3 else CF.get("largura") or 1920))) // 16 * 16
 sc.view_settings.view_transform = "AgX"
 try: sc.view_settings.look = "AgX - Medium High Contrast"
 except TypeError: pass
