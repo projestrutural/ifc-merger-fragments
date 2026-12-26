@@ -360,7 +360,7 @@ if CF.get("placa", "auto") != "cpu":
         if l:
             for x in pr.devices: x.use = x.type == tipo
             cy.device = "GPU"; placa = f"{l[0].name} ({tipo})"; break
-aviso("cálculo:", placa or "processador"); amostras = int(CF.get("amostras") or (160 if placa else 48)); aviso("qualidade:", amostras); largura = max(640, min(3840, int(_a[3] if len(_a) > 3 else CF.get("largura") or 1920))) // 16 * 16
+aviso("cálculo:", placa or "processador"); amostras = int(os.environ.get("IMAGENS_AMOSTRAS") or CF.get("amostras") or (160 if placa else 48)); limiar = float(os.environ.get("IMAGENS_LIMIAR") or (.02 if placa else .04)); aviso("qualidade:", amostras, limiar);  # quem ajuda recebe a do dono do pedido largura = max(640, min(3840, int(_a[3] if len(_a) > 3 else CF.get("largura") or 1920))) // 16 * 16
 sc.view_settings.view_transform = "AgX"
 try: sc.view_settings.look = "AgX - Medium High Contrast"
 except TypeError: pass
@@ -385,9 +385,15 @@ def medir(quadro, meta):
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from montar import legendar, miniatura, limpa, tamanho  # noqa: E402
 R = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
-for n, v in enumerate(H["vistas"][:24]):
+PERGUNTAR = os.environ.get("IMAGENS_PERGUNTAR") == "1"  # antes de cada imagem, o trabalhador.py diz se ela é deste computador (sim), de outro (nao) ou se acabou (fim)
+for n, v in (reversed if os.environ.get("IMAGENS_ORDEM") == "desc" else iter)(list(enumerate(H["vistas"][:24]))):
     num = NUM[n]  # número da imagem no pedido
     if SO is not None and num not in SO: continue
+    if PERGUNTAR:
+        aviso("posso", num); resp = sys.stdin.readline().strip()
+        if resp != "sim":
+            if resp == "nao": continue
+            break
     aviso("vista", num)
     gente = povo(v); s = Vector(eixos(np.array([v["sol"]], float))[0]); s = s.normalized() if s.length > .1 else Vector((.4, -.5, .7)); alto = max(.05, math.asin(max(-1, min(1, s.z)))); s = Vector((s.x, s.y, 0)).normalized() * math.cos(alto) + Vector((0, 0, math.sin(alto)))
     so.rotation_euler = s.to_track_quat("Z", "Y").to_euler(); sol.energy = 9 * min(1, alto / .35 + .15); ve.inputs[1].default_value = .22
@@ -405,7 +411,7 @@ for n, v in enumerate(H["vistas"][:24]):
             if q and not f.is_linked: t.links.new(t.nodes["costas"].outputs["Backfacing"], f)
             elif not q and f.is_linked: t.links.remove(f.links[0]); f.default_value = 0
     sc.view_settings.exposure = 0; sc.view_settings.exposure = e = medir(v.get("quadro"), alvo(v)) + float(CF.get("clarear") or 0); aviso("calculando", num)
-    r.resolution_x, r.resolution_y = tamanho(largura, v.get("quadro")); cy.samples = amostras; cy.adaptive_threshold = .02 if placa else .04; cy.use_denoising = True; final = os.path.join(saida, f"imagem-{num}.jpg"); q = v.get("legenda"); r.image_settings.file_format = "PNG" if q else "JPEG"; r.image_settings.quality = 95; r.filepath = os.path.join(saida, "sem-legenda.png") if q else final; bpy.ops.render.render(write_still=True)
+    r.resolution_x, r.resolution_y = tamanho(largura, v.get("quadro")); cy.samples = amostras; cy.adaptive_threshold = limiar; cy.use_denoising = True; final = os.path.join(saida, f"imagem-{num}.jpg"); q = v.get("legenda"); r.image_settings.file_format = "PNG" if q else "JPEG"; r.image_settings.quality = 95; r.filepath = os.path.join(saida, "sem-legenda.png") if q else final; bpy.ops.render.render(write_still=True)
     limpa(r.filepath, os.path.join(saida, f"limpa-{num}.jpg"))
     if q: legendar(r.filepath, ler(q[0], q[1], np.uint8).tobytes(), final)
     for o in gente: me = o.data; bpy.data.objects.remove(o); bpy.data.meshes.remove(me)

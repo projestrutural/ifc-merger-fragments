@@ -273,6 +273,22 @@ do $$ declare k int; e text; r jsonb; begin perform teste.sou('pc2@e'); perform 
   perform teste.sou('pc@e'); for k in 2..3 loop perform public.pegar_imagens(true); e := public.terminar_imagens(teste.g('so'), false, 'quebrou'); end loop; perform teste.ok(e = 'fila', 'outro pedido também passa adiante'); end $$;
 reset role; update merger.computadores set visto = now() - interval '1 hour' where nome = 'PC 2'; set role authenticated; select teste.sou('pc@e');
 select teste.ok(public.pegar_imagens(true)->'pedido' = 'null' and (select x->>'estado' from jsonb_array_elements(public.fila_imagens()) x where x->>'id' = teste.g('so')) = 'falhou', 'se o outro computador desliga antes de pegar, o pedido falha');
+-- um computador livre ajuda no pedido de outro (base_16)
+reset role; delete from merger.pedidos; delete from storage.objects where bucket_id = 'imagens'; update merger.computadores set visto = now(); set role authenticated; select teste.sou('conta@e');
+do $$ declare r jsonb := public.pedir_imagens('Ajuda', 4, 1000, null, true); begin insert into storage.objects (bucket_id, name, metadata) values ('imagens', r->>'arquivo', '{"size":1000}'); perform public.confirmar_imagens(r->>'id'), teste.s('aj', r->>'id'); end $$;
+select teste.nega('select public.ajudar_imagens()', 'PT403', 'conta comum não ajuda'); select teste.nega('select public.reservar_vista(''x'', 1)', 'PT403', 'nem reserva imagem');
+do $$ declare id text := teste.g('aj'); r jsonb; begin perform teste.sou('pc@e'); perform teste.ok(public.pegar_imagens(true)->'pedido'->>'id' = id, 'o primeiro computador pega o pedido');
+  perform teste.sou('pc2@e'); perform teste.ok(public.ajudar_imagens()->'pedido' = 'null', 'sem a Central nova no dono, ninguém ajuda');
+  perform teste.sou('pc@e'); perform public.informar_andamento(jsonb_build_object('maquina', 'A', 'ajuda', true, 'pedido', id)); perform teste.ok(public.reservar_vista(id, 1), 'o dono reserva a imagem que vai calcular');
+  perform teste.ok(public.ajudar_imagens()->'pedido' = 'null', 'o dono não ajuda a si mesmo');
+  perform teste.sou('pc2@e'); r := public.ajudar_imagens(); perform teste.ok(r->'pedido'->>'id' = id and r->>'n' = '4' and r->'pedido'->>'dono' = 'Escritório', 'o computador livre pega a última imagem do pedido do outro');
+  perform teste.ok(public.ajudar_imagens(id, 3)->>'n' = '3', 'e segue do fim para o começo'); perform teste.ok(public.ajudar_imagens(id, 2)->'pedido' = 'null' and public.ajudar_imagens()->'pedido' = 'null', 'mas deixa a próxima do dono');
+  perform teste.sou('pc@e'); perform teste.ok(not public.reservar_vista(id, 4) and public.reservar_vista(id, 2), 'o dono não calcula as de quem ajuda');
+  perform teste.sou('pc2@e'); perform teste.ok(public.terminar_vista(id, 4, true, 1234) and public.terminar_vista(id, 3, false) and not public.terminar_vista(id, 2, true, 1), 'quem ajuda avisa o que ficou pronto e o que devolveu, só das suas');
+  perform teste.ok(not public.liberar_vista(id, 4) and public.partes_imagens(id) = '[]', 'só o dono vê e assume as partes');
+  perform teste.sou('pc@e'); r := public.partes_imagens(id); perform teste.ok(jsonb_array_length(r) = 3 and r->2->>'n' = '4' and r->2->>'estado' = 'pronta' and r->2->>'tamanho' = '1234' and r->2->>'computador' = 'PC 2' and not (r->2->>'eu')::boolean, 'o dono vê a imagem pronta de quem ajudou');
+  perform teste.ok(public.reservar_vista(id, 3), 'a imagem devolvida volta para o dono'); perform teste.ok(public.liberar_vista(id, 4) and (public.partes_imagens(id)->3->>'eu')::boolean, 'e ele assume a de quem parou');
+  perform teste.ok(public.terminar_imagens(id, true) = 'pronto' and public.partes_imagens(id) = '[]', 'pedido pronto: as reservas acabam'); end $$;
 reset role; delete from auth.users where email = 'pc2@e'; set role authenticated;
 select teste.sou('ana@e'); select teste.ok(public.minha_conta()->'imagensEnvios'->>'limite' is null, 'a equipe não tem limite'); select teste.nega('select merger.envios_de(auth.uid())', '42501', 'a contagem não é chamada direto');
 reset role; delete from merger.pedidos; delete from storage.objects where bucket_id = 'imagens'; set role authenticated;

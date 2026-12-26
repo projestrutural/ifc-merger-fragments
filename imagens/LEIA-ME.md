@@ -16,12 +16,16 @@ Qualquer Windows, Linux ou Mac com o [Blender](https://www.blender.org/download/
 
 ### Dois ou mais computadores
 
-Todos atendem a mesma fila: quem fica livre pega o próximo pedido, e um pedido nunca vai para dois computadores. A divisão é por pedido, não por imagem: as 12 imagens de um pedido saem todas do mesmo computador.
+Todos atendem a mesma fila: quem fica livre pega o próximo pedido, e um pedido nunca vai para dois computadores.
+
+**Ajuda entre computadores (base_16).** Um computador sem pedido na fila ajuda no pedido de outro: calcula as últimas imagens dele, uma por vez, enquanto o dono calcula as primeiras. O dono reserva cada imagem antes de começá-la; quem ajuda só pega uma quando restam pelo menos duas sem dono, e calcula com a mesma qualidade (amostras) do dono. As imagens de quem ajuda chegam ao dono pela **pasta das imagens compartilhada** (Google Drive ou rede), e o dono continua responsável pelo pedido: espera todas e envia um só e-mail. Se quem ajuda falhar, a imagem volta na hora para o dono; se desligar, o dono a assume depois de 3 minutos sem sinal; se a imagem ficar pronta e não chegar pela pasta em 20 minutos, o dono a calcula. Um pedido novo na fila vem antes: quem ajuda termina a imagem atual e vai atendê-lo. Funciona só com a pasta compartilhada e a mesma versão da Central em todos; `"ajudar": false` no config.json desliga a ajuda daquele computador.
+
+**Pasta no Google Drive.** Escolha nas Configurações a mesma pasta do Google Drive para computador (por exemplo `G:\Drives compartilhados\Imagens` ou `G:\Meu Drive\Imagens`, compartilhada com as contas dos outros computadores). Para não haver conflito de sincronização, cada arquivo da pasta tem um só autor: cada computador grava a sua ficha do pedido (`pedido-<computador>.json`) e o seu histórico, cada imagem é gravada só por quem a calculou, e o resto só pelo dono do pedido. A cena, o cálculo do Blender e as prévias da fila ficam fora da pasta, em `%LOCALAPPDATA%\CentralDeImagens\trabalho` (ou em `"pasta_local"` no config.json), e são apagados quando o pedido sai daquele computador. Cópias de conflito do Drive, como `imagem-3 (1).jpg`, são ignoradas.
 
 - Crie **uma conta para cada computador** e autorize cada uma com `merger.autorizar_computador`. Com a mesma conta nos dois, um não sabe que a imagem a reaproveitar está no outro, e o pedido pode falhar.
 - Use o mesmo e-mail de envio e a mesma resolução nas Configurações: o aplicativo mostra ao cliente os dados do computador que respondeu por último.
 - Se um computador desligar no meio, o pedido volta para a fila quando a Central dele abrir de novo ou, sem isso, depois de 6 horas. Com a Central aberta, um pedido que ficou parado volta sozinho em cerca de um minuto.
-- A **pasta das imagens** pode ser a mesma em todos (rede ou nuvem): cada Galeria mostra então as imagens de todos, e cada computador guarda o próprio histórico. Com pastas separadas, a Galeria mostra só o que aquele computador calculou.
+- A **pasta das imagens** pode ser a mesma em todos (rede ou Google Drive): cada Galeria mostra então as imagens de todos, e cada computador guarda o próprio histórico. Com pastas separadas, a Galeria mostra só o que aquele computador calculou e um não ajuda o outro.
 - O quadro **Computadores** mostra quem está ligado, o pedido e a imagem em que cada um está, quanto falta, as imagens de hoje e dos últimos 30 dias e a parte de cada um no total. Precisa da base_14 no Supabase e da mesma versão da Central em todos.
 
 ## Preparar (uma vez)

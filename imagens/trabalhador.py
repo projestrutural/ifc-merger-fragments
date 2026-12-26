@@ -34,7 +34,7 @@ def maquina():
             with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Cryptography", 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as k: x += str(winreg.QueryValueEx(k, "MachineGuid")[0])
         except OSError: pass
     return hashlib.sha256(x.encode()).hexdigest()[:12]
-MAQ = maquina()
+MAQ = os.environ.get("CENTRAL_MAQUINA") or maquina()  # a variável é só para testar dois computadores na mesma máquina
 def insistir(f, vezes=8):
     """Em pasta de rede ou de nuvem, e com antivírus, um arquivo pode estar preso por um instante."""
     for k in range(vezes):
@@ -184,6 +184,13 @@ def assinar(p, l, nota):
 # ---------------------------------------------------------------- o que aconteceu (fica neste computador, em trabalhos/)
 TRANCA = threading.RLock(); ANTIGO = "historico.jsonl"; NOME_HIST = f"historico-{MAQ}.jsonl"; HIST = os.path.join(PASTA, NOME_HIST); HISTORICO = []  # um por computador; o antigo, sem código, só é lido
 def pasta(id_): return os.path.join(PASTA, id_)
+# O que é só deste computador fica fora da pasta compartilhada (Google Drive, rede): a cena, o cálculo do Blender e as prévias da fila.
+# Na pasta compartilhada cada arquivo tem um só autor: a ficha de cada computador, as imagens de quem as calculou e o resto, do computador que pegou o pedido.
+LOCAL = os.path.normpath(os.path.expanduser(os.path.expandvars(str(CF.get("pasta_local") or "")))) if CF.get("pasta_local") else os.path.join(os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".cache"), "CentralDeImagens", "trabalho")
+def local(id_, criar=True):
+    a = os.path.join(LOCAL, id_)
+    if criar: os.makedirs(a, exist_ok=True)
+    return a
 def anotar(tipo, texto, p=None, **a):
     """tipo: ligou, inicio, imagem, email, falha, cancelado, aviso. As contas do painel saem das linhas "imagem" e "email"."""
     e = {"t": round(time.time(), 1), "tipo": tipo, "texto": texto, **({"pedido": p["id"], "titulo": p["titulo"], "email": p["email"]} if p else {}), **a}; diga(texto if not p else f"{texto} · {p['titulo']}")
@@ -205,22 +212,62 @@ def ler_historico():
         HISTORICO.extend(q)
     HISTORICO.sort(key=lambda e: e.get("t", 0))
 PENDENTE = {}  # o que não coube gravar na ficha: vale daqui até a próxima gravação
+FICHA = f"pedido-{MAQ}.json"  # cada computador grava só a sua: dois nunca mexem no mesmo arquivo da pasta compartilhada
+def fichas_de(id_):
+    """A ficha do pedido juntando a de cada computador (e a antiga, pedido.json), da mais velha para a mais nova; os tempos de todos se somam."""
+    d = pasta(id_); l = []
+    try: nomes = [x for x in os.listdir(d) if x == "pedido.json" or re.fullmatch(r"pedido-[0-9a-f]{12}\.json", x)]
+    except OSError: nomes = []
+    for x in nomes:
+        try: l.append(ficha_rapida(os.path.join(d, x)))
+        except (OSError, ValueError): pass
+    r = {}; tempos = {}
+    for f in sorted(l, key=lambda f: f.get("_t", 0)): r.update(f); tempos.update(f.get("tempos") or {})
+    if l: r["tempos"] = tempos
+    return r
 def ficha(id_, **muda):
-    """O que se sabe do pedido, em trabalhos/<pedido>/pedido.json."""
-    a = os.path.join(pasta(id_), "pedido.json")
+    """O que se sabe do pedido. Grava em trabalhos/<pedido>/pedido-<computador>.json só o que este computador sabe."""
+    a = os.path.join(pasta(id_), FICHA)
     with TRANCA:
-        try: f = ler_json(a)
-        except (OSError, ValueError): f = {}
-        f.update(PENDENTE.get(id_, {}))
         if muda:
-            f.update(muda)
+            try: f = dict(ler_json(a))
+            except (OSError, ValueError): f = {}
+            f.update(PENDENTE.get(id_, {})); f.update(muda); f["_t"] = time.time()
             try: os.makedirs(pasta(id_), exist_ok=True); gravar(a, json.dumps(f, ensure_ascii=False).encode()); PENDENTE.pop(id_, None)
             except OSError as e: PENDENTE.setdefault(id_, {}).update(muda); diga("  A ficha do pedido não foi gravada agora:", e)  # não derruba o cálculo
-        return f
-def fotos(id_, nome="imagem"): return sorted((f for f in glob.glob(os.path.join(glob.escape(pasta(id_)), nome + "-*.jpg"))), key=lambda f: int(re.search(r"-(\d+)\.jpg$", f)[1]) if re.search(r"-\d+\.jpg$", f) else 0)
+        r = fichas_de(id_); r.update(PENDENTE.get(id_, {}))
+        if muda and "tempos" in muda: r["tempos"] = {**r.get("tempos", {}), **muda["tempos"]}
+        return r
+def fotos(id_, nome="imagem"):
+    """Só os nomes exatos: a pasta do Google Drive cria cópias como "imagem-3 (1).jpg" quando há conflito. As prévias da fila podem estar só neste computador."""
+    r = {}
+    for d in ((local(id_, False), pasta(id_)) if nome == "previa" else (pasta(id_),)):
+        try: l = os.listdir(d)
+        except OSError: continue
+        for x in l:
+            m = re.fullmatch(re.escape(nome) + r"-(\d{1,2})\.jpg", x)
+            if m: r[int(m[1])] = os.path.join(d, x)
+    return [r[k] for k in sorted(r)]
+def publicar(id_):
+    """Leva as prévias, legendas e vistas, tiradas da cena neste computador, para a pasta compartilhada. Só quem pegou o pedido chama."""
+    de = local(id_, False)
+    try: l = os.listdir(de)
+    except OSError: return
+    os.makedirs(pasta(id_), exist_ok=True)
+    for x in l:
+        if (x == "vistas.json" or re.fullmatch(r"(previa-\d{1,2}\.jpg|legenda-\d{1,2}\.png)", x)) and not os.path.exists(os.path.join(pasta(id_), x)):
+            with open(os.path.join(de, x), "rb") as f: gravar(os.path.join(pasta(id_), x), f.read())
+def faxina_local():
+    """O trabalho deste computador de pedidos que já saíram daqui (ou de mais de 2 dias)."""
+    try: l = os.listdir(LOCAL)
+    except OSError: return
+    for d in l:
+        a = os.path.join(LOCAL, d)
+        if re.fullmatch(r"[0-9a-f]{32}", d) and os.path.isdir(a) and not (AGORA and AGORA["id"] == d) and (os.path.getmtime(a) < time.time() - 2 * 86400 or os.path.exists(os.path.join(pasta(d), "pronto"))):
+            shutil.rmtree(a, ignore_errors=True)
 def faxina():
     """guardar_dias: quanto tempo as imagens ficam aqui depois de enviadas; 0 = para sempre."""
-    dias = 0 if CF.get("guardar") is True else float(CF.get("guardar_dias", 30))
+    faxina_local(); dias = 0 if CF.get("guardar") is True else float(CF.get("guardar_dias", 30))
     if not dias: return
     for d in os.listdir(PASTA):
         a = os.path.join(PASTA, d)
@@ -264,14 +311,12 @@ def mudar_pasta(nova):
     finally: MUDANDO.release()
 def baixar_cena(p, n):
     """Baixa a cena e tira dela as fotos de antes, feitas na tela de quem pediu. A fila é baixada com antecedência: o painel mostra e o cálculo começa logo."""
-    a = os.path.join(pasta(p["id"]), "cena.gz")
+    d = local(p["id"]); a = os.path.join(d, "cena.gz")  # fica neste computador: quem ajuda baixa a sua
     with UMA:
-        if not os.path.exists(a):
-            b = n.baixar(p["arquivo"]); ficha(p["id"], **{k: p[k] for k in ("id", "email", "titulo", "link", "vistas", "largura", "primeira", "criado") if p.get(k) is not None}); gravar(a, b)
-        if not ficha(p["id"]).get("previas"):
-            try: q = previas(a, pasta(p["id"]))
-            except (ValueError, KeyError, zlib.error, IndexError, TypeError) as e: q = 0; diga("  Sem as fotos de antes:", e)
-            ficha(p["id"], previas=True, com_previa=q)
+        if not os.path.exists(a): b = n.baixar(p["arquivo"]); gravar(a, b)
+        if not os.path.exists(os.path.join(d, "vistas.json")):
+            try: previas(a, d)
+            except (ValueError, KeyError, zlib.error, IndexError, TypeError) as e: diga("  Sem as fotos de antes:", e); gravar(os.path.join(d, "vistas.json"), b"[]")
     return a
 def previas(cena, saida):
     d = zlib.decompressobj(31); b = bytearray()
@@ -308,7 +353,7 @@ def ouvir(linha, p, t, nomes=None):
     if linha.startswith("IMAGENS "):
         w = linha.split()
         if w[1] == "cálculo:": PLACA = " ".join(w[2:])
-        elif w[1] == "qualidade:": ficha(p["id"], qualidade=int(w[2]), placa=PLACA[:80])  # para a Galeria filtrar
+        elif w[1] == "qualidade:": AGORA["qualidade"] = [int(w[2]), float(w[3])] if len(w) > 3 else [int(w[2])]; ficha(p["id"], qualidade=int(w[2]), placa=PLACA[:80])  # para a Galeria filtrar; quem ajuda usa a mesma
         elif w[1] == "vista": AGORA.update(imagem=(nomes or {}).get(int(w[2]), int(w[2])), parte=0.0, etapa="calculando", vez=time.time()); t[0] = time.time()
         elif w[1] == "calculando": t[1] = True  # antes disso é só a prova da exposição
         elif w[1] == "amostra" and t[1]: AGORA["parte"] = round(int(w[2]) / max(1, int(w[3])), 3)
@@ -333,14 +378,14 @@ def calcular(p, n):
     global PROCESSO
     d = pasta(p["id"])
     if os.path.exists(os.path.join(d, "pronto")) and len(fotos(p["id"])) == int(p["vistas"]): AGORA["tempos"] = ficha(p["id"]).get("tempos", {}); return fotos(p["id"])  # da outra vez só o e-mail falhou
-    AGORA["etapa"] = "baixando"; cena = baixar_cena(p, n)
+    AGORA["etapa"] = "baixando"; cena = baixar_cena(p, n); publicar(p["id"])
     if not ficha(p["id"]).get("capturas"):
         try: assinar(p, fotos(p["id"], "previa"), "Captura de tela do modelo 3D"); capturas(p, fotos(p["id"], "previa")); ficha(p["id"], capturas=True)
         except Exception as e: diga("  As capturas não foram enviadas:", e)
     [insistir(lambda f=f: os.remove(f)) for f in fotos(p["id"])]; ficha(p["id"], tempos={}); AGORA["etapa"] = "montando"; largura = largura_de(p); reuso = {int(x["n"]): (x["de"], int(x["m"])) for x in p.get("reuso") or [] if re.fullmatch(r"[0-9a-f]{32}", str(x["de"]))}
     if reuso: aproveitar(p, n, reuso, largura)
     novas = [k for k in range(1, int(p["vistas"]) + 1) if k not in reuso]
-    if novas: renderizar(p, cena, d, largura, novas if reuso else None)
+    if novas: renderizar(p, cena, d, largura, novas, perguntar=reservar(n, p)); esperar_ajuda(p, n, cena, d, largura)
     l = fotos(p["id"])
     if len(l) != int(p["vistas"]): raise RuntimeError(f"saíram {len(l)} de {p['vistas']} imagens")
     assinar(p, l, "Imagem renderizada no Blender a partir do modelo 3D"); open(os.path.join(d, "pronto"), "w").close(); return l
@@ -363,21 +408,45 @@ def aproveitar(p, n, reuso, largura):
     if r.returncode or any(not os.path.exists(x["destino"]) for x in lista): raise RuntimeError("não consegui aproveitar as imagens já prontas: " + r.stdout[-300:])
     for x in lista: AGORA["tempos"][str(x["n"])] = 0.1
     ficha(p["id"], tempos=AGORA["tempos"], repetidas=len(lista)); anotar("aviso", f"{len(lista)} de {p['vistas']} imagens aproveitadas: já tinham sido calculadas para outra pessoa do mesmo link", p)
-def renderizar(p, cena, d, largura, so=None, nomes=None):
-    """so: números das vistas a calcular; nomes: o número de cada uma neste pedido, quando a cena é de outro."""
+def reservar(n, p):
+    """Antes de cada imagem, o dono do pedido a reserva: a que outro computador já pegou para ajudar fica com ele."""
+    def f(k):
+        try: return "sim" if n.rpc("reservar_vista", p_id=p["id"], p_n=k) else "nao"
+        except Exception as e:
+            if getattr(e, "codigo", 0) != 404: diga("  Sem reservar a imagem no servidor; calculando assim mesmo:", e)
+            return "sim"  # banco sem a base_16, ou fora do ar: quem ajuda também não consegue reservar
+    return f
+def copiar(de, para, k):
+    """Leva as imagens prontas do trabalho deste computador para a pasta compartilhada, cada uma de uma vez."""
+    os.makedirs(para, exist_ok=True)
+    for x in (f"limpa-{k}.jpg", f"mini-{k}.jpg", f"imagem-{k}.jpg"):  # a imagem por último: quem espera olha para ela
+        a = os.path.join(de, x)
+        if os.path.exists(a):
+            with open(a, "rb") as f: gravar(os.path.join(para, x), f.read())
+def renderizar(p, cena, d, largura, so=None, nomes=None, perguntar=None, pronta=None, ambiente=None):
+    """so: números das vistas a calcular; nomes: o número de cada uma neste pedido, quando a cena é de outro.
+    perguntar(k): "sim", "nao" ou "fim" antes de cada imagem; com ele o Blender trabalha na pasta deste computador e cada imagem pronta vai para d. pronta(k): depois de copiada."""
     global PROCESSO
-    cmd = rodar("render.py", cena, d, ARQ, str(largura), *([",".join(map(str, so))] if so else []))
-    ficha(p["id"], feita=int(largura))
+    saida = local(p["id"]) if perguntar else d; feitas = []
+    cmd = rodar("render.py", cena, saida, ARQ, str(largura), *([",".join(map(str, so))] if so else []))
+    if not (ambiente or {}).get("IMAGENS_ORDEM"): ficha(p["id"], feita=int(largura))
     if AGORA["parar"]: raise Cancelado()
     limite = time.time() + float(CF.get("limite_minutos", 330)) * 60; t = [time.time(), False]; ult = []
-    with open(os.path.join(d, "registro.txt"), "w", encoding="utf-8") as reg:
-        PROCESSO = q = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env={**os.environ, "PYTHONIOENCODING": "utf-8"}, **({"creationflags": 0x00004000} if os.name == "nt" else {}))  # Windows: prioridade abaixo da normal; fecha junto com a janela do programa
+    with open(os.path.join(saida, "registro.txt"), "w", encoding="utf-8") as reg:
+        PROCESSO = q = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.PIPE if perguntar else None, text=True, encoding="utf-8", errors="replace", env={**os.environ, "PYTHONIOENCODING": "utf-8", **({"IMAGENS_PERGUNTAR": "1"} if perguntar else {}), **(ambiente or {})}, **({"creationflags": 0x00004000} if os.name == "nt" else {}))  # Windows: prioridade abaixo da normal; fecha junto com a janela do programa
         relogio = threading.Timer(max(1, limite - time.time()), q.kill); relogio.daemon = True; relogio.start()
         try:
             for l in q.stdout:
                 l = l.rstrip()
                 if not l: continue
                 reg.write(l + "\n"); reg.flush(); ult = [*ult[-2:], l]
+                if perguntar and l.startswith("IMAGENS posso "):
+                    k = int(l.split()[2]); r_ = "fim" if AGORA["parar"] else perguntar(k)
+                    if r_ == "sim": feitas.append(k)
+                    q.stdin.write(r_ + "\n"); q.stdin.flush(); continue
+                if perguntar and l.startswith("IMAGENS pronta "):
+                    k = int(l.split()[2]); copiar(saida, d, k)
+                    if pronta: pronta(k)
                 try: ouvir(l, p, t, nomes)
                 except (ValueError, IndexError): pass
             r = q.wait()
@@ -385,7 +454,84 @@ def renderizar(p, cena, d, largura, so=None, nomes=None):
             relogio.cancel(); PROCESSO = None
             if q.poll() is None: q.kill()
     if AGORA["parar"]: raise Cancelado()
-    if r or any(not os.path.exists(os.path.join(d, f"imagem-{k}.jpg")) for k in so or range(1, int(p["vistas"]) + 1)): raise RuntimeError(("passou do tempo limite" if time.time() >= limite else "o Blender não terminou: " + " | ".join(ult))[-400:])
+    if r or any(not os.path.exists(os.path.join(d, f"imagem-{k}.jpg")) for k in (feitas if perguntar else so or range(1, int(p["vistas"]) + 1))): raise RuntimeError(("passou do tempo limite" if time.time() >= limite else "o Blender não terminou: " + " | ".join(ult))[-400:])
+def esperar_ajuda(p, n, cena, d, largura):
+    """As imagens que outro computador pegou para ajudar chegam pela pasta compartilhada. Se ele parar, ou a imagem não chegar, este computador as calcula."""
+    total = int(p["vistas"]); falhas = 0
+    while True:
+        if AGORA["parar"]: raise Cancelado()
+        try: partes = {int(x["n"]): x for x in n.rpc("partes_imagens", p_id=p["id"])}; falhas = 0
+        except Exception as e:
+            if getattr(e, "codigo", 0) == 404: partes = {}  # banco sem a base_16: ninguém ajudou
+            else:
+                falhas += 1
+                if falhas > 30: raise RuntimeError(f"sem resposta do servidor para saber das imagens de outro computador: {e}")
+                time.sleep(10); continue
+        tem = set()
+        for a in fotos(p["id"]):
+            k = int(re.search(r"-(\d+)\.jpg$", a)[1]); x = partes.get(k)
+            try:
+                if not x or x["eu"] or x["estado"] != "pronta" or not x.get("tamanho") or os.path.getsize(a) == int(x["tamanho"]): tem.add(k)  # a de outro só vale inteira
+            except OSError: pass
+        faltam = [k for k in range(1, total + 1) if k not in tem]
+        if not faltam: return
+        t = ficha(p["id"]).get("tempos") or {}; AGORA["tempos"].update({k: v for k, v in t.items() if int(k) in tem and k not in AGORA["tempos"]})
+        assumir = []
+        for k in faltam:
+            x = partes.get(k)
+            if not x or x["eu"]: assumir.append(k)  # devolvida por quem ajudava, ou deste e não chegou à pasta
+            elif x["estado"] == "fazendo" and ((x.get("visto") or 1e9) > 180 or x["ha"] > 3 * 3600): assumir.append(k)  # quem ajudava parou
+            elif x["estado"] == "pronta" and (x.get("pronta_ha") or 0) > 1200: assumir.append(k)  # pronta há 20 minutos e não chegou pela pasta
+        if assumir:
+            for k in assumir:
+                x = partes.get(k)
+                if x and not x["eu"]: n.rpc("liberar_vista", p_id=p["id"], p_n=k); anotar("aviso", f"A imagem {k} estava com {x.get('computador') or 'outro computador'}, que parou: calculando aqui", p)
+            renderizar(p, cena, d, largura, assumir, perguntar=reservar(n, p)); continue
+        quem = sorted({partes[k].get("computador") or "outro computador" for k in faltam if k in partes})
+        AGORA.update(etapa="aguardando", aguarda=", ".join(quem), parte=0.0); ACORDA.wait(5); ACORDA.clear()
+def fila_esperando():
+    return any(x.get("estado") == "fila" for x in LISTA["pedidos"] or [])
+def ajudar(n):
+    """Sem pedido na fila, ajuda no de outro computador: calcula as últimas imagens dele, uma por vez, e as deixa na pasta compartilhada. O e-mail continua com o dono."""
+    global AGORA
+    if CF.get("ajudar", True) is False: return False
+    try: r = n.rpc("ajudar_imagens")
+    except RuntimeError as e:
+        if getattr(e, "codigo", 0) == 404: return False  # banco sem a base_16
+        raise
+    p = r.get("pedido")
+    if not p: return False
+    k0 = int(r["n"]); minhas = {k0: False}; qual = r.get("qualidade") or []
+    AGORA = {**p, "etapa": "baixando", "imagem": k0, "parte": 0.0, "tempos": {}, "desde": time.time(), "parar": False, "ajuda": True}; acordado(True)
+    anotar("aviso", f"Ajudando {p.get('dono') or 'outro computador'} no pedido dele, a partir da imagem {k0} de {p['vistas']}", p)
+    def pergunta(k):
+        if k == k0: return "sim"
+        if PAUSA.is_set() or fila_esperando(): return "fim"  # a fila vem antes
+        try: ok = (n.rpc("ajudar_imagens", p_id=p["id"], p_n=k) or {}).get("pedido") is not None
+        except Exception: return "fim"
+        if ok: minhas[k] = False; AGORA["imagem"] = k; return "sim"
+        return "fim"  # do fim para o começo: as de antes são do dono
+    def pronta(k):
+        minhas[k] = True
+        t = os.path.getsize(os.path.join(pasta(p["id"]), f"imagem-{k}.jpg"))
+        for v in range(5):
+            try: n.rpc("terminar_vista", p_id=p["id"], p_n=k, p_ok=True, p_tamanho=t); return
+            except Exception as e: diga("  Avisando o dono do pedido de novo:", e); time.sleep(5 * (v + 1))
+        minhas[k] = False  # sem aviso, ela volta para o dono no fim
+    try:
+        cena = baixar_cena(p, n); AGORA["etapa"] = "montando"
+        amb = {"IMAGENS_ORDEM": "desc", **({"IMAGENS_AMOSTRAS": str(int(qual[0]))} if len(qual) > 0 else {}), **({"IMAGENS_LIMIAR": str(float(qual[1]))} if len(qual) > 1 else {})}
+        renderizar(p, cena, pasta(p["id"]), largura_de(p), list(range(k0, 0, -1)), perguntar=pergunta, pronta=pronta, ambiente=amb)
+        anotar("aviso", f"Ajuda terminada: {sum(minhas.values())} imagem(ns) para o pedido de {p.get('dono') or 'outro computador'}", p)
+    except Cancelado: anotar("aviso", "Ajuda interrompida", p)
+    except Exception as e: anotar("falha", f"A ajuda falhou: {e}", p)
+    finally:
+        for k, ok in minhas.items():
+            if not ok:
+                try: n.rpc("terminar_vista", p_id=p["id"], p_n=k, p_ok=False)  # volta para o dono
+                except Exception: pass
+        shutil.rmtree(local(p["id"], False), ignore_errors=True); AGORA = None; acordado(False)
+    return True
 def acordado(sim):
     """O Windows não dorme no meio de um cálculo."""
     if os.name == "nt":
@@ -441,7 +587,8 @@ def fazer(n, p, t0):
         if fim == "fila" and p["tentativa"] >= 3: anotar("aviso", "Falhou três vezes aqui e passou para outro computador", p)  # base_15: este computador não o pega de novo
         elif fim == "fila": AGORA["etapa"] = "esperando"; ACORDA.wait(min(900, 60 * p["tentativa"])); ACORDA.clear()  # um servidor fora do ar não gasta as três tentativas de uma vez
     else:
-        try: os.remove(os.path.join(pasta(p["id"]), "cena.gz"))
+        shutil.rmtree(local(p["id"], False), ignore_errors=True)
+        try: os.remove(os.path.join(pasta(p["id"]), "cena.gz"))  # de versões antigas
         except OSError: pass
         ficha(p["id"], estado="pronto", fim=time.time()); anotar("email", f"E-mail enviado para {p['email']}, {tempo(time.time() - t0)} depois de começar", p, s=round(time.time() - t0, 1), n=int(p["vistas"]))
         for v in range(5):  # o e-mail já foi: insiste para o pedido não ser calculado de novo
@@ -461,7 +608,7 @@ def olhar_fila():
                 l = nuvem().rpc("fila_imagens"); LISTA.update(pedidos=l, visto=time.time(), erro="", velho=False)
                 for p in l:
                     try:
-                        if p["estado"] == "fila" and not os.path.exists(os.path.join(pasta(p["id"]), "cena.gz")) and not os.path.exists(os.path.join(pasta(p["id"]), "pronto")) and shutil.disk_usage(PASTA).free > 5e9: baixar_cena(p, nuvem())
+                        if p["estado"] == "fila" and not os.path.exists(os.path.join(local(p["id"], False), "cena.gz")) and not os.path.exists(os.path.join(pasta(p["id"]), "pronto")) and shutil.disk_usage(PASTA).free > 5e9: baixar_cena(p, nuvem())
                     except Exception as e: diga(f"  A cena do pedido {p['id'][:6]} não foi baixada antes da hora:", e)  # tenta de novo na vez dele
             except Exception as e:
                 if getattr(e, "codigo", 0) == 404: LISTA.update(velho=True, erro="")
@@ -469,7 +616,8 @@ def olhar_fila():
         time.sleep(8)
 COMPS = {"lista": [], "visto": 0.0, "velho": False, "dupla": 0.0}
 def meu_andamento():
-    a = atual(contas(time.time() - 30 * 86400)["media"]); r = {"maquina": MAQ, "etapa": "livre", "pausa": PAUSA.is_set(), "placa": PLACA[:80], "versao": VERSAO}
+    a = atual(contas(time.time() - 30 * 86400)["media"]); r = {"maquina": MAQ, "etapa": "livre", "pausa": PAUSA.is_set(), "placa": PLACA[:80], "versao": VERSAO, "ajuda": True}  # ajuda: este aceita ajuda (base_16)
+    if a: r.update(ajudando=bool(a.get("ajuda")), dono=a.get("dono"), qualidade=a.get("qualidade"), aguarda=a.get("aguarda") if a["etapa"] == "aguardando" else None)
     if a: r.update(etapa=a["etapa"], pedido=a["id"], imagem=a["imagem"], vistas=int(a["vistas"]), prontas=len(a["tempos"]), parte=round(a["parte"], 2), pct=round(a["pct"], 3), falta=round(a["falta"]) if a.get("falta") else None)
     return r
 def dizer(n):
@@ -500,6 +648,8 @@ def trabalhar():
                 if not PAUSA.is_set():
                     informar(n)
                     with MUDANDO: fez = atender(n)
+                    if not fez and not PAUSA.is_set():
+                        with MUDANDO: fez = ajudar(n)
                 if avisou: avisou = ""; anotar("aviso", "Voltou ao normal")
             except KeyboardInterrupt: raise
             except Exception as e:
@@ -528,7 +678,10 @@ def atual(media):
     if not a: return None
     at = {**a, "tempos": dict(a["tempos"])}; feitos = list(at["tempos"].values()); m = sum(feitos) / len(feitos) if feitos else media
     if m and not at["parte"] and at.get("vez"): at["parte"] = round(min(.9, (time.time() - at["vez"]) / m), 2)  # enquanto o Cycles não conta: pelo tempo das outras
-    total = int(at["vistas"]); foi = max(0, at["imagem"] - 1) + at["parte"] if at["imagem"] else 0; at["pct"] = 1 if at["etapa"] == "enviando" else foi / total; at["falta"] = (total - foi) * m if m else None; at.pop("arquivo", None); return at
+    total = int(at["vistas"]); feitas = len(at["tempos"]) + (at["parte"] if at["etapa"] == "calculando" else 0)
+    if at.get("ajuda"): at["pct"] = at["parte"]; at["falta"] = (1 - at["parte"]) * m if m else None  # quem ajuda: só a imagem atual
+    else: at["pct"] = 1 if at["etapa"] == "enviando" else min(1, feitas / total); at["falta"] = max(0, total - feitas) * m if m else None
+    at.pop("arquivo", None); return at
 def computadores():
     ha = time.time() - COMPS["visto"]; return [{**c, "visto": c["visto"] + ha, "informou": None if c.get("informou") is None else c["informou"] + ha} for c in COMPS["lista"]] if COMPS["visto"] else []
 # ---------------------------------------------------------------- versão
@@ -555,12 +708,12 @@ def procurar_versao():
 def estado():
     agora = time.time(); hoje = time.mktime((*time.localtime(agora)[:3], 0, 0, 0, 0, 0, -1)); por = {}
     for p in LISTA["pedidos"] or []: por[p["id"]] = {**p, "servidor": True}
-    for a in glob.glob(os.path.join(PASTA, "*", "pedido.json")):
-        try: f = ficha_rapida(a)
-        except (OSError, ValueError): f = FICHAS.get(a, (0, {}))[1]
-        id_ = f.get("id")
-        if not id_: continue
-        q = por.get(id_); d = os.path.dirname(a); aqui = {"tempos": f.get("tempos", {}), "previas": [int(re.search(r"-(\d+)\.jpg$", x)[1]) for x in fotos(id_, "previa")], "imagens": [int(re.search(r"-(\d+)\.jpg$", x)[1]) for x in fotos(id_)], "cena": os.path.exists(os.path.join(d, "cena.gz")), "pronto": os.path.exists(os.path.join(d, "pronto"))}
+    try: dirs = [x for x in os.listdir(PASTA) if re.fullmatch(r"[0-9a-f]{32}", x)]
+    except OSError: dirs = []
+    for id_ in {*por, *dirs}:
+        f = fichas_de(id_)
+        if not f.get("id") and id_ not in por: continue
+        q = por.get(id_); d = pasta(id_); aqui = {"tempos": f.get("tempos", {}), "previas": [int(re.search(r"-(\d+)\.jpg$", x)[1]) for x in fotos(id_, "previa")], "imagens": [int(re.search(r"-(\d+)\.jpg$", x)[1]) for x in fotos(id_)], "cena": os.path.exists(os.path.join(local(id_, False), "cena.gz")), "pronto": os.path.exists(os.path.join(d, "pronto"))}
         por[id_] = {**f, **(q or {}), **aqui, "inicio": f.get("inicio") or (q or {}).get("inicio")}
     pedidos = sorted((p for p in por.values() if p.get("titulo")), key=lambda p: -(p.get("fim") or p.get("criado") or 0)); g = contas(agora - 30 * 86400); media = g["media"] or contas(0)["media"]; at = atual(media)
     with TRANCA:
@@ -640,6 +793,10 @@ def agir(m):
     if a == "pausar": PAUSA.set(); anotar("aviso", "Pausado: o pedido em andamento termina e os outros esperam")
     elif a == "continuar": PAUSA.clear(); ACORDA.set(); anotar("aviso", "Voltou a atender a fila")
     elif a == "cancelar":
+        if AGORA and AGORA["id"] == id_ and AGORA.get("ajuda"):  # o pedido é de outro computador: só para de ajudar
+            AGORA["parar"] = True; q = PROCESSO
+            if q: q.kill()
+            return
         if AGORA and AGORA["id"] == id_:
             if AGORA["etapa"] == "enviando": raise ValueError("O e-mail já está saindo.")
             nuvem().rpc("cancelar_imagens", p_id=id_); AGORA["parar"] = True; q = PROCESSO
@@ -676,6 +833,7 @@ class Pagina(BaseHTTPRequestHandler):
         if s.headers.get("X-Central") != CHAVE and not m: return s.mandar({"erro": "recarregue a página"}, cod=403)
         if m:
             a = os.path.join(pasta(m[1]), m[2]); a = a if os.path.exists(a) else os.path.join(pasta(m[1]), m[2].replace("mini-", "imagem-"))  # as de antes não têm miniatura
+            if not os.path.exists(a) and m[2].startswith("previa-"): a = os.path.join(local(m[1], False), m[2])  # da fila, ainda só neste computador
             return s.mandar(open(a, "rb").read(), "image/jpeg", guarda=True) if os.path.exists(a) else s.mandar({"erro": "não há"}, cod=404)
         if c == "/api/estado": return s.mandar(estado())
         if c == "/api/config": return s.mandar(mostrar_config())
