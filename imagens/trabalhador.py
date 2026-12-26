@@ -770,7 +770,7 @@ def tentar_atualizar():
         try: atualizar(); ATUALIZAR["pedida"] = False
         except Exception as e: ATUALIZAR.update(pedida=False, erro=str(e)[:300], falhou=NOVA["versao"]); anotar("aviso", f"A atualização não deu certo: {e}")  # a automática não insiste na mesma versão
 def procurar_versao():
-    """De 6 em 6 horas vê no site se há uma Central mais nova. "atualizacoes": "" no config.json desliga."""
+    """Vê no site se há uma Central mais nova (a cada 10 minutos até 05/01/2027, depois a cada hora). "atualizacoes": "" no config.json desliga."""
     url = CF.get("atualizacoes", "https://projestrutural.github.io/ifc-merger-fragments/central/versao.json")
     while url:
         try:
@@ -779,7 +779,7 @@ def procurar_versao():
             if CF.get("atualizar_sozinho") and NOVA["versao"] != VERSAO and NOVA["zip"] and not ATUALIZAR["pedida"] and NOVA["versao"] != ATUALIZAR.get("falhou"):  # sem perguntar: o laço de trabalho atualiza entre um pedido e outro
                 ATUALIZAR.update(pedida=True, erro=""); ACORDA.set(); anotar("aviso", f"Versão nova da Central ({NOVA['data'] or NOVA['versao']}): atualiza assim que estiver livre")
         except Exception as e: NOVA["erro"] = str(e)[:200]
-        for _ in range(3600 if CF.get("atualizar_sozinho") else 6 * 3600):  # a cada hora com a atualização automática; a cada 6 horas sem ela
+        for _ in range(600 if time.time() < 1799174460 else 3600):  # a cada 10 minutos até 05/01/2027 (15h41 em Brasília), para as versões novas chegarem logo; depois, a cada hora
             time.sleep(1)
             if ATUALIZAR.get("olhar"): ATUALIZAR["olhar"] = False; break
 def estado():
