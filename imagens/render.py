@@ -186,9 +186,18 @@ if not any(m.get("tipo") == "site" for m in H["materiais"]) and juntas:  # sem t
     malha("piso de fundo", P, np.array([0, 1, 2, 0, 2, 3]), [liso("fundo claro", (.2, .205, .21), .85)])
 aviso("triângulos", sum(int(m["i"]) for m in H["malhas"]) // 3)
 
-# ---- luminárias: linhas de luz rentes ao teto, em volta dos pontos de vista
-olhos = [eixos(np.array([v["p"]], float))[0] for v in H["vistas"]]
-bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get(); V, T, feitas = [], [], set()
+# ---- luminárias: as do modelo acendem; onde não há nenhuma à vista, linhas de luz rentes ao teto, em volta dos pontos de vista.
+# Só iluminam para baixo: rentes ao teto e à parede, para os outros lados fariam manchas brancas.
+olhos = [eixos(np.array([v["p"]], float))[0] for v in H["vistas"]]; FLUXO = 7.5  # luz de cada uma, seja qual for o tamanho
+bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get(); V, T, feitas, luzes = [], [], set(), []; paineis = {}
+def livre(p, d, ate): ok, q, *_ = sc.ray_cast(dg, Vector(p), Vector(d), distance=ate); return (q - Vector(p)).length if ok else ate
+def painel(x, y, z, a, b, nome="luminaria", giro=0):
+    f = round(min(140, FLUXO / max(.01, a * b)), -1) or 5; V, T = paineis.setdefault((nome, f), ([], [])); k = len(V); c, s = math.cos(giro), -math.sin(giro); V += [(x + p * a / 2 * c - q * b / 2 * s, y + p * a / 2 * s + q * b / 2 * c, z) for p, q in ((-1, -1), (1, -1), (1, 1), (-1, 1))]; T += [k, k + 2, k + 1, k, k + 3, k + 2]; luzes.append((x, y, z))
+for l in H.get("luzes") or []:
+    x, y, z = eixos(np.array([l[:3]], float))[0]; z -= .006
+    if livre((x, y, z), (0, 0, -1), 9) < .5 or livre((x, y, z), (0, 0, -1), 9) >= 9: continue  # no entreforro ou do lado de fora, no alto
+    painel(x, y, z, max(.06, min(1.3, float(l[3]) * .9)), max(.06, min(1.3, float(l[4]) * .9)), "lampada", float(l[5]) if len(l) > 5 else 0)  # esta aparece também no raio X
+modelo = len(luzes)
 for ex, ey, ez in olhos:
     for gx in range(-7, 8):
         for gy in range(-8, 9):
@@ -196,12 +205,21 @@ for ex, ey, ez in olhos:
             if c in feitas: continue
             feitas.add(c); ok, p, _, _, ob, _ = sc.ray_cast(dg, Vector((x, y, de)), Vector((0, 0, 1)), distance=9)
             if not ok or not re.search(r"ceiling|floor|oncrete|furniture|generic|roof|sheet", ob.name): continue
-            z = p.z - .03
-            if sum(sc.ray_cast(dg, Vector((x, y, max(de, z - .7))), Vector((np.cos(k * .785 + .2), np.sin(k * .785 + .2), 0)), distance=30)[0] for k in range(8)) < 5: continue  # beiral, guarda-sol, varanda aberta: ali a luz é a do dia
-            if any(sc.ray_cast(dg, Vector((x + a, y + b, de)), Vector((0, 0, 1)), distance=max(.01, z - de - .02))[0] for a in (-.6, .6) for b in (-.05, .05)): continue
-            k = len(V); V += [(x - .6, y - .045, z), (x + .6, y - .045, z), (x + .6, y + .045, z), (x - .6, y + .045, z)]; T += [k, k + 2, k + 1, k, k + 3, k + 2]
-if V:
-    lm = bpy.data.materials.new("luminaria"); lm.use_nodes = True; t = lm.node_tree; t.nodes.clear(); e = t.nodes.new("ShaderNodeEmission"); e.inputs[0].default_value = (1, .955, .9, 1); e.inputs[1].default_value = 60; o = t.nodes.new("ShaderNodeOutputMaterial"); t.links.new(e.outputs[0], o.inputs[0]); malha("luminarias", np.array(V), np.array(T), [lm])
+            z = p.z - .03; m = max(de, z - .7)
+            if sum(sc.ray_cast(dg, Vector((x, y, m)), Vector((np.cos(k * .785 + .2), np.sin(k * .785 + .2), 0)), distance=30)[0] for k in range(8)) < 5: continue  # beiral, guarda-sol, varanda aberta: ali a luz é a do dia
+            # longe das paredes; em um corredor, no meio
+            a, b = livre((x, y, m), (-1, 0, 0), 3), livre((x, y, m), (1, 0, 0), 3); x += max(0, min(1.1, (a + b) / 2) - a) - max(0, min(1.1, (a + b) / 2) - b)
+            c1, d1 = livre((x, y, m), (0, -1, 0), 3), livre((x, y, m), (0, 1, 0), 3); y += max(0, min(.9, (c1 + d1) / 2) - c1) - max(0, min(.9, (c1 + d1) / 2) - d1); meio = min(.6, (a + b) / 2 - .1)
+            if meio < .12: continue
+            def alcanca(q, ate):
+                s = Vector((q[0], q[1], min(q[2], z) - .12)) - Vector((x, y, min(q[2], z) - .12)); return s.length < .3 or (s.length < ate and livre((x, y, min(q[2], z) - .12), s.normalized(), s.length) >= s.length - .05)
+            if any(abs(q[2] - z) < 1.2 and alcanca(q, 3.6 if k < modelo else 1.6) for k, q in enumerate(luzes)): continue
+            if any(sc.ray_cast(dg, Vector((x + a, y + b, de)), Vector((0, 0, 1)), distance=max(.01, z - de - .02))[0] for a in (-meio, meio) for b in (-.05, .05)): continue
+            painel(x, y, z, meio * 2, .09)
+aviso("luminárias:", modelo, "do modelo,", len(luzes) - modelo, "acrescentadas")
+for (nome, f), (V, T) in paineis.items():
+    lm = bpy.data.materials.new(f"{nome} {f:g}"); lm.use_nodes = True; t = lm.node_tree; t.nodes.clear(); N, K = t.nodes.new, t.links.new; e = N("ShaderNodeEmission"); e.inputs[0].default_value = (1, .98, .95, 1); o = N("ShaderNodeOutputMaterial")
+    g = N("ShaderNodeNewGeometry"); sx = N("ShaderNodeSeparateXYZ"); K(g.outputs["Incoming"], sx.inputs[0]); q = N("ShaderNodeMath"); q.operation = "LESS_THAN"; K(sx.outputs[2], q.inputs[0]); q.inputs[1].default_value = 0; lp_ = N("ShaderNodeLightPath"); r_ = N("ShaderNodeMapRange"); K(lp_.outputs["Is Camera Ray"], r_.inputs[0]); r_.inputs[3].default_value = f; r_.inputs[4].default_value = min(f, 25); k = N("ShaderNodeMath"); k.operation = "MULTIPLY"; K(q.outputs[0], k.inputs[0]); K(r_.outputs[0], k.inputs[1]); K(k.outputs[0], e.inputs[1]); K(e.outputs[0], o.inputs[0]); malha(f"{nome}s {f:g}", np.array(V), np.array(T), [lm])
 
 # ---- televisores e computadores ligados, com a imagem que mostravam em cada vista
 telas = {}
@@ -235,7 +253,7 @@ def roupas(quem, i, tipo, tinta):
     K(im.outputs[0], b.inputs["Base Color"]); b.inputs["Roughness"].default_value = .55 if tipo == "head" else .85
     if "Specular IOR Level" in b.inputs: b.inputs["Specular IOR Level"].default_value = .35
     if tipo == "head" and "Subsurface Weight" in b.inputs: b.inputs["Subsurface Weight"].default_value = .12; b.inputs["Subsurface Radius"].default_value = (.01, .004, .002)
-    if tipo == "opacity": K(im.outputs[1], b.inputs["Alpha"])
+    if tipo == "opacity": K(im.outputs[1], b.inputs["Alpha"]); b.inputs["Specular IOR Level"].default_value = .12  # cabelo: o brilho das luminárias o deixava branco
     roupa[chave] = m; return m
 def povo(vista):
     l = []
@@ -258,11 +276,11 @@ if any(v.get("raio") for v in H["vistas"]):
         t = m.node_tree; o = next((x for x in t.nodes if x.type == "OUTPUT_MATERIAL"), None)
         if not o or not o.inputs[0].is_linked: continue
         raios.append((m, t, o, o.inputs[0].links[0].from_socket, .2 if tipo == "floor" else .07, tipo == "site"))
-    if "luminaria" in bpy.data.materials: m = bpy.data.materials["luminaria"]; t = m.node_tree; o = next(x for x in t.nodes if x.type == "OUTPUT_MATERIAL"); raios.append((m, t, o, o.inputs[0].links[0].from_socket, 0, False))
+    for m in [x for x in bpy.data.materials if x.name.startswith("luminaria")]: t = m.node_tree; o = next(x for x in t.nodes if x.type == "OUTPUT_MATERIAL"); raios.append((m, t, o, o.inputs[0].links[0].from_socket, 0, False))
     veus = []
     for m, t, o, antes, fraco, chao in raios:
         N, K = t.nodes.new, t.links.new; g = N("ShaderNodeNewGeometry"); d = N("ShaderNodeVectorMath"); d.operation = "DISTANCE"; K(g.outputs["Position"], d.inputs[0]); f = N("ShaderNodeMapRange"); f.interpolation_type = "SMOOTHSTEP"; K(d.outputs["Value"], f.inputs["Value"]); f.inputs["To Min"].default_value = .06 if fraco > .1 else fraco; f.inputs["To Max"].default_value = 1; a = f.outputs[0]
-        if chao or m.name == "luminaria":  # a terra embaixo do gramado recebe a luz do dia; a luminária dentro da esfera ilumina, mas não aparece
+        if chao or m.name.startswith("luminaria"):  # a terra embaixo do gramado recebe a luz do dia; a luminária dentro da esfera ilumina, mas não aparece
             lp_ = N("ShaderNodeLightPath"); x = N("ShaderNodeMath"); K(a, x.inputs[0])
             if chao: x.operation = "MULTIPLY"; K(lp_.outputs["Is Camera Ray"], x.inputs[1])
             else: y = N("ShaderNodeMath"); y.operation = "SUBTRACT"; y.inputs[0].default_value = 1; K(lp_.outputs["Is Camera Ray"], y.inputs[1]); x.operation = "MAXIMUM"; K(y.outputs[0], x.inputs[1])
@@ -353,10 +371,17 @@ def andamento(texto, *_):
     m = re.search(r"Sample (\d+)/(\d+)", str(texto))
     if m and time.time() - _dito[0] > .5: _dito[0] = time.time(); aviso("amostra", m[1], m[2])
 bpy.app.handlers.render_stats.append(andamento)
-def medir(quadro):
+def claridade(l): return math.exp(np.mean(np.log(np.clip(l, 1e-3, np.percentile(l, 97)))))
+def alvo(v):
+    """Quão clara a imagem deve ficar: como na tela de quem fotografou. Uma sala de madeira escura não vira uma sala clara."""
+    try:
+        p = os.path.join(saida, "alvo.jpg"); open(p, "wb").write(ler(v["previa"][0], v["previa"][1], np.uint8).tobytes()); im = bpy.data.images.load(p); im.colorspace_settings.name = "Non-Color"; a = np.empty(im.size[0] * im.size[1] * 4, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im); os.remove(p)
+        a = a.reshape(-1, 4)[:, :3]; a = np.where(a <= .04045, a / 12.92, ((a + .055) / 1.055) ** 2.4); return float(np.clip(.34 * (claridade(a @ np.array([.2126, .7152, .0722])) / .44) ** .7, .1, .34))
+    except Exception: return .27
+def medir(quadro, meta):
     """Uma prova pequena diz quanta luz há na vista; a exposição sai dela, dentro e fora do prédio."""
     p = os.path.join(saida, "prova.exr"); w, h = tamanho(192, quadro); r.resolution_x, r.resolution_y = w, h; cy.samples = 24; cy.use_denoising = False; r.image_settings.file_format = "OPEN_EXR"; r.filepath = p; bpy.ops.render.render(write_still=True)
-    im = bpy.data.images.load(p); a = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im); os.remove(p); l = a.reshape(-1, 4)[:, :3] @ np.array([.2126, .7152, .0722]); l = np.clip(l, 1e-3, np.percentile(l, 97)); return float(np.clip(math.log2(.34 / math.exp(np.mean(np.log(l)))), -5, 6))
+    im = bpy.data.images.load(p); a = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im); os.remove(p); l = a.reshape(-1, 4)[:, :3] @ np.array([.2126, .7152, .0722]); return float(np.clip(math.log2(min(meta / claridade(l), (.15 + 3.1 * meta) / max(1e-4, float(np.percentile(l, 88))))), -5, 5))  # e o que está sob a luminária não estoura
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from montar import legendar, miniatura, limpa, tamanho  # noqa: E402
 R = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
@@ -379,7 +404,7 @@ for n, v in enumerate(H["vistas"][:24]):
             t = m.node_tree; f = t.nodes["avesso"].inputs[0]
             if q and not f.is_linked: t.links.new(t.nodes["costas"].outputs["Backfacing"], f)
             elif not q and f.is_linked: t.links.remove(f.links[0]); f.default_value = 0
-    sc.view_settings.exposure = 0; sc.view_settings.exposure = e = medir(v.get("quadro")) + float(CF.get("clarear") or 0); aviso("calculando", num)
+    sc.view_settings.exposure = 0; sc.view_settings.exposure = e = medir(v.get("quadro"), alvo(v)) + float(CF.get("clarear") or 0); aviso("calculando", num)
     r.resolution_x, r.resolution_y = tamanho(largura, v.get("quadro")); cy.samples = amostras; cy.adaptive_threshold = .02 if placa else .04; cy.use_denoising = True; final = os.path.join(saida, f"imagem-{num}.jpg"); q = v.get("legenda"); r.image_settings.file_format = "PNG" if q else "JPEG"; r.image_settings.quality = 95; r.filepath = os.path.join(saida, "sem-legenda.png") if q else final; bpy.ops.render.render(write_still=True)
     limpa(r.filepath, os.path.join(saida, f"limpa-{num}.jpg"))
     if q: legendar(r.filepath, ler(q[0], q[1], np.uint8).tobytes(), final)
