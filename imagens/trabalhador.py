@@ -816,6 +816,7 @@ def atualizar():
     import io, zipfile
     url = NOVA["zip"]
     if not url or not NOVA["versao"]: raise ValueError("Não há versão nova para baixar.")
+    url += ("&" if "?" in url else "?") + "v=" + urllib.parse.quote(NOVA["versao"])  # o site guarda o zip em cache por 10 min: sem isso, logo depois de uma publicação vinha o zip anterior
     with urllib.request.urlopen(urllib.request.Request(url, headers={"Cache-Control": "no-cache"}), timeout=120) as r: z = zipfile.ZipFile(io.BytesIO(r.read()))
     novos = {}
     for i in z.infolist():
