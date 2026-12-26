@@ -768,7 +768,7 @@ def tentar_atualizar():
     if not ATUALIZAR["pedida"] or AGORA: return
     with MUDANDO:
         try: atualizar(); ATUALIZAR["pedida"] = False
-        except Exception as e: ATUALIZAR.update(pedida=False, erro=str(e)[:300]); anotar("aviso", f"A atualização não deu certo: {e}")
+        except Exception as e: ATUALIZAR.update(pedida=False, erro=str(e)[:300], falhou=NOVA["versao"]); anotar("aviso", f"A atualização não deu certo: {e}")  # a automática não insiste na mesma versão
 def procurar_versao():
     """De 6 em 6 horas vê no site se há uma Central mais nova. "atualizacoes": "" no config.json desliga."""
     url = CF.get("atualizacoes", "https://projestrutural.github.io/ifc-merger-fragments/central/versao.json")
@@ -776,8 +776,12 @@ def procurar_versao():
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={"Cache-Control": "no-cache"}), timeout=30) as r: d = json.load(r)
             NOVA.update(versao=str(d.get("versao", ""))[:40], data=str(d.get("data", ""))[:40], zip=urllib.parse.urljoin(url, str(d["zip"])) if d.get("zip") else "", erro="")
+            if CF.get("atualizar_sozinho") and NOVA["versao"] != VERSAO and NOVA["zip"] and not ATUALIZAR["pedida"] and NOVA["versao"] != ATUALIZAR.get("falhou"):  # sem perguntar: o laço de trabalho atualiza entre um pedido e outro
+                ATUALIZAR.update(pedida=True, erro=""); ACORDA.set(); anotar("aviso", f"Versão nova da Central ({NOVA['data'] or NOVA['versao']}): atualiza assim que estiver livre")
         except Exception as e: NOVA["erro"] = str(e)[:200]
-        time.sleep(6 * 3600)
+        for _ in range(3600 if CF.get("atualizar_sozinho") else 6 * 3600):  # a cada hora com a atualização automática; a cada 6 horas sem ela
+            time.sleep(1)
+            if ATUALIZAR.get("olhar"): ATUALIZAR["olhar"] = False; break
 def estado():
     agora = time.time(); hoje = time.mktime((*time.localtime(agora)[:3], 0, 0, 0, 0, 0, -1)); por = {}
     for p in LISTA["pedidos"] or []: por[p["id"]] = {**p, "servidor": True}
@@ -801,9 +805,9 @@ def estado():
     fila = [p for p in pedidos if p.get("estado") == "fila"]; livre = shutil.disk_usage(PASTA).free; livre = livre if livre < 5e14 else None  # discos de nuvem dizem um tamanho sem sentido
     return {"agora": agora, "placa": PLACA, "pausa": PAUSA.is_set(), "atual": at, "pedidos": pedidos, "contas": c, "dias": dias, "atividade": hist, "espera": (sum(int(p["vistas"]) for p in fila) * media + (at["falta"] or 0 if at else 0)) if media else None,
             "servidor": {"visto": LISTA["visto"], "erro": LISTA["erro"], "velho": LISTA["velho"]}, "computadores": computadores(), "versao": VERSAO, "ultima": NOVA["versao"] or VERSAO, "nova": dict(NOVA) if NOVA["versao"] and NOVA["versao"] != VERSAO else None, "atualizar": dict(ATUALIZAR), "sem_computadores": COMPS["velho"], "dupla": time.time() - COMPS["dupla"] < 120, "configurado": preenchido(), "livre": livre, "guardar_dias": CF.get("guardar_dias", 30), "sem_pasta": SEM_PASTA, "depois": [*(CF.get("depois") or {})], "pasta_depois": (CF.get("depois") or {}).get("pasta"), "pasta": PASTA, "windows": os.name == "nt"}
-CAMPOS = {"conta": ("email",), "email": ("servidor", "porta", "usuario", "remetente", "responder", "avisar", "capturas"), "": ("amostras", "clarear", "placa", "largura_maxima", "guardar_dias", "garantir_contratada")}
+CAMPOS = {"conta": ("email",), "email": ("servidor", "porta", "usuario", "remetente", "responder", "avisar", "capturas"), "": ("amostras", "clarear", "placa", "largura_maxima", "guardar_dias", "garantir_contratada", "atualizar_sozinho")}
 def mostrar_config():
-    r = {"conta": {k: CF["conta"].get(k, "") for k in CAMPOS["conta"]}, "email": {k: CF["email"].get(k, CF["conta"].get("email", "") if k == "capturas" else "") for k in CAMPOS["email"]}, **{k: CF.get(k, {"guardar_dias": 30, "largura_maxima": 3840, "placa": "auto", "garantir_contratada": True}.get(k, 0)) for k in CAMPOS[""]}}
+    r = {"conta": {k: CF["conta"].get(k, "") for k in CAMPOS["conta"]}, "email": {k: CF["email"].get(k, CF["conta"].get("email", "") if k == "capturas" else "") for k in CAMPOS["email"]}, **{k: CF.get(k, {"guardar_dias": 30, "largura_maxima": 3840, "placa": "auto", "garantir_contratada": True, "atualizar_sozinho": False}.get(k, 0)) for k in CAMPOS[""]}}
     d = CF.get("depois") or {}
     if d.get("conta"): r["conta"] = {k: d["conta"].get(k, "") for k in CAMPOS["conta"]}
     return {**r, "pasta": d.get("pasta", CF.get("pasta") or ""), "depois": [*d], "pasta_padrao": caminho(""), "tem": {"conta": bool(CF["conta"].get("senha")), "email": bool(CF["email"].get("senha"))}, "iniciar": os.path.exists(atalho()) if os.name == "nt" else False}
@@ -818,7 +822,9 @@ def guardar_config(m):
         if m[g].get("senha"): novo[g]["senha"] = str(m[g]["senha"])
     depois = {}  # o que atrapalharia o pedido em andamento espera ele terminar (aplicar_depois)
     if AGORA and novo["conta"] != CF["conta"] and CF["conta"].get("email"): depois["conta"] = novo["conta"]; novo["conta"] = dict(CF["conta"])
-    novo.update(amostras=int(num(m.get("amostras"), 0, 4096)), clarear=num(m.get("clarear"), -5, 5), placa="cpu" if m.get("placa") == "cpu" else "auto", largura_maxima=int(num(m.get("largura_maxima"), 640, 3840)), guardar_dias=int(num(m.get("guardar_dias"), 0, 3650)), garantir_contratada=bool(m.get("garantir_contratada", True))); novo.pop("guardar", None); novo.pop("largura", None)
+    novo.update(amostras=int(num(m.get("amostras"), 0, 4096)), clarear=num(m.get("clarear"), -5, 5), placa="cpu" if m.get("placa") == "cpu" else "auto", largura_maxima=int(num(m.get("largura_maxima"), 640, 3840)), guardar_dias=int(num(m.get("guardar_dias"), 0, 3650)), garantir_contratada=bool(m.get("garantir_contratada", True)), atualizar_sozinho=bool(m.get("atualizar_sozinho", False)));
+    novo.pop("guardar", None); novo.pop("largura", None)
+    if novo["atualizar_sozinho"] and not CF.get("atualizar_sozinho"): threading.Timer(5, lambda: ATUALIZAR.update(olhar=True)).start()  # ligada agora: consulta o site já, depois de gravar
     velhos = []
     if "pasta" in m:
         t = str(m["pasta"] or "").strip().strip('"').strip()
