@@ -82,7 +82,7 @@ Cada conta pode fazer 10 pedidos a cada 30 dias (o período começa no primeiro 
 | `garantir_contratada` | `true`: quem contratou uma resolução maior recebe a contratada. `false`: ninguém passa de `largura_maxima`. |
 | `clarear` | Clareia (positivo) ou escurece (negativo) todas as imagens. `0.5` já se nota. |
 | `placa` | `auto` ou `cpu`. |
-| `pasta` | Pasta onde as imagens ficam guardadas; vazia, é a `trabalhos`, ao lado do programa. Mude pelo painel, que leva junto o que já existe. |
+| `pasta` | Pasta onde as imagens ficam guardadas; vazia, é a `trabalhos`, ao lado do programa. Mude pelo painel, que leva junto o que já existe; com um pedido em andamento, a mudança fica guardada e acontece quando ele termina. |
 | `guardar_dias` | Por quantos dias as imagens ficam nessa pasta; `0` é para sempre. |
 | `porta_painel` | Porta da Central neste computador: 8765. |
 | `avisar` | E-mail que recebe um aviso quando um pedido falha 3 vezes. |

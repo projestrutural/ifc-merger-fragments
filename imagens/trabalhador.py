@@ -188,6 +188,7 @@ def faxina():
 # ---------------------------------------------------------------- a cena
 UMA = threading.Lock()  # um arquivo grande por vez
 MUDANDO = threading.Lock()  # quem atende um pedido e quem troca a pasta não andam juntos
+class Ocupado(ValueError): pass  # não dá agora, por causa do pedido em andamento
 def mudar_pasta(nova):
     """Leva o que está guardado para a pasta nova. Copia tudo antes de trocar; devolve o que pode ser apagado da antiga."""
     global PASTA, HIST, SEM_PASTA
@@ -195,9 +196,9 @@ def mudar_pasta(nova):
     try:
         os.makedirs(nova, exist_ok=True); t = os.path.join(nova, ".teste-" + secrets.token_hex(4)); open(t, "w").close(); os.remove(t)
     except OSError as e: raise ValueError(f"Não consigo gravar em {nova}: {e.strerror or e}")
-    if not MUDANDO.acquire(timeout=5): raise ValueError("Há um pedido em andamento. Espere terminar, ou use Pausar, e mude a pasta depois.")
+    if AGORA or not MUDANDO.acquire(timeout=5): raise Ocupado("Há um pedido em andamento.")
     try:
-        if not UMA.acquire(timeout=20): raise ValueError("Há uma cena sendo baixada. Tente de novo em um minuto.")
+        if not UMA.acquire(timeout=20): raise Ocupado("Há uma cena sendo baixada.")
         try:
             with TRANCA:
                 l = [os.path.join(PASTA, d) for d in os.listdir(PASTA) if re.fullmatch(r"[0-9a-f]{32}", d) and os.path.isdir(os.path.join(PASTA, d))]; peso = sum(os.path.getsize(os.path.join(a, f)) for d in l for a, _, q in os.walk(d) for f in q)
@@ -398,6 +399,8 @@ def trabalhar():
     avisou = False; largados = True
     while True:
         fez = False
+        try: aplicar_depois()
+        except Exception as e: anotar("aviso", f"A configuração guardada não foi aplicada: {e}")
         if preenchido() and not PAUSA.is_set():
             try:
                 n = nuvem()
@@ -448,33 +451,62 @@ def estado():
         total = int(at["vistas"]); foi = max(0, at["imagem"] - 1) + at["parte"] if at["imagem"] else 0; at["pct"] = 1 if at["etapa"] == "enviando" else foi / total; at["falta"] = (total - foi) * m if m else None; at.pop("arquivo", None)
     fila = [p for p in pedidos if p.get("estado") == "fila"]; livre = shutil.disk_usage(PASTA).free
     return {"agora": agora, "placa": PLACA, "pausa": PAUSA.is_set(), "atual": at, "pedidos": pedidos, "contas": c, "dias": dias, "atividade": hist, "espera": (sum(int(p["vistas"]) for p in fila) * media + (at["falta"] or 0 if at else 0)) if media else None,
-            "servidor": {"visto": LISTA["visto"], "erro": LISTA["erro"], "velho": LISTA["velho"]}, "configurado": preenchido(), "livre": livre, "guardar_dias": CF.get("guardar_dias", 30), "sem_pasta": SEM_PASTA, "pasta": PASTA, "windows": os.name == "nt"}
+            "servidor": {"visto": LISTA["visto"], "erro": LISTA["erro"], "velho": LISTA["velho"]}, "configurado": preenchido(), "livre": livre, "guardar_dias": CF.get("guardar_dias", 30), "sem_pasta": SEM_PASTA, "depois": [*(CF.get("depois") or {})], "pasta_depois": (CF.get("depois") or {}).get("pasta"), "pasta": PASTA, "windows": os.name == "nt"}
 CAMPOS = {"conta": ("email",), "email": ("servidor", "porta", "usuario", "remetente", "responder", "avisar", "capturas"), "": ("amostras", "clarear", "placa", "largura_maxima", "guardar_dias", "garantir_contratada")}
 def mostrar_config():
     r = {"conta": {k: CF["conta"].get(k, "") for k in CAMPOS["conta"]}, "email": {k: CF["email"].get(k, CF["conta"].get("email", "") if k == "capturas" else "") for k in CAMPOS["email"]}, **{k: CF.get(k, {"guardar_dias": 30, "largura_maxima": 3840, "placa": "auto", "garantir_contratada": True}.get(k, 0)) for k in CAMPOS[""]}}
-    return {**r, "pasta": CF.get("pasta") or "", "pasta_padrao": caminho(""), "tem": {"conta": bool(CF["conta"].get("senha")), "email": bool(CF["email"].get("senha"))}, "iniciar": os.path.exists(atalho()) if os.name == "nt" else False}
+    d = CF.get("depois") or {}
+    if d.get("conta"): r["conta"] = {k: d["conta"].get(k, "") for k in CAMPOS["conta"]}
+    return {**r, "pasta": d.get("pasta", CF.get("pasta") or ""), "depois": [*d], "pasta_padrao": caminho(""), "tem": {"conta": bool(CF["conta"].get("senha")), "email": bool(CF["email"].get("senha"))}, "iniciar": os.path.exists(atalho()) if os.name == "nt" else False}
 def guardar_config(m):
     global NUVEM
     novo = json.loads(json.dumps(CF)); num = lambda v, a, b: max(a, min(b, float(v or 0)))
+    if (CF.get("depois") or {}).get("conta"): novo["conta"] = dict(CF["depois"]["conta"])  # já trocada, à espera
     for k in CAMPOS["conta"]: novo["conta"][k] = str(m["conta"].get(k, "")).strip()
     for k in CAMPOS["email"]: novo["email"][k] = str(m["email"].get(k, "")).strip()
     novo["email"]["porta"] = int(num(m["email"].get("porta"), 1, 65535))
     for g in ("conta", "email"):
         if m[g].get("senha"): novo[g]["senha"] = str(m[g]["senha"])
+    depois = {}  # o que atrapalharia o pedido em andamento espera ele terminar (aplicar_depois)
+    if AGORA and novo["conta"] != CF["conta"] and CF["conta"].get("email"): depois["conta"] = novo["conta"]; novo["conta"] = dict(CF["conta"])
     novo.update(amostras=int(num(m.get("amostras"), 0, 4096)), clarear=num(m.get("clarear"), -5, 5), placa="cpu" if m.get("placa") == "cpu" else "auto", largura_maxima=int(num(m.get("largura_maxima"), 640, 3840)), guardar_dias=int(num(m.get("guardar_dias"), 0, 3650)), garantir_contratada=bool(m.get("garantir_contratada", True))); novo.pop("guardar", None); novo.pop("largura", None)
     velhos = []
-    if "pasta" in m: t = str(m["pasta"] or "").strip().strip('"').strip(); velhos = mudar_pasta(caminho(t)); novo["pasta"] = t
+    if "pasta" in m:
+        t = str(m["pasta"] or "").strip().strip('"').strip()
+        try: velhos = mudar_pasta(caminho(t)); novo["pasta"] = t
+        except Ocupado: depois["pasta"] = t
+    novo.pop("depois", None)
+    if depois: novo["depois"] = depois; anotar("aviso", "Configuração guardada: " + " e ".join({"conta": "a conta", "pasta": "a pasta das imagens"}[k] for k in depois) + (" mudam" if len(depois) > 1 else " muda") + " quando o pedido atual terminar")
     gravar(ARQ, json.dumps(novo, ensure_ascii=False, indent=2).encode()); ler_config(); NUVEM = None
-    for a in velhos: shutil.rmtree(a, ignore_errors=True) if os.path.isdir(a) else os.path.exists(a) and os.remove(a)
+    limpar(velhos)
     if os.name == "nt" and "iniciar" in m:
         a = atalho()
         if m["iniciar"]: open(a, "w", encoding="mbcs").write(f'@echo off\r\nstart "Central de imagens" /min cmd /c "{os.path.join(AQUI, "iniciar.bat")}"\r\n')
         elif os.path.exists(a): os.remove(a)
     ACORDA.set()
+def limpar(l):
+    for a in l: shutil.rmtree(a, ignore_errors=True) if os.path.isdir(a) else os.path.exists(a) and os.remove(a)
+def aplicar_depois():
+    """As mudanças que esperavam o pedido em andamento. Também na abertura: o programa pode ter sido fechado antes."""
+    global NUVEM
+    d = CF.get("depois")
+    if not d or AGORA: return
+    novo = json.loads(json.dumps(CF)); novo.pop("depois"); velhos, feito, falhou = [], [], ""
+    if d.get("conta"): novo["conta"] = d["conta"]; feito.append("a conta mudou")
+    if "pasta" in d:
+        try: velhos = mudar_pasta(caminho(d["pasta"])); novo["pasta"] = d["pasta"]; feito.append(f"as imagens agora ficam em {PASTA}")
+        except Ocupado: novo["depois"] = {"pasta": d["pasta"]}
+        except ValueError as e: falhou = str(e)
+    if novo.get("depois") == d: return
+    gravar(ARQ, json.dumps(novo, ensure_ascii=False, indent=2).encode()); ler_config(); NUVEM = None if d.get("conta") else NUVEM; limpar(velhos)
+    if feito: anotar("aviso", "Configuração aplicada: " + " e ".join(feito))
+    if falhou: anotar("aviso", f"A pasta das imagens não mudou: {falhou}")
 def atalho(): return os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Start Menu", "Programs", "Startup", "central-de-imagens.bat")
 def testar():
     r = {}
-    try: n = Nuvem(); n.entrar(); n.rpc("fila_imagens"); r["conta"] = "ok"
+    try:
+        if (CF.get("depois") or {}).get("conta"): r["conta"] = "espera"
+        else: n = Nuvem(); n.entrar(); n.rpc("fila_imagens"); r["conta"] = "ok"
     except Exception as e: r["conta"] = "A conta entra, mas falta atualizar o banco (base_9)." if getattr(e, "codigo", 0) == 404 else str(e)
     try:
         with correio() as s: s.noop()
