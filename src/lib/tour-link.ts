@@ -10,7 +10,7 @@ import type { Sketch } from "./sketch-types";
 /** `state` is the visit's VisitState, which the merger carries without looking inside. */
 export type FromVisit = { ifcTour: 1 } & ({ t: "inicio"; modelos: { n: number; layer: string; placement: TourPlacement }[] } | { t: "estado"; s: unknown } | { t: "sair" }
   // Together: the people of the same share link see each other and talk. `oi` = the visit is listening.
-  | { t: "oi" } | { t: "juntos"; nome: string; who: string } | { t: "pose"; p: GuestPose | null } | { t: "fala"; texto: string }
+  | { t: "oi" } | { t: "juntos"; nome: string; who: string } | { t: "pose"; p: GuestPose | null; /** cars this person was the last to drive */ c?: CarPose[] } | { t: "fala"; texto: string }
   // Unreal Engine (Premium): `abrir` false = is it offered here?; true = the person wants it (the merger asks for the account and answers `pode`).
   | { t: "unreal"; abrir: boolean }
   // Pictures by e-mail (Premium). `ver`: is it offered?; `pedir`: account and permission; `enviar`: the scene with the chosen views.
@@ -22,7 +22,7 @@ export type FromVisit = { ifcTour: 1 } & ({ t: "inicio"; modelos: { n: number; l
   // `casar`: which of these views does the server already have, asked for by somebody else of the same link?; `guardadas`: pictures not sent yet.
   | { t: "imagens"; passo: "casar"; grupo: string; det: ViewKey[] } | { t: "imagens"; passo: "guardadas"; n: number } | { t: "imagens"; passo: "falhou"; erro: string } | { t: "imagens"; passo: "preparo"; /** of the scene, 0 to 100 */ pct: number });
 export type ToVisit = { ifcTour: 1 } & ({ t: "conta"; /** signed in as */ email: string | null; /** the page has something to show: it goes over the tour */ aberta: boolean } | { t: "seguir"; on: boolean } | { t: "estado"; s: unknown }
-  | { t: "juntos"; /** opened by a link, with a server that joins people */ pode: boolean; ligado: boolean } | { t: "gente"; lista: Guest[] } | { t: "pose"; uid: string; p: GuestPose | null } | { t: "fala"; uid: string; nome: string; texto: string }
+  | { t: "juntos"; /** opened by a link, with a server that joins people */ pode: boolean; ligado: boolean } | { t: "gente"; lista: Guest[] } | { t: "pose"; uid: string; p: GuestPose | null; c?: CarPose[] } | { t: "fala"; uid: string; nome: string; texto: string }
   | { t: "compartilhar"; mostra: boolean; /** this tour came by this link: it is the one to pass on */ link?: string }
   | { t: "unreal"; mostra: boolean; /** address of the engine, when it is installed */ motor: string | null; /** only in the answer to `abrir` */ pode?: boolean }
   | { t: "imagens"; /** offered here */ mostra?: boolean; /** with `mostra`: already signed in as */ conta?: string; /** answer to `pedir`, with where the pictures will go */ pode?: boolean; email?: string; /** width of the pictures of this account, in pixels */ largura?: number; /** address of the service that makes them */ servico?: string; /** answer to `casar`; null = no use here */ casadas?: boolean[] | null; /** somebody clicked on leaving, in the bar of the merger: the visit asks about the pictures not sent */ sair?: boolean; /** open the list of pictures */ abrir?: boolean; /** with `mostra`: watching a presentation. The pictures of who presents come too, and only photos taken by hand are kept here */ assistindo?: boolean; /** with `pode`: how many people of the presentation also receive them */ publico?: number; /** how many requests were made and how many are left; comes after `ver` and `pedir` */ envios?: Quota; /** sending: percentage; 101 = received */ envio?: number; erro?: string });
@@ -36,6 +36,8 @@ export interface SameViews { grupo: string; det: ViewKey[]; sem: boolean[] }
 export interface Guest { uid: string; nome: string; who: string }
 /** Feet in metres in IFC axes, where the view points and, when seated, the height of the seat. */
 export type GuestPose = [x: number, y: number, z: number, yaw: number, seat?: number];
+/** A car, told apart by where the model has it (plan, metres in IFC axes): where it is now, where it points, and whether this person is at the wheel. */
+export type CarPose = [homeX: number, homeY: number, x: number, y: number, z: number, yaw: number, driving: 0 | 1];
 
 /** Raised when a package can no longer be read by an older visit. New optional fields do not raise it. */
 export const TOUR_VERSION = 1;

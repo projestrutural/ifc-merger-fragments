@@ -1,7 +1,7 @@
 // The server of the app is a Supabase project (cloud.ts), at the address in public/nuvem.json: the one of supabase.com, or a self-hosted one.
 // Without an address, the features that need a server stay out of the screen.
 import type { Cloud } from "./cloud";
-import type { Guest, GuestPose } from "../lib/tour-link";
+import type { Guest, CarPose, GuestPose } from "../lib/tour-link";
 let cloud: Cloud | null = null;
 /** Paid extras: the IFC inside a link; the tour drawn by Unreal Engine; realistic pictures of the tour by e-mail. */
 import type { Quota, SameViews, ViewKey } from "../lib/tour-link";
@@ -26,8 +26,8 @@ export async function findServer(): Promise<ServerInfo | null> {
 export interface Room { readyState: number; send(t: string): void; close(): void; onopen: (() => void) | null; onmessage: ((e: { data: string }) => void) | null; onclose: ((e: { code: number }) => void) | null }
 export const openRoom = (): Room => cloud!.room();
 /** The people of one share link, inside the Tour virtual. */
-export interface Meet { /** name, or the person to appear as, changed */ be(nome: string, who: string): void; pose(p: GuestPose | null): void; say(texto: string): void; close(): void }
-export interface MeetEvents { ligado(on: boolean): void; gente(l: Guest[]): void; pose(uid: string, p: GuestPose | null): void; fala(uid: string, nome: string, texto: string): void }
+export interface Meet { /** name, or the person to appear as, changed */ be(nome: string, who: string): void; pose(p: GuestPose | null, c?: CarPose[]): void; say(texto: string): void; close(): void }
+export interface MeetEvents { ligado(on: boolean): void; gente(l: Guest[]): void; pose(uid: string, p: GuestPose | null, c?: CarPose[]): void; fala(uid: string, nome: string, texto: string): void }
 export const canMeet = () => !!cloud;
 export const openMeet = (code: string, me: { nome: string; who: string }, on: MeetEvents): Meet | null => cloud?.meet(code, me, on) ?? null;
 
