@@ -1,9 +1,11 @@
 // The account for the Tour virtual opened by itself (ifc-visita-3d, same address): signing in, the quota and the sending of the
 // pictures are the ones of IFC Merger, in a see-through page that the tour keeps in a frame and shows only when it has a question.
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import type { FromVisit, ToVisit } from "./lib/tour-link";
+import type { FromVisit, SharePack, ToVisit } from "./lib/tour-link";
 import { ServerProvider, useServer } from "./server/context";
+import { dropLink, linkOfTour } from "./server/make-link";
+import ShareDialog from "./server/ShareDialog";
 import { usePhotos } from "./server/usePhotos";
 import { answerPhotos } from "./server/useTour";
 import "./styles.css";
@@ -13,21 +15,23 @@ type Say<T> = T extends unknown ? Omit<T, "ifcTour"> : never;
 const post = (m: Say<ToVisit>) => window.parent.postMessage({ ifcTour: 1, ...m }, location.origin);
 
 function Account() {
-  const { info, ready, open, signIn, leave } = useServer(), photos = usePhotos(null, null, () => undefined), user = photos.user();
-  const tell = () => { if (ready && info) post({ t: "conta", email: info.email ?? null, aberta: open }); }; // without a server there is no account to offer
+  const { info, ready, open, signIn, leave, team } = useServer(), [pack, setPack] = useState<SharePack | null>(null), photos = usePhotos(null, null, () => undefined), user = photos.user();
+  const tell = () => { if (ready && info) { post({ t: "conta", email: info.email ?? null, aberta: open || !!pack }); post({ t: "compartilhar", mostra: true }); } }; // without a server there is no account to offer
   const cur = useRef({ photos, signIn, leave, tell }); cur.current = { photos, signIn, leave, tell };
   useEffect(() => {
     if (!ready || !info) return; tell();
     post({ t: "imagens", mostra: photos.offered(), ...(user ? { conta: user } : {}) });
-  }, [ready, info, open, user]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, info, open, user, !!pack]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const hear = (e: MessageEvent) => {
       const m = e.data as FromVisit, c = cur.current; if (window.parent === window || e.source !== window.parent || e.origin !== location.origin || m?.ifcTour !== 1) return;
       if (m.t === "conta") { if (m.passo === "entrar") c.signIn(); else void c.leave(); }
+      else if (m.t === "compartilhar") { if (m.passo === "abrir") setPack(m.pacote ?? null); else c.tell(); }
       else if (m.t === "imagens") { if (m.passo === "ver") c.tell(); void answerPhotos(c.photos, m, (x) => post({ t: "imagens", ...x }), () => undefined, () => undefined); }
     };
     window.addEventListener("message", hear); return () => window.removeEventListener("message", hear);
   }, []);
-  return null;
+  if (!pack || !info) return null;
+  return <ShareDialog tour info={info} count={pack.modelos.length} left={0} busy={false} noIfc={pack.modelos.some((m) => !m.ifc)} pinOf={() => null} onClose={() => setPack(null)} onDelete={dropLink} onCreate={async (step, _live, ifc) => ({ link: await linkOfTour(team, pack, step, ifc) })} />;
 }
 createRoot(document.getElementById("root")!).render(<ServerProvider><Account /></ServerProvider>);

@@ -25,21 +25,22 @@ export async function answerPhotos(g: PhotoGate, m: Photos, back: (x: Omit<Extra
   else { const x = await g.allowed(); back({ pode: !!x, ...x }); }
 }
 export interface UnrealGate { /** installed? null = no */ motor: () => Promise<string | null>; /** offered even before it is installed */ team: () => boolean; allowed: () => Promise<boolean> }
-export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => Tour["site"]; title: string; /** address of the tour app, when not inside this one */ url?: string; project: string; sketches: Sketch[]; ensureIfc: () => Promise<void>; /** the visit was left */ closed: () => void; /** Unreal Engine, a Premium extra */ unreal: UnrealGate; /** realistic pictures by e-mail, another one */ photos: PhotoGate; say: (t: string, k?: "ok" | "warn" | "err") => void }) {
+export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => Tour["site"]; title: string; /** address of the tour app, when not inside this one */ url?: string; project: string; sketches: Sketch[]; ensureIfc: () => Promise<void>; /** the visit was left */ closed: () => void; /** Unreal Engine, a Premium extra */ unreal: UnrealGate; /** realistic pictures by e-mail, another one */ photos: PhotoGate; /** a link of what is open; `link`: the one that brought it here */ share: { on: boolean; link?: string; open: () => void }; say: (t: string, k?: "ok" | "warn" | "err") => void }) {
   const ar = useRef(a); ar.current = a;
   const [run, setRunS] = useState<TourRun | null>(null), cur = useRef<TourRun | null>(null), setRun = (r: TourRun | null) => { cur.current = r; setRunS(r); };
   const frame = useRef<HTMLIFrameElement>(null), last = useRef<unknown>(null), follow = useRef(false), /** set by the live bar */ onLeft = useRef<() => void>(() => undefined), /** set by useMeet: the other people of the link */ onMeet = useRef<(m: FromVisit) => void>(() => undefined);
   const post = (m: ToVisit) => frame.current?.contentWindow?.postMessage(m, location.origin);
   // Signed in or out from the top bar with the tour open: it has to know.
   const user = a.photos.user(), watching = a.photos.watching(); useEffect(() => { if (cur.current) post({ ifcTour: 1, t: "imagens", mostra: ar.current.photos.offered(), assistindo: ar.current.photos.watching(), ...(user ? { conta: user } : {}) }); }, [user, watching]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tellShare = () => { const { on, link } = ar.current.share; post({ ifcTour: 1, t: "compartilhar", mostra: on, ...(link ? { link } : {}) }); }; useEffect(() => { if (cur.current) tellShare(); }, [a.share.on, a.share.link]); // eslint-disable-line react-hooks/exhaustive-deps
   /** From the bar of the merger: with pictures not sent, the tour asks first; a second click leaves. */
   const asked = useRef(0), quit = () => { if (unsent.tour && Date.now() - asked.current > 15000) { asked.current = Date.now(); post({ ifcTour: 1, t: "imagens", sair: true }); frame.current?.focus(); return; } const f = follow.current; close(); if (f) onLeft.current(); };
   useEffect(() => { const h = () => { if (cur.current) post({ ifcTour: 1, t: "imagens", abrir: true }); }; window.addEventListener("ifm-photos", h); return () => window.removeEventListener("ifm-photos", h); }, []);
   const close = useCallback(() => { if (!cur.current) return; unsent.tour = 0; asked.current = 0; setRun(null); last.current = null; void dropOtherTours("").catch(() => undefined); ar.current.closed(); }, []);
 
-  const open = async (r: TourRun, direct?: () => Promise<TourModel[]>) => {
+  const open = async (r: TourRun, direct?: () => Promise<TourModel[]>, sketches?: Sketch[]) => {
     setRun(r); last.current = r.start?.estado ?? null; follow.current = !!r.start?.following;
-    const base: Omit<Tour, "models" | "state"> = { v: TOUR_VERSION, id: r.id, made: Date.now(), title: ar.current.title, back: location.href, theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light", site: r.site, ...(direct ? { direct: true } : {}), ...(r.start ? {} : { project: ar.current.project, sketches: ar.current.sketches }), ...(r.start ? { auto: { following: r.start.following, start: r.start.estado } } : {}) };
+    const base: Omit<Tour, "models" | "state"> = { v: TOUR_VERSION, id: r.id, made: Date.now(), title: ar.current.title, back: location.href, theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light", site: r.site, ...(direct ? { direct: true, sketches: sketches ?? [] } : {}), ...(r.start ? {} : { project: ar.current.project, sketches: ar.current.sketches }), ...(r.start ? { auto: { following: r.start.following, start: r.start.estado } } : {}) };
     try {
       await putTour({ ...base, state: "preparing", models: [] });
       const all = ar.current.modelsRef.current, models: TourModel[] = [];
@@ -62,7 +63,7 @@ export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => T
     void open({ id: t.id, list, site: t.site, start: { estado: t.estado, following } });
   };
   /** Straight from a link made in the tour: its models are not open in the merger, which knows them by `sha` until `rebind`. */
-  const openDirect = (t: TourPart, load: () => Promise<TourModel[]>) => open({ id: t.id, list: t.modelos.map(({ sha, ...x }) => ({ ...x, model: sha })), site: t.site, start: { estado: t.estado, following: false } }, load);
+  const openDirect = (t: TourPart, load: () => Promise<TourModel[]>, sketches?: Sketch[]) => open({ id: t.id, list: t.modelos.map(({ sha, ...x }) => ({ ...x, model: sha })), site: t.site, start: { estado: t.estado, following: false } }, load, sketches);
   const rebind = (modelIdOf: (sha: string) => string | undefined) => { const r = cur.current; if (r?.list) setRun({ ...r, list: r.list.map((x) => ({ ...x, model: modelIdOf(x.model) ?? x.model })) }); };
   const part = (shaOf: (model: string) => string | undefined): TourPart | null => {
     const r = cur.current; if (!r?.list) return null;
@@ -79,6 +80,7 @@ export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => T
       const m = e.data as FromVisit; if (!frame.current || e.source !== frame.current.contentWindow || e.origin !== location.origin || m?.ifcTour !== 1) return;
       const r = cur.current; if (!r) return;
       if (m.t === "oi" || m.t === "juntos" || m.t === "pose" || m.t === "fala") { onMeet.current(m); return; }
+      if (m.t === "compartilhar") { if (m.passo === "abrir") ar.current.share.open(); else tellShare(); return; }
       if (m.t === "imagens") {
         const say = ar.current.say; void answerPhotos(ar.current.photos, m, (x) => { if (cur.current?.id === r.id) post({ ifcTour: 1, t: "imagens", ...x }); }, (n, email) => say(`📷 Pedido de ${n} imagem(ns) recebido. Elas chegam em ${email}.`, "ok"), (n) => { unsent.tour = n; });
         return;

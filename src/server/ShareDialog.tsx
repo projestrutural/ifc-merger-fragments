@@ -20,7 +20,8 @@ export function CopyButton({ text, label, primary }: { text: string; label: stri
   const [st, setSt] = useState<"" | "ok" | "fail">("");
   return <button className={primary ? "primary sm" : "ghost-btn"} onClick={() => void copyText(text).then((ok) => { setSt(ok ? "ok" : "fail"); setTimeout(() => setSt(""), 1800); })}>{st === "ok" ? "✓ Copiado" : st === "fail" ? "Selecione e copie" : label}</button>;
 }
-export default function ShareDialog({ info, count, left, busy: appBusy, onCreate, onDelete, onClose, noIfc, pinOf }: {
+export default function ShareDialog({ info, count, left, busy: appBusy, onCreate, onDelete, onClose, noIfc, pinOf, tour }: {
+  /** of the Tour virtual opened by itself */ tour?: boolean;
   /** code still held by this tab, for links made before the list kept it */ pinOf: (code: string) => { pin?: string; expira: string } | null;
   info: ServerInfo; count: number; /** models still without 3D, which stay out */ left: number; busy: boolean;
   onCreate: (step: (m: string) => void, live: boolean, ifc: boolean) => Promise<Created>; /** some model has no IFC here (it came by link) */ noIfc: boolean; onDelete: (l: OwnLink) => Promise<void>; onClose: () => void;
@@ -44,14 +45,14 @@ export default function ShareDialog({ info, count, left, busy: appBusy, onCreate
   };
   const others = list.filter((l) => l.code !== made?.link.code), url = made ? linkUrl(made.link.code, info, made.link.tour) : "";
   return (
-    <div className="modal" role="dialog" aria-modal="true" aria-label="Compartilhar vista" onClick={() => !busy && onClose()}>
+    <div className="modal" role="dialog" aria-modal="true" aria-label={tour ? "Compartilhar tour" : "Compartilhar vista"} onClick={() => !busy && onClose()}>
       <div className="card modal-box share-box" onClick={(e) => e.stopPropagation()}>
-        <div className="line"><h3 className="push0">🔗 Compartilhar vista</h3><button className="icon sm push" aria-label="Fechar" disabled={busy} onClick={onClose}>✕</button></div>
+        <div className="line"><h3 className="push0">🔗 Compartilhar {tour ? "o tour" : "vista"}</h3><button className="icon sm push" aria-label="Fechar" disabled={busy} onClick={onClose}>✕</button></div>
         {!made && <>
-          <p className="muted small">Quem abrir o link vê {count === 1 ? "o modelo" : `os ${count} modelos`}, com posições, filtros, transparências, texturas, chão, caixa de corte, rascunhos e a mesma vista (inclusive dentro do Tour virtual), sem precisar de conta nem dos arquivos.</p>
+          <p className="muted small">{tour ? <>Quem abrir o link entra direto no Tour virtual, no ponto em que você está agora, com {count === 1 ? "o modelo" : `os ${count} modelos`}, os acabamentos e os rascunhos, sem precisar de conta nem dos arquivos.</> : <>Quem abrir o link vê {count === 1 ? "o modelo" : `os ${count} modelos`}, com posições, filtros, transparências, texturas, chão, caixa de corte, rascunhos e a mesma vista (inclusive dentro do Tour virtual), sem precisar de conta nem dos arquivos.</>}</p>
           <p className="warn-box small">Os modelos ficam guardados no servidor enquanto o link valer ({info.diasLink} dias); qualquer pessoa com o link pode vê-los.</p>
           {left > 0 && <p className="warn-box small">{left} modelo(s) sem 3D ficam de fora do link. Use Gerar 3D antes, se precisar deles.</p>}
-          <label className="check small"><input type="checkbox" checked={live} disabled={busy} onChange={(e) => setLive(e.target.checked)} /><span><b>Com apresentação ao vivo</b><br /><span className="muted">Gera também um código de acesso para conduzir a vista em tempo real.</span></span></label>
+          {!tour && <label className="check small"><input type="checkbox" checked={live} disabled={busy} onChange={(e) => setLive(e.target.checked)} /><span><b>Com apresentação ao vivo</b><br /><span className="muted">Gera também um código de acesso para conduzir a vista em tempo real.</span></span></label>}
           <label className="check small"><input type="checkbox" checked={ifc && granted(info, "ifc")} disabled={busy || noIfc} onChange={(e) => { if (!e.target.checked) setIfc(false); else void premium("ifc").then(setIfc); }} /><span><b>Incluir os arquivos IFC</b> <span className="premium">⭐ Premium</span><br /><span className="muted">{noIfc ? "Um dos modelos veio de um link, sem o IFC." : "Quem receber poderá gerar o IFC final, comparar revisões e ler os perfis de aço. Sem isso, vai só o 3D otimizado, bem menor."}</span></span></label>
           <AccountLine />
           {spent && <p className="warn-box small">{NO_LINKS}</p>}

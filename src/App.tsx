@@ -6,7 +6,8 @@ import ProjectsDialog from "./ProjectsDialog";
 import { useExport } from "./useExport";
 import { sha256Of } from "./lib/sha256";
 import { findLive, useShare } from "./server/useShare";
-import ShareDialog from "./server/ShareDialog";
+import ShareDialog, { linkUrl } from "./server/ShareDialog";
+import { PALETTE } from "./server/make-link";
 import ToolIcon from "./ToolIcon";
 import SendLinkDialog, { FileLinkScreen } from "./server/SendLinkDialog";
 import { AccountButton, useServer } from "./server/context";
@@ -62,7 +63,6 @@ import { BUILTIN_PROFILES, defaultFilters, EMPTY_FILTERS, excludedIds, LIGHT_MB,
 // Types that start hidden (out of the view and of the merge), as in IFC Merger Online.
 // Spaces start hidden (rooms far away); they still go to the merged IFC.
 // Same model colours as IFC Merger Online.
-const PALETTE = ["#38bdf8", "#f59e0b", "#e879f9", "#4ade80", "#a78bfa", "#fb7185"];
 const ZERO: Placement = { dx: 0, dy: 0, dz: 0, angle: 0, cx: 0, cy: 0 };
 
 interface Log { t: string; text: string; kind?: "ok" | "warn" | "err" }
@@ -657,7 +657,7 @@ export default function App() {
     reviews: cmp.reviews, setReviews: cmp.setReviews, tint, applyTint, groundLevel, setGroundLevel,
     textures: texShare, showTextures: (t) => showTextures(t, say), floor: floorPart, showFloor, tour: tourRef });
   const unreal = useUnreal(), photos = usePhotos(share.code ?? share.live?.code, share.live, say);
-  const tour = useTour({ modelsRef, site: geoS.tourSite, title: project.title, url: share.info?.tourUrl, project: project.id, sketches, ensureIfc: share.ensureIfc, closed: share.leaveTour, unreal, photos, say }); tourRef.current = tour;
+  const tour = useTour({ modelsRef, site: geoS.tourSite, title: project.title, url: share.info?.tourUrl, project: project.id, sketches, ensureIfc: share.ensureIfc, closed: share.leaveTour, unreal, photos, share: { on: !!share.info, link: share.info && share.code ? linkUrl(share.code, share.info, true) : undefined, open: () => setShareOpen(true) }, say }); tourRef.current = tour;
   useMeet(tour, share.code ?? share.live?.code);
   useEffect(() => { if (!share.direct) return; const was = document.title; document.title = `${project.title} · Tour virtual IFC 3D`; return () => { document.title = was; }; }, [share.direct, project.title]);
   const saveCopy = async (title: string) => {

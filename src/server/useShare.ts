@@ -14,9 +14,10 @@ import type { SectionState } from "../SectionPanel";
 import { sha256Of } from "../lib/sha256";
 import { downloadBlob } from "../lib/download";
 import { leanOf, type LeanInfo } from "../lib/lean";
-import { api, downloadFile, uploadFile, type Access, type FileRef } from "./api";
+import { api, downloadFile, type Access, type FileRef } from "./api";
 import { keepPin, ownLinks, saveOwnLinks, type Created, type OwnLink } from "./ShareDialog";
 import { useServer } from "./context";
+import { dropLink, refsOf, sendFiles } from "./make-link";
 import type { TourHook, TourPart } from "./useTour";
 import type { TexParts } from "../Textures";
 import type { TexShare } from "./texture-share";
@@ -83,14 +84,7 @@ export function useShare(a: Args) {
     ...(k.sha !== k.fragSha ? [{ sha: k.sha, tipo: "ifc" as const, tamanho: m.size, blob: m.ifc }] : []),
     { sha: k.fragSha, tipo: "frag", tamanho: k.frag.size, blob: k.frag },
     ...(k.metaSha && k.metaBlob ? [{ sha: k.metaSha, tipo: "meta" as const, tamanho: k.metaBlob.size, blob: k.metaBlob }] : [])];
-  const send = async (files: (FileRef & { blob: Blob; name: string })[], r: { envio: string; faltam: string[] }, step: (t: string) => void) => {
-    const todo = files.filter((f, i) => r.faltam.includes(f.sha) && files.findIndex((x) => x.sha === f.sha) === i);
-    for (const [n, f] of todo.entries()) {
-      const what = `Enviando ${f.name} (${n + 1}/${todo.length})`; step(`${what}…`);
-      await uploadFile(f.sha, f.blob, f.tipo !== "frag", r.envio, (p) => step(`${what} ${p}%`));
-    }
-  };
-  const refs = (l: FileRef[]) => l.map(({ sha, tipo, tamanho }) => ({ sha, tipo, tamanho }));
+  const send = sendFiles, refs = refsOf;
   const sceneModel = (m: Model, k: Known): SceneModel => ({ nome: m.name, sha: k.sha, frag: k.fragSha, ...(k.metaSha ? { meta: k.metaSha } : {}), tamanho: m.size, cor: m.color, placement: m.placement, visible: m.visible, opacity: m.opacity, ...(m.light ? { light: true, skipTypes: m.skipTypes ?? [] } : {}), filters: m.filters ?? EMPTY_FILTERS, ghost: m.ghost });
   const camera = useCallback((): CameraView | null => { const v = ar.current.viewer.current; return v ? { ...v.camView(), aspect: v.camera.aspect, fov: v.camera.fov } : null; }, []);
   /** The scene as it is now; only models that are on the server. */
@@ -146,8 +140,7 @@ export function useShare(a: Args) {
   const rejoin = () => { if (!left) return; const s = { ...left, sessao: newSession() }; setLeft(null); if (Date.parse(s.expira) < Date.now()) return ar.current.say("📴 A apresentação já terminou.", "warn"); storeLive(s); setLive(s); };
   const endLive = useCallback(() => setLive((s) => { if (s) { dropLive(s.code); if (s.dono) keepPin(s.code); } return null; }), []);
   const remove = async (l: OwnLink) => {
-    try { await api(`links/${l.code}/apagar`, { apagar: l.del }); } catch (e) { if ((e as { status?: number }).status !== 404) throw e; } // already gone
-    saveOwnLinks(ownLinks().filter((o) => o.code !== l.code)); ar.current.say("🗑️ Link apagado.");
+    await dropLink(l); ar.current.say("🗑️ Link apagado.");
   };
 
   /** "Enviar…" when this device cannot hand the file to another app: the file goes to the server and a download link comes back. */
@@ -247,8 +240,8 @@ export function useShare(a: Args) {
     rest.current = c; setDirect(true); await settle();
     await ar.current.tour.current?.openDirect(t, () => Promise.all(list.map(async ({ x, sm }) => {
       const f = downloadFile(sm!.frag, access); got3d.current.set(sm!.frag, f); f.catch(() => got3d.current.delete(sm!.frag));
-      return { name: sm!.nome, size: sm!.tamanho, frag: await f, placement: x.placement, filters: x.filters, hints: x.hints, layer: x.camada };
-    })));
+      return { name: sm!.nome, size: sm!.tamanho, frag: await f, placement: x.placement, filters: x.filters, hints: x.hints, layer: x.camada, key: x.sha };
+    })), c.rascunhos);
     return true;
   };
 
