@@ -738,7 +738,13 @@ def minha_versao():
             with open(os.path.join(AQUI, a), "rb") as f: return f.read()
         except OSError: return b""
     return versao_de(ler)
-VERSAO = minha_versao(); NOVA = {"versao": "", "data": "", "zip": "", "erro": ""}; ATUALIZAR = {"pedida": False, "erro": ""}
+VERSAO = minha_versao(); NOVA = {"versao": "", "data": "", "zip": "", "erro": "", "visto": 0.0}
+def data_da_minha():
+    """A data da versão instalada, do versao.json que vem no zip (vale só se for desta versão: os arquivos podem ter sido trocados à mão)."""
+    try:
+        d = json.load(open(os.path.join(AQUI, "versao.json"), encoding="utf-8"))
+        return str(d.get("data") or "") if d.get("versao") == VERSAO else ""
+    except (OSError, ValueError): return ""; ATUALIZAR = {"pedida": False, "erro": ""}
 def atualizar():
     """Baixa a versão nova do site, confere que é a anunciada, troca os arquivos do programa (o config.json e o iniciar.bat ficam) e fecha.
     O iniciar.bat abre a Central de novo sozinho, em cerca de 30 segundos, sem abrir outra janela."""
@@ -779,7 +785,7 @@ def procurar_versao():
     while url:
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={"Cache-Control": "no-cache"}), timeout=30) as r: d = json.load(r)
-            NOVA.update(versao=str(d.get("versao", ""))[:40], data=str(d.get("data", ""))[:40], zip=urllib.parse.urljoin(url, str(d["zip"])) if d.get("zip") else "", erro="")
+            NOVA.update(visto=time.time(), versao=str(d.get("versao", ""))[:40], data=str(d.get("data", ""))[:40], zip=urllib.parse.urljoin(url, str(d["zip"])) if d.get("zip") else "", erro="")
             if CF.get("atualizar_sozinho") and NOVA["versao"] != VERSAO and NOVA["zip"] and not ATUALIZAR["pedida"] and NOVA["versao"] != ATUALIZAR.get("falhou"):  # sem perguntar: o laço de trabalho atualiza entre um pedido e outro
                 ATUALIZAR.update(pedida=True, erro=""); ACORDA.set(); anotar("aviso", f"Versão nova da Central ({NOVA['data'] or NOVA['versao']}): atualiza assim que estiver livre")
         except Exception as e: NOVA["erro"] = str(e)[:200]
@@ -815,6 +821,7 @@ def mostrar_config():
     r = {"conta": {k: CF["conta"].get(k, "") for k in CAMPOS["conta"]}, "email": {k: CF["email"].get(k, "") for k in CAMPOS["email"]}, **{k: CF.get(k, {"guardar_dias": 30, "largura_maxima": 3840, "placa": "auto", "garantir_contratada": True, "atualizar_sozinho": False, "intervalo_atualizacao": 0}.get(k, 0)) for k in CAMPOS[""]}}
     d = CF.get("depois") or {}
     if d.get("conta"): r["conta"] = {k: d["conta"].get(k, "") for k in CAMPOS["conta"]}
+    r["versao"] = {"instalada": VERSAO, "data": data_da_minha(), "ultima": NOVA["versao"], "data_ultima": NOVA["data"], "consultado": NOVA["visto"] or None, "agora": time.time(), "erro": NOVA["erro"] if not NOVA["versao"] else ""}
     return {**r, "pasta": d.get("pasta", CF.get("pasta") or ""), "depois": [*d], "pasta_padrao": caminho(""), "tem": {"conta": bool(CF["conta"].get("senha")), "email": bool(CF["email"].get("senha"))}, "iniciar": os.path.exists(atalho()) if os.name == "nt" else False}
 def guardar_config(m):
     global NUVEM
