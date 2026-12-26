@@ -828,9 +828,9 @@ for n, v in (reversed if os.environ.get("IMAGENS_ORDEM") == "desc" else iter)(li
             if q and not f.is_linked: t.links.new(t.nodes["costas"].outputs["Backfacing"], f)
             elif not q and f.is_linked: t.links.remove(f.links[0]); f.default_value = 0
     sc.view_settings.exposure = 0; sc.view_settings.exposure = e = medir(v.get("quadro"), alvo(v)) + float(CF.get("clarear") or 0); aviso("calculando", num)
-    r.resolution_x, r.resolution_y = tamanho(largura, v.get("quadro")); cy.samples = amostras; cy.adaptive_threshold = limiar; cy.use_denoising = True; final = os.path.join(saida, f"imagem-{num}.jpg"); q = v.get("legenda"); r.image_settings.file_format = "PNG" if q else "JPEG"; r.image_settings.quality = 95; r.filepath = os.path.join(saida, "sem-legenda.png") if q else final; bpy.ops.render.render(write_still=True)
-    limpa(r.filepath, os.path.join(saida, f"limpa-{num}.jpg"))
-    if q: legendar(r.filepath, ler(q[0], q[1], np.uint8).tobytes(), final)
+    r.resolution_x, r.resolution_y = tamanho(largura, v.get("quadro")); cy.samples = amostras; cy.adaptive_threshold = limiar; cy.use_denoising = True; final = os.path.join(saida, f"imagem-{num}.jpg"); q = v.get("legenda"); marca = not (v.get("sem_marca") or H.get("sem_marca")); r.image_settings.file_format = "PNG" if q or marca else "JPEG"; r.image_settings.quality = 95; r.filepath = os.path.join(saida, "sem-legenda.png") if q or marca else final; bpy.ops.render.render(write_still=True)
+    limpa(r.filepath, os.path.join(saida, f"limpa-{num}.jpg"))  # a limpa fica sem legenda e sem marca: serve a outros pedidos da mesma vista
+    if q or marca: legendar(r.filepath, ler(q[0], q[1], np.uint8).tobytes() if q else None, final, marca=marca)
     for o in gente: me = o.data; bpy.data.objects.remove(o); bpy.data.meshes.remove(me)
     miniatura(final, os.path.join(saida, f"mini-{num}.jpg"))
     aviso("pronta", num, "exposição", round(e, 2))

@@ -112,3 +112,6 @@ Em uma visita guiada, as imagens que o apresentador pede vão também para cada 
 Várias pessoas de um mesmo link pedem as mesmas vistas. Cada uma é calculada uma vez só: `montar.py` põe a legenda e os dados de cada pessoa sobre a cópia limpa (`limpa-N.jpg`), que fica guardada por pelo menos 8 dias. Pedidos com todas as imagens prontas passam na frente da fila.
 
 `render.py` lê o formato de `src/lib/visit/fotos.ts`, do repositório `ifc-visita-3d`. Mude os dois juntos.
+
+**Marca d'água.** Toda imagem entregue leva, no canto de baixo à direita (embaixo do minimapa), o cubo da J B Dorr e "projestrutural.com.br", pequenos, em branco quase transparente. A cópia "limpa" de cada vista, guardada para outros pedidos da mesma vista, fica sem marca e sem legenda, e a marca é posta na hora de entregar. Um pedido com `sem_marca` verdadeiro sai sem ela (reservado para quando tirar a marca for um recurso pago).
+
