@@ -66,6 +66,26 @@ def vestir(nome, cor, aspereza, relevo=.15, metal=0.0, varia=.1):
     m, t, b, N, K = novo(nome); c = cor(t); K(c, b.inputs["Base Color"]); w = N("ShaderNodeRGBToBW"); K(c, w.inputs[0])
     if relevo: r = N("ShaderNodeBump"); r.inputs["Strength"].default_value = relevo; r.inputs["Distance"].default_value = .01; K(w.outputs[0], r.inputs["Height"]); K(r.outputs[0], b.inputs["Normal"])
     a = N("ShaderNodeMapRange"); a.inputs[3].default_value = min(1, aspereza + varia); a.inputs[4].default_value = max(.03, aspereza - varia); K(w.outputs[0], a.inputs[0]); K(a.outputs[0], b.inputs["Roughness"]); b.inputs["Metallic"].default_value = metal; return m
+def grama(nome):
+    """Gramado: a foto da grama em duas escalas misturadas por manchas (some a repetição), trechos mais secos e mais escuros,
+    relevo forte e o brilho aveludado das folhas quando a luz vem rasante."""
+    p = baixar("texturas/Grass001/cor.webp")
+    def cor(t):
+        N, K = t.nodes.new, t.links.new
+        def ruido(escala, detalhe=4):
+            n = N("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = escala; n.inputs["Detail"].default_value = detalhe; K(coordenada(t, 1.0), n.inputs["Vector"]); return n.outputs[0]
+        def faixa(x, a, b, de=0.0, ate=1.0):
+            g = N("ShaderNodeMapRange"); g.inputs[1].default_value = a; g.inputs[2].default_value = b; g.inputs[3].default_value = de; g.inputs[4].default_value = ate; K(x, g.inputs[0]); return g.outputs[0]
+        perto = caixa(t, p, 1.3); u = N("ShaderNodeUVMap"); u.uv_map = "UV"; r = N("ShaderNodeVectorRotate"); r.rotation_type = "Z_AXIS"; r.inputs["Angle"].default_value = .9; K(u.outputs[0], r.inputs["Vector"])
+        e = N("ShaderNodeVectorMath"); e.operation = "SCALE"; e.inputs["Scale"].default_value = 1 / 4.1; K(r.outputs[0], e.inputs[0]); i = N("ShaderNodeTexImage"); i.image = imagem(p); K(e.outputs[0], i.inputs[0])
+        foto_ = misturar(t, "MIX", perto, i.outputs[0], faixa(ruido(.35), .42, .58))  # duas escalas, trocadas por manchas: a repetição some
+        seca = misturar(t, "MIX", misturar(t, "MULTIPLY", foto_, (1.0, 1.0, 1.0)), misturar(t, "MULTIPLY", foto_, (1.35, 1.2, .55)), faixa(ruido(.08, 3), .55, .75, 0, .45))  # trechos mais secos
+        escura = misturar(t, "MULTIPLY", seca, faixa(ruido(.6, 5), .3, .7, .72, 1.08))  # tufos mais escuros e mais claros
+        return misturar(t, "MULTIPLY", escura, (.92, 1.0, .9))
+    return vestir(nome, cor, .9, .9, 0.0, .08)
+def gramado_em_volta():
+    try: return grama("gramado em volta")
+    except (OSError, ValueError) as e: aviso("textura:", e); return liso("fundo claro", (.2, .205, .21), .85)  # sem internet: o piso cinza de antes
 def liso(nome, cor, aspereza, metal=0.0):
     m, _, b, _, _ = novo(nome); b.inputs["Base Color"].default_value = (*cor, 1); b.inputs["Roughness"].default_value = aspereza; b.inputs["Metallic"].default_value = metal; return m
 def foto(id_, metros, tom=(1, 1, 1), ganho=1.0):
@@ -144,7 +164,7 @@ def material(n, m):
     if tipo in ("concrete", "archConcrete"): return vestir(nome, foto("Concrete034", 3.0, (1, .98, .95), {"light": .95, "white": 1.2, "dark": .4}.get(ac, .62)), .65, .3)
     if tipo in ("furniture", "generic", "mep"): return pontos(nome, {"furniture": .42, "generic": .5, "mep": .4}[tipo])
     if tipo == "vizinhos": return pontos(nome, .85)
-    if tipo == "site": return vestir(nome, foto("Grass001", 1.6), .95, .5)
+    if tipo == "site": return grama(nome)
     if tipo == "clay": return vestir(nome, foto("clay_roof_tiles_02", 2.0), .8, .4)
     if tipo == "ceramic": return liso(nome, (.85, .85, .85), .08)
     if tipo in ("frame", "rail", "trim", "steel", "sheet"): return liso(nome, cor if tipo != "steel" else [.45, .48, .5], asp, max(met, .5))
@@ -181,17 +201,69 @@ def posicoes(n, m):
 def cores(em, n): return ler(em, n * 3, np.uint8).reshape(3, n).T
 soltas = {int(f[0]) for v in H["vistas"] for f in v.get("folhas") or []}; obras, folhas = [], {}  # obras: (objeto, material, malhas dele); folhas de porta que mudam de lugar ficam separadas
 juntas = {}
+LIDAS = []
 for k, m in enumerate(H["malhas"]):
     n = int(m["v"]); P = posicoes(n, m)
     I = np.cumsum(ler(m["x"], m["i"], np.int32)); C = cores(m["c"], n) if m["c"] >= 0 else np.full((n, 3), 200, np.uint8)
     if len(I) and (I.min() < 0 or I.max() >= n): raise SystemExit("A cena veio danificada.")
+    LIDAS.append((P, I, C))
+
+# ---- árvores do próprio modelo: copa verde, de pé, do tamanho de uma árvore, com ou sem tronco embaixo. Os triângulos delas vão para objetos à parte;
+# depois de montada a cena, as que estão ao ar livre (sem laje ou telhado em cima) dão lugar a uma árvore de verdade do mesmo tamanho.
+# Dentro do prédio nada é trocado: o arquivo da cena não traz o nome dos elementos, e só o nome poderia dizer que aquilo é uma árvore.
+def partes_de(P, I):
+    """Pedaços ligados da malha (vértices no mesmo milímetro contam como um só): um rótulo por triângulo."""
+    _, u = np.unique(np.round(P * 1000).astype(np.int64), axis=0, return_inverse=True); u = u.ravel(); T = u[I].reshape(-1, 3); lab = np.arange(u.max() + 1)
+    for _ in range(400):
+        m_ = np.minimum(np.minimum(lab[T[:, 0]], lab[T[:, 1]]), lab[T[:, 2]]); nl = lab.copy()
+        for c_ in range(3): np.minimum.at(nl, T[:, c_], m_)
+        nl = nl[nl]
+        if np.array_equal(nl, lab): break
+        lab = nl
+    return lab[T[:, 0]]
+ARV_TRI = {}  # malha -> número da árvore de cada triângulo (-1: não é árvore)
+ARVORES_MODELO = []  # (centro da copa, topo, base provável, raio) em coordenadas da cena (y para cima)
+def achar_arvores():
+    if CF.get("arvores_do_modelo") is False: return
+    copas, troncos = [], []
+    for k, (P, I, C) in enumerate(LIDAS):
+        tipo = H["materiais"][int(H["malhas"][k]["m"])].get("tipo") or ""
+        if tipo not in ("furniture", "generic", "site", "") or len(I) < 24 or len(I) > 3_000_000: continue
+        Cf = C.astype(float); verde = (Cf[:, 1] > Cf[:, 0] * 1.12) & (Cf[:, 1] > Cf[:, 2] * 1.08) & (Cf[:, 1] > 25)
+        marrom = (Cf[:, 0] >= Cf[:, 1]) & (Cf[:, 1] >= Cf[:, 2] * .9) & (Cf[:, 0] < 200)
+        if not verde.any() and tipo == "site": continue
+        lab = partes_de(P, I); T = I.reshape(-1, 3)
+        for c_ in np.unique(lab):
+            tri = lab == c_
+            if tri.sum() < 8: continue
+            vs = np.unique(T[tri]); lo, hi = P[vs].min(0), P[vs].max(0); alt = hi[1] - lo[1]; larg = max(hi[0] - lo[0], hi[2] - lo[2]); estreito = min(hi[0] - lo[0], hi[2] - lo[2])
+            if verde[vs].mean() > .6 and 1.8 <= alt <= 30 and .8 <= larg <= 22 and .25 <= larg / alt <= 4 and estreito >= larg * .35: copas.append((k, c_, lo, hi, tri))  # de pé e com a planta mais ou menos redonda: banco, cerca e grama não entram
+            elif marrom[vs].mean() > .5 and larg <= 1.2 and alt >= .4 and alt > larg * 1.5: troncos.append((k, c_, lo, hi, tri))
+    for k, c_, lo, hi, tri in copas:
+        cx, cz = (lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2; raio = max(hi[0] - lo[0], hi[2] - lo[2]) / 2; base = lo[1]
+        i_ = len(ARVORES_MODELO); ARV_TRI.setdefault(k, np.full(len(LIDAS[k][1]) // 3, -1))[tri] = i_
+        for k2, c2, lo2, hi2, tri2 in troncos:  # o tronco embaixo da copa
+            if abs((lo2[0] + hi2[0]) / 2 - cx) < raio * .6 and abs((lo2[2] + hi2[2]) / 2 - cz) < raio * .6 and hi2[1] >= lo[1] - .3 and lo2[1] < lo[1]:
+                ARV_TRI.setdefault(k2, np.full(len(LIDAS[k2][1]) // 3, -1))[tri2] = i_; base = min(base, lo2[1])
+        ARVORES_MODELO.append({"centro": (cx, (lo[1] + hi[1]) / 2, cz), "topo": hi[1], "base": base, "raio": raio, "objetos": []})
+try: achar_arvores()
+except Exception as e: ARV_TRI.clear(); ARVORES_MODELO.clear(); aviso("árvores do modelo: nenhuma,", e)
+for k, m in enumerate(H["malhas"]):
+    P, I, C = LIDAS[k]; n = len(P)
+    if k in ARV_TRI:  # as árvores achadas ficam num objeto só delas (o resto da malha não muda: as cores por vértice continuam valendo)
+        x = ARV_TRI[k]; T = I.reshape(-1, 3)
+        for a_ in np.unique(x[x >= 0]): arv = juntas.setdefault((int(m["m"]), "arvore", -2 - int(a_)), [[], [], [], 0, []]); arv[0].append(P); arv[1].append(T[x == a_].ravel() + arv[3]); arv[2].append(C); arv[3] += n
+        I = T[x < 0].ravel()
     j = juntas.setdefault((int(m["m"]), "solta" if k in soltas else "folha" if m.get("folha") else "obra", k if k in soltas else -1), [[], [], [], 0, []]); j[4].append(k); j[0].append(P); j[1].append(I + j[3]); j[2].append(C); j[3] += n
+LIDAS = None
 for (k, grupo, i), (P, I, C, _, quais) in juntas.items():
-    o = malha(f"{grupo} {k} {H['materiais'][k].get('tipo')}", eixos(np.concatenate(P)), np.concatenate(I), [MATS[k]], np.concatenate(C)); obras.append((o, k, quais))
+    o = malha(f"{grupo} {k} {H['materiais'][k].get('tipo')}", eixos(np.concatenate(P)), np.concatenate(I), [MATS[k]], np.concatenate(C))
+    if grupo != "arvore": obras.append((o, k, quais))
+    else: ARVORES_MODELO[-2 - i]["objetos"].append(o)
     if i >= 0: folhas[i] = (o, o.data)
 if not any(m.get("tipo") == "site" for m in H["materiais"]) and juntas:  # sem terreno: um piso claro sob o ponto mais baixo, para as sombras
     q = np.array([[*m["de"], *m["ate"]] for m in H["malhas"]], float); x0, y0, z0 = q[:, 0].min(), q[:, 1].min() - .02, q[:, 2].min(); x1, z1 = q[:, 3].max(), q[:, 5].max(); g = 400; P = eixos(np.array([[x0 - g, y0, z0 - g], [x0 - g, y0, z1 + g], [x1 + g, y0, z1 + g], [x1 + g, y0, z0 - g]]))
-    malha("piso de fundo", P, np.array([0, 1, 2, 0, 2, 3]), [liso("fundo claro", (.2, .205, .21), .85)])
+    malha("piso de fundo", P, np.array([0, 1, 2, 0, 2, 3]), [gramado_em_volta()])
 aviso("triângulos", sum(int(m["i"]) for m in H["malhas"]) // 3)
 
 # ---- árvores em volta do prédio, no terreno, fora da frente das câmeras (as do modelo ficam como estão)
@@ -218,8 +290,8 @@ def copa(rng, seg, pontas, base, altura):
             g = rng.uniform(.75, 1.15); cor += [(13 * g + rng.uniform(-2, 4), 34 * g + rng.uniform(-3, 5), 9 * g)] * 4
     P = np.array([tuple(x) for x in q], float); I = np.array([[k, k + 1, k + 2, k, k + 2, k + 3] for k in range(0, len(P), 4)], np.int64).ravel()
     return P, I, np.array(uv, float), np.clip(np.array(cor, float), 0, 255)
-def arvore(rng, base, altura):
-    seg, pontas = [], []; tronco = altura * rng.uniform(.3, .4); rt = .08 + altura * .014
+def arvore(rng, base, altura, raio=None):
+    seg, pontas = [], []; tronco = altura * rng.uniform(.3, .4); rt = .08 + altura * .014; e = 1.0 if not raio else max(.5, min(2.0, raio / (altura * .33)))  # e: copa mais larga ou mais estreita que o normal
     topo = base + Vector((rng.normal(0, .12), rng.normal(0, .12), tronco)); seg.append((base, topo, rt, rt * .8))
     def galho(p, d, comp, r, nivel):
         q = p + d * comp; seg.append((p, q, r, r * .62))
@@ -229,7 +301,7 @@ def arvore(rng, base, altura):
     k = int(rng.integers(4, 7))
     for i in range(k):
         ang = 2 * math.pi * i / k + rng.uniform(-.4, .4); el = rng.uniform(.45, .95); d = Vector((math.cos(ang) * math.cos(el), math.sin(ang) * math.cos(el), math.sin(el)))
-        galho(topo - Vector((0, 0, rng.uniform(0, tronco * .2))), d, altura * rng.uniform(.2, .26), rt * .55, 3)
+        galho(topo - Vector((0, 0, rng.uniform(0, tronco * .2))), Vector((d.x * e, d.y * e, d.z)).normalized(), altura * rng.uniform(.2, .26) * (1 + e) / 2, rt * .55, 3)
     galho(topo, Vector((rng.normal(0, .1), rng.normal(0, .1), 1)).normalized(), altura * .24, rt * .6, 3)
     return seg, pontas
 def casca():
@@ -249,12 +321,46 @@ def folha():
     dentro = op("LESS_THAN", x, op("MULTIPLY", op("SUBTRACT", 1, op("MULTIPLY", y, y)), .95))
     tr = N("ShaderNodeBsdfTranslucent"); K(a.outputs[0], tr.inputs[0]); mx = N("ShaderNodeMixShader"); mx.inputs[0].default_value = .3; K(b.outputs[0], mx.inputs[1]); K(tr.outputs[0], mx.inputs[2])
     vz = N("ShaderNodeBsdfTransparent"); fim = N("ShaderNodeMixShader"); K(dentro, fim.inputs[0]); K(vz.outputs[0], fim.inputs[1]); K(mx.outputs[0], fim.inputs[2]); K(fim.outputs[0], o.inputs[0]); return m
+def trocar_arvores(dg):
+    """As árvores do modelo ao ar livre saem e voltam como árvore de verdade, do mesmo tamanho e no mesmo lugar. Com laje ou telhado em cima, ficam como estão."""
+    l = []
+    for a in ARVORES_MODELO:
+        cx, _, cz = a["centro"]; p = Vector(eixos(np.array([[cx, a["topo"], cz]]))[0]) + Vector((0, 0, .05)); coberta = False
+        for _ in range(30):
+            ok, h, _, _, o, _ = sc.ray_cast(dg, p, Vector((0, 0, 1)), distance=80)
+            if not ok: break
+            if not o.name.startswith("arvore "): coberta = True; break
+            p = h + Vector((0, 0, .01))
+        if coberta or not a["objetos"]: continue
+        for o in a["objetos"]: bpy.data.objects.remove(o, do_unlink=True)
+        l.append(a)
+    bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get(); r = []
+    for a in l:
+        cx, _, cz = a["centro"]; b = Vector(eixos(np.array([[cx, a["base"], cz]]))[0]); topo = eixos(np.array([[cx, a["topo"], cz]]))[0][2]
+        ok, h, _, _, o, _ = sc.ray_cast(dg, b + Vector((0, 0, .6)), Vector((0, 0, -1)), distance=2.5)
+        if ok and not o.name.startswith("árvores"): b = Vector((b.x, b.y, h.z))  # no chão ou no vaso, se houver
+        r.append((b, max(1.5, topo - b.z), a["raio"]))
+    return r
 def plantar():
-    if CF.get("arvores") is False or not H["vistas"]: return 0
+    if not H["vistas"]: return 0
+    bpy.context.view_layer.update(); dg0 = bpy.context.evaluated_depsgraph_get()
+    try: do_modelo = trocar_arvores(dg0)
+    except Exception as e: do_modelo = []; aviso("árvores do modelo: ficaram como estão,", e)
+    galhos, folhas_, n = [[], [], 0], [[], [], [], [], 0], 0; rng0 = np.random.default_rng(11)
+    def pôr(rng, base, alt, raio=None):
+        nonlocal n
+        seg, pontas = arvore(rng, base, alt, raio); P, I = tubos(seg); galhos[0].append(P); galhos[1].append(I + galhos[2]); galhos[2] += len(P)
+        P, I, U, C = copa(rng, seg, pontas, base, alt); folhas_[0].append(P); folhas_[1].append(I + folhas_[4]); folhas_[2].append(U); folhas_[3].append(C); folhas_[4] += len(P); n += 1
+    for b, alt, raio in do_modelo: pôr(rng0, b, alt, raio)
+    if do_modelo: aviso("árvores do modelo trocadas:", len(do_modelo))
+    def fechar():
+        if not n: return 0
+        malha("árvores troncos", np.concatenate(galhos[0]), np.concatenate(galhos[1]), [casca()])
+        malha("árvores folhas", np.concatenate(folhas_[0]), np.concatenate(folhas_[1]), [folha()], np.concatenate(folhas_[3]), np.concatenate(folhas_[2])); return n
     obra = [m for m in H["malhas"] if (H["materiais"][int(m["m"])].get("tipo") or "") != "site"]
-    if not obra: return 0
+    if CF.get("arvores") is False or not obra: return fechar()
     q = np.array([[*m["de"], *m["ate"]] for m in obra], float); x0, y0, z0 = q[:, :3].min(0); x1, y1, z1 = q[:, 3:].max(0)
-    if max(x1 - x0, z1 - z0) > 400: return 0  # um bairro inteiro: as árvores ficam com quem modelou
+    if max(x1 - x0, z1 - z0) > 400: return fechar()  # um bairro inteiro: as árvores ficam com quem modelou
     rng = np.random.default_rng(int.from_bytes(str(H.get("titulo") or "").encode()[:8].ljust(8, b"x"), "little") % (2 ** 32))
     bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get(); R = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
     cams = []
@@ -267,22 +373,51 @@ def plantar():
         for t in np.arange(rng.uniform(0, 4), comp + 6, rng.uniform(6.5, 9)):
             d = rng.uniform(4.5, 10); px, pz = ax + (bx - ax) * min(1.0, t / max(comp, 1e-6)) + nx * d + rng.normal(0, 1), az + (bz - az) * min(1.0, t / max(comp, 1e-6)) + nz * d + rng.normal(0, 1)
             cand.append(Vector(eixos(np.array([[px, y0, pz]]))[0]))
-    galhos, folhas_, n = [[], [], 0], [[], [], [], [], 0], 0
-    topo = eixos(np.array([[0, y1 + 50, 0]]))[0][2]
+    perto = [b for b, _, _ in do_modelo]; topo = eixos(np.array([[0, y1 + 50, 0]]))[0][2]
     for p in cand:
-        if n >= 24: break
+        if n >= 24 + len(do_modelo): break
+        if any((Vector((p.x, p.y, b.z)) - b).length < 6 for b in perto): continue  # já há uma árvore do modelo ali
         ok, h, nor, *_ = sc.ray_cast(dg, Vector((p.x, p.y, topo)), Vector((0, 0, -1)), distance=topo - p.z + 30)
         if ok and (nor.z < .7 or h.z > p.z + 2.5): continue  # caiu em telhado, muro ou talude: ali não
         base = Vector((p.x, p.y, h.z if ok else p.z))
         if any((base - c).length < 7 or (lambda u, al: 0 < al < D + 3 and (u - f * al).length < al * tg * .55 + 2)(Vector((base.x, base.y, c.z)) - c, (Vector((base.x, base.y, c.z)) - c).dot(f)) for c, f, D, tg in cams): continue  # na frente do que a câmera mostra
-        alt = rng.uniform(5.5, 9.5); seg, pontas = arvore(rng, base, alt); P, I = tubos(seg); galhos[0].append(P); galhos[1].append(I + galhos[2]); galhos[2] += len(P)
-        P, I, U, C = copa(rng, seg, pontas, base, alt); folhas_[0].append(P); folhas_[1].append(I + folhas_[4]); folhas_[2].append(U); folhas_[3].append(C); folhas_[4] += len(P); n += 1
-    if not n: return 0
-    malha("árvores troncos", np.concatenate(galhos[0]), np.concatenate(galhos[1]), [casca()])
-    malha("árvores folhas", np.concatenate(folhas_[0]), np.concatenate(folhas_[1]), [folha()], np.concatenate(folhas_[3]), np.concatenate(folhas_[2]))
-    return n
+        pôr(rng, base, rng.uniform(5.5, 9.5)); perto.append(base)
+    return fechar()
+def capim():
+    """Perto das câmeras de fora, folhas de grama de verdade sobre o gramado: de perto a foto da grama parece carpete."""
+    if CF.get("capim") is False: return 0
+    bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get(); R = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+    gramado = lambda o: o is not None and (o.name.startswith("piso de fundo") or o.name.endswith(" site") or "site" in o.name.split())
+    rng = np.random.default_rng(7); P, C = [], []
+    for v in H["vistas"]:
+        mw = R @ Matrix.Translation(Vector(v["p"])) @ Euler((0, float(v["giro"]), 0)).to_matrix().to_4x4() @ Euler((max(-1.55, min(1.55, float(v["olhar"]))), 0, 0)).to_matrix().to_4x4()
+        c = mw.translation.copy(); ok, h, nor, _, o, _ = sc.ray_cast(dg, c, Vector((0, 0, -1)), distance=6)
+        if not ok or not gramado(o): continue  # dentro do prédio, no alto ou sobre piso: sem capim
+        f = mw.to_3x3() @ Vector((0, 0, -1)); f.z = 0
+        if f.length < .05: continue
+        f.normalize(); passo = .5
+        for gx in np.arange(-25, 25, passo):
+            for gy in np.arange(-6, 25, passo):
+                q = c + f * gy + Vector((-f.y, f.x, 0)) * gx; d = (q - c).length
+                if d > 25: continue
+                ok, h, nor, _, o, _ = sc.ray_cast(dg, Vector((q.x, q.y, c.z + 2)), Vector((0, 0, -1)), distance=12)
+                if not ok or not gramado(o) or nor.z < .8: continue
+                n = int(passo * passo * (1500 if d < 5 else 550 if d < 11 else 160 if d < 18 else 50))
+                x = rng.uniform(-passo / 2, passo / 2, (n, 2)) + (h.x, h.y); alt = rng.uniform(.05, .13, n) * rng.choice([1, 1, 1, 1.6], n); ang = rng.uniform(0, 6.283, n); larg = rng.uniform(.004, .009, n)
+                inc = rng.uniform(.05, .45, n); dirx, diry = np.cos(ang + 1.3), np.sin(ang + 1.3)
+                b0 = np.stack([x[:, 0] - np.cos(ang) * larg, x[:, 1] - np.sin(ang) * larg, np.full(n, h.z - .005)], 1); b1 = np.stack([x[:, 0] + np.cos(ang) * larg, x[:, 1] + np.sin(ang) * larg, np.full(n, h.z - .005)], 1)
+                tp = np.stack([x[:, 0] + dirx * alt * inc, x[:, 1] + diry * alt * inc, h.z + alt], 1)
+                P.append(np.stack([b0, b1, tp], 1).reshape(-1, 3)); g = rng.uniform(.75, 1.2, n)[:, None]
+                C.append(np.stack([np.stack([6 * g[:, 0], 13 * g[:, 0], 3 * g[:, 0]], 1)] * 2 + [np.stack([20 * g[:, 0], 36 * g[:, 0], 9 * g[:, 0]], 1)], 1).reshape(-1, 3))
+    if not P: return 0
+    P = np.concatenate(P); C = np.concatenate(C); I = np.arange(len(P))
+    m, t, b, N, K = novo("capim"); a = N("ShaderNodeVertexColor"); a.layer_name = "Cor"; K(a.outputs[0], b.inputs["Base Color"]); b.inputs["Roughness"].default_value = .6
+    o = t.nodes["Material Output"]; tr = N("ShaderNodeBsdfTranslucent"); K(a.outputs[0], tr.inputs[0]); mx = N("ShaderNodeMixShader"); mx.inputs[0].default_value = .35; K(b.outputs[0], mx.inputs[1]); K(tr.outputs[0], mx.inputs[2]); K(mx.outputs[0], o.inputs[0])
+    malha("capim", P, I, [m], np.clip(C, 0, 255)); return len(P) // 3
 try: aviso("árvores:", plantar())
 except Exception as e: aviso("árvores: nenhuma,", e)  # elas não podem impedir a imagem
+try: aviso("capim:", capim())
+except Exception as e: aviso("capim: nenhum,", e)
 
 # ---- luminárias: as do modelo acendem; onde não há nenhuma à vista, linhas de luz rentes ao teto, em volta dos pontos de vista.
 # Só iluminam para baixo: rentes ao teto e à parede, para os outros lados fariam manchas brancas.
