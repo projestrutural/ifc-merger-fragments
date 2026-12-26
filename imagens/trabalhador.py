@@ -680,7 +680,8 @@ def trabalhar():
         fez = False
         try: aplicar_depois()
         except Exception as e: anotar("aviso", f"A configuração guardada não foi aplicada: {e}")
-        if preenchido():
+        tentar_atualizar()
+        if preenchido() and not ATUALIZAR["pedida"]:
             try:
                 n = nuvem()
                 if PAINEL and (largados or time.time() - solto > 60): soltar(n, largados); solto = time.time()
@@ -725,17 +726,49 @@ def atual(media):
 def computadores():
     ha = time.time() - COMPS["visto"]; return [{**c, "visto": c["visto"] + ha, "informou": None if c.get("informou") is None else c["informou"] + ha} for c in COMPS["lista"]] if COMPS["visto"] else []
 # ---------------------------------------------------------------- versão
-PROGRAMA = ("trabalhador.py", "render.py", "montar.py", "painel.html", "iniciar.bat", "achar-blender.ps1")  # scripts/copy-assets.mjs faz a mesma conta para o site
+PROGRAMA = ("trabalhador.py", "render.py", "montar.py", "painel.html", "achar-blender.ps1")  # scripts/copy-assets.mjs faz a mesma conta para o site. Sem o iniciar.bat: ele está rodando e não é trocado pela atualização
+def versao_de(ler):
+    h = hashlib.sha256()
+    for a in PROGRAMA: h.update(a.encode() + b"\0" + (ler(a) or b"").replace(b"\r", b"") + b"\0")
+    return h.hexdigest()[:12]
 def minha_versao():
     """Um código dos arquivos do programa: muda quando qualquer um deles muda. Sem o \r, para não depender de como o Windows guardou as linhas."""
-    h = hashlib.sha256()
-    for a in PROGRAMA:
+    def ler(a):
         try:
-            with open(os.path.join(AQUI, a), "rb") as f: b = f.read().replace(b"\r", b"")
-        except OSError: b = b""
-        h.update(a.encode() + b"\0" + b + b"\0")
-    return h.hexdigest()[:12]
-VERSAO = minha_versao(); NOVA = {"versao": "", "data": "", "zip": "", "erro": ""}
+            with open(os.path.join(AQUI, a), "rb") as f: return f.read()
+        except OSError: return b""
+    return versao_de(ler)
+VERSAO = minha_versao(); NOVA = {"versao": "", "data": "", "zip": "", "erro": ""}; ATUALIZAR = {"pedida": False, "erro": ""}
+def atualizar():
+    """Baixa a versão nova do site, confere que é a anunciada, troca os arquivos do programa (o config.json e o iniciar.bat ficam) e fecha.
+    O iniciar.bat abre a Central de novo sozinho, em cerca de 30 segundos, sem abrir outra janela."""
+    import io, zipfile
+    url = NOVA["zip"]
+    if not url or not NOVA["versao"]: raise ValueError("Não há versão nova para baixar.")
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"Cache-Control": "no-cache"}), timeout=120) as r: z = zipfile.ZipFile(io.BytesIO(r.read()))
+    novos = {}
+    for i in z.infolist():
+        nome = i.filename.split("/", 1)[1] if "/" in i.filename else i.filename
+        if not nome or i.is_dir() or "/" in nome or "\\" in nome or nome in ("config.json", "iniciar.bat") or not re.fullmatch(r"[\w.-]+", nome): continue  # só arquivos soltos da pasta; as senhas e o que está rodando ficam
+        novos[nome] = z.read(i)
+    if versao_de(novos.get) != NOVA["versao"]: raise ValueError("O arquivo baixado não é a versão anunciada; tente de novo mais tarde.")
+    for nome, b in novos.items():
+        a = os.path.join(AQUI, nome)
+        try:
+            with open(a, "rb") as f:
+                if f.read() == b: continue
+        except OSError: pass
+        t = a + ".novo"
+        with open(t, "wb") as f: f.write(b)
+        os.replace(t, a)
+    anotar("aviso", f"Central atualizada para a versão de {NOVA['data'] or NOVA['versao']}. Abrindo de novo…")
+    sys.stdout.flush(); threading.Timer(1.5, lambda: os._exit(0)).start()  # dá tempo de o painel receber a resposta
+def tentar_atualizar():
+    """Na hora certa: sem pedido em andamento e sem ninguém trocando a pasta."""
+    if not ATUALIZAR["pedida"] or AGORA: return
+    with MUDANDO:
+        try: atualizar(); ATUALIZAR["pedida"] = False
+        except Exception as e: ATUALIZAR.update(pedida=False, erro=str(e)[:300]); anotar("aviso", f"A atualização não deu certo: {e}")
 def procurar_versao():
     """De 6 em 6 horas vê no site se há uma Central mais nova. "atualizacoes": "" no config.json desliga."""
     url = CF.get("atualizacoes", "https://projestrutural.github.io/ifc-merger-fragments/central/versao.json")
@@ -767,7 +800,7 @@ def estado():
         c = {"hoje": contas(hoje), "7": contas(agora - 7 * 86400), "30": g, "tudo": contas(0)}; hist = HISTORICO[-400:][::-1]
     fila = [p for p in pedidos if p.get("estado") == "fila"]; livre = shutil.disk_usage(PASTA).free; livre = livre if livre < 5e14 else None  # discos de nuvem dizem um tamanho sem sentido
     return {"agora": agora, "placa": PLACA, "pausa": PAUSA.is_set(), "atual": at, "pedidos": pedidos, "contas": c, "dias": dias, "atividade": hist, "espera": (sum(int(p["vistas"]) for p in fila) * media + (at["falta"] or 0 if at else 0)) if media else None,
-            "servidor": {"visto": LISTA["visto"], "erro": LISTA["erro"], "velho": LISTA["velho"]}, "computadores": computadores(), "versao": VERSAO, "ultima": NOVA["versao"] or VERSAO, "nova": dict(NOVA) if NOVA["versao"] and NOVA["versao"] != VERSAO else None, "sem_computadores": COMPS["velho"], "dupla": time.time() - COMPS["dupla"] < 120, "configurado": preenchido(), "livre": livre, "guardar_dias": CF.get("guardar_dias", 30), "sem_pasta": SEM_PASTA, "depois": [*(CF.get("depois") or {})], "pasta_depois": (CF.get("depois") or {}).get("pasta"), "pasta": PASTA, "windows": os.name == "nt"}
+            "servidor": {"visto": LISTA["visto"], "erro": LISTA["erro"], "velho": LISTA["velho"]}, "computadores": computadores(), "versao": VERSAO, "ultima": NOVA["versao"] or VERSAO, "nova": dict(NOVA) if NOVA["versao"] and NOVA["versao"] != VERSAO else None, "atualizar": dict(ATUALIZAR), "sem_computadores": COMPS["velho"], "dupla": time.time() - COMPS["dupla"] < 120, "configurado": preenchido(), "livre": livre, "guardar_dias": CF.get("guardar_dias", 30), "sem_pasta": SEM_PASTA, "depois": [*(CF.get("depois") or {})], "pasta_depois": (CF.get("depois") or {}).get("pasta"), "pasta": PASTA, "windows": os.name == "nt"}
 CAMPOS = {"conta": ("email",), "email": ("servidor", "porta", "usuario", "remetente", "responder", "avisar", "capturas"), "": ("amostras", "clarear", "placa", "largura_maxima", "guardar_dias", "garantir_contratada")}
 def mostrar_config():
     r = {"conta": {k: CF["conta"].get(k, "") for k in CAMPOS["conta"]}, "email": {k: CF["email"].get(k, CF["conta"].get("email", "") if k == "capturas" else "") for k in CAMPOS["email"]}, **{k: CF.get(k, {"guardar_dias": 30, "largura_maxima": 3840, "placa": "auto", "garantir_contratada": True}.get(k, 0)) for k in CAMPOS[""]}}
@@ -859,6 +892,9 @@ def agir(m):
         if not nuvem().rpc("comandar_computador", p_id=pc, p_comando=cmd): raise ValueError("Esse computador não foi encontrado.")
         for c in COMPS["lista"]:
             if c.get("id") == pc: c["comando"] = cmd  # aparece já, antes da próxima leitura
+    elif a == "atualizar":  # agora, ou assim que o pedido em andamento terminar
+        ATUALIZAR.update(pedida=True, erro=""); ACORDA.set()
+        if not AGORA: threading.Thread(target=tentar_atualizar, daemon=True).start()
     elif a == "abrir_pasta":
         d = pasta(id_) if id_ else PASTA
         if os.name == "nt" and os.path.isdir(d): os.startfile(d)
