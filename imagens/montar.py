@@ -4,9 +4,10 @@ import json, math, os, shutil, sys
 import bpy, numpy as np
 
 def tamanho(largura, quadro=16 / 9):
-    """Largura e altura no formato da tela de quem fotografou, com o mesmo trabalho de uma imagem 16 por 9 e o lado maior até `largura`."""
-    q = max(.3, min(3.5, float(quadro or 16 / 9))); w = min(largura, math.sqrt(largura * largura * 9 / 16 * q)); h = w / q
-    if h > largura: w, h = largura * q, largura
+    """Largura e altura no formato da tela de quem fotografou. `largura` é a de uma imagem 16:9 (1920, 3840...): o lado menor fica com largura × 9/16
+    (1080, 2160...) e o outro acompanha a proporção da imagem, deitada ou em pé. Assim "4K" é 3840 × 2160 deitada e 2160 × 3840 em pé."""
+    q = max(.3, min(3.5, float(quadro or 16 / 9))); menor = largura * 9 / 16
+    w, h = (menor * q, menor) if q >= 1 else (menor, menor / q)
     return max(16, int(w / 2 + .5) * 2), max(16, int(h / 2 + .5) * 2)
 def limpa(base, destino):
     """A imagem sem a legenda de ninguém, para outros pedidos da mesma vista."""
