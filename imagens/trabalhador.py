@@ -393,6 +393,7 @@ def previas(cena, saida):
 # ---------------------------------------------------------------- o cálculo
 AGORA = None; PAUSA = threading.Event(); ACORDA = threading.Event(); PLACA = ""; PROCESSO = None
 class Cancelado(Exception): pass
+class ParaAtualizar(Exception): pass  # parou depois da imagem em cálculo para a Central se atualizar
 def blender():
     b = CF.get("blender")
     if b: return [b]
@@ -433,11 +434,29 @@ def calcular(p, n):
     if not ficha(p["id"]).get("capturas"):
         try: assinar(p, fotos(p["id"], "previa"), "Captura de tela do modelo 3D"); capturas(p, fotos(p["id"], "previa")); ficha(p["id"], capturas=True)
         except Exception as e: diga("  As capturas não foram enviadas:", e)
-    [insistir(lambda f=f: os.remove(f)) for f in fotos(p["id"]) if os.path.dirname(f) == d]; ficha(p["id"], tempos={}); AGORA["etapa"] = "montando"; largura = largura_de(p); reuso = {int(x["n"]): (x["de"], int(x["m"])) for x in p.get("reuso") or [] if re.fullmatch(r"[0-9a-f]{32}", str(x["de"]))}  # apaga só as deste computador
+    AGORA["etapa"] = "montando"; largura = largura_de(p); reuso = {int(x["n"]): (x["de"], int(x["m"])) for x in p.get("reuso") or [] if re.fullmatch(r"[0-9a-f]{32}", str(x["de"]))}
+    # as que ficaram prontas numa vez anterior (a Central parou para se atualizar, desligou ou falhou depois) são aproveitadas, deste ou de outro computador
+    f0 = ficha(p["id"]); t0 = f0.get("tempos") or {}; feitas = {}
+    if int(f0.get("feita") or 0) == int(largura):
+        for a in fotos(p["id"]):
+            k = int(re.search(r"-(\d+)\.jpg$", a)[1])
+            if str(k) in t0 and k not in reuso and k <= int(p["vistas"]): feitas[k] = a
+    [insistir(lambda f=f: os.remove(f)) for f in fotos(p["id"]) if os.path.dirname(f) == d and int(re.search(r"-(\d+)\.jpg$", f)[1]) not in feitas]  # apaga só as deste computador
+    for k, a in feitas.items():
+        if os.path.dirname(a) != d:
+            for x in (f"limpa-{k}.jpg", f"mini-{k}.jpg", f"imagem-{k}.jpg"):
+                o = os.path.join(os.path.dirname(a), x)
+                if os.path.exists(o):
+                    with open(o, "rb") as h: gravar(os.path.join(d, x), h.read())
+    AGORA["tempos"] = {str(k): t0[str(k)] for k in feitas}; ficha(p["id"], tempos=dict(AGORA["tempos"]))
+    if feitas: anotar("aviso", f"{len(feitas)} de {p['vistas']} imagens já tinham ficado prontas antes e foram aproveitadas", p)
     if reuso: aproveitar(p, n, reuso, largura)
-    novas = [k for k in range(1, int(p["vistas"]) + 1) if k not in reuso]
+    novas = [k for k in range(1, int(p["vistas"]) + 1) if k not in reuso and k not in feitas]
     parcial(p)  # as aproveitadas de outro pedido já contam
-    if novas: renderizar(p, cena, d, largura, novas, perguntar=reservar(n, p), pronta=lambda k: parcial(p)); esperar_ajuda(p, n, cena, d, largura)
+    if novas:
+        renderizar(p, cena, d, largura, novas, perguntar=reservar(n, p), pronta=lambda k: parcial(p))
+        if ATUALIZAR["pedida"]: raise ParaAtualizar()
+        esperar_ajuda(p, n, cena, d, largura)
     if PARCIAL.get(p["id"]): PARCIAL.pop(p["id"]).join(600)  # o e-mail das primeiras termina antes de assinar todas de novo
     l = fotos(p["id"])
     if len(l) != int(p["vistas"]): raise RuntimeError(f"saíram {len(l)} de {p['vistas']} imagens")
@@ -464,6 +483,7 @@ def aproveitar(p, n, reuso, largura):
 def reservar(n, p):
     """Antes de cada imagem, o dono do pedido a reserva: a que outro computador já pegou para ajudar fica com ele."""
     def f(k):
+        if ATUALIZAR["pedida"]: return "fim"  # a Central vai se atualizar: termina a imagem que estava calculando e para
         try: return "sim" if n.rpc("reservar_vista", p_id=p["id"], p_n=k) else "nao"
         except Exception as e:
             if getattr(e, "codigo", 0) != 404: diga("  Sem reservar a imagem no servidor; calculando assim mesmo:", e)
@@ -513,6 +533,7 @@ def esperar_ajuda(p, n, cena, d, largura):
     total = int(p["vistas"]); falhas = 0
     while True:
         if AGORA["parar"]: raise Cancelado()
+        if ATUALIZAR["pedida"]: raise ParaAtualizar()
         try: partes = {int(x["n"]): x for x in n.rpc("partes_imagens", p_id=p["id"])}; falhas = 0
         except Exception as e:
             if getattr(e, "codigo", 0) == 404: partes = {}  # banco sem a base_16: ninguém ajudou
@@ -567,7 +588,7 @@ def ajudar(n):
     anotar("aviso", f"Ajudando {p.get('dono') or 'outro computador'} no pedido dele, a partir da imagem {k0} de {p['vistas']}", p)
     def pergunta(k):
         if k == k0: return "sim"
-        if PAUSA.is_set() or fila_esperando(): return "fim"  # a fila vem antes
+        if PAUSA.is_set() or fila_esperando() or ATUALIZAR["pedida"]: return "fim"  # a fila vem antes; e a atualização
         try: ok = (n.rpc("ajudar_imagens", p_id=p["id"], p_n=k) or {}).get("pedido") is not None
         except Exception: return "fim"
         if ok: minhas[k] = False; AGORA["imagem"] = k; return "sim"
@@ -642,6 +663,10 @@ def fazer(n, p, t0):
         enviar_plateia(p, l)
     except Cancelado:
         ficha(p["id"], estado="falhou", erro="Cancelado no painel", fim=time.time()); anotar("cancelado", "Pedido cancelado", p)
+    except ParaAtualizar:  # volta para a fila sem gastar tentativa; as imagens prontas ficam e são aproveitadas por quem pegar o pedido
+        try: n.rpc("refazer_imagens", p_id=p["id"])
+        except Exception as e: diga("  O pedido não voltou para a fila agora:", e)  # volta quando a Central abrir de novo
+        ficha(p["id"], estado="fila"); anotar("aviso", f"Pedido devolvido à fila com {len(AGORA['tempos'])} de {p['vistas']} imagens prontas, para a Central se atualizar; elas serão aproveitadas", p)
     except Exception as e:
         fim = devolver(n, p["id"], str(e)); ficha(p["id"], estado=fim or "falhou", erro=str(e)[:500], fim=time.time()); anotar("falha", f"Falhou: {e}", p, final=fim != "fila")
         if fim == "falhou" and CF["email"].get("avisar"):
@@ -817,7 +842,7 @@ def consultar_versao():
         with urllib.request.urlopen(urllib.request.Request(f"{url}{'&' if '?' in url else '?'}t={int(time.time())}", headers={"Cache-Control": "no-cache"}), timeout=30) as r: d = json.load(r)
         NOVA.update(visto=time.time(), versao=str(d.get("versao", ""))[:40], data=str(d.get("data", ""))[:40], zip=urllib.parse.urljoin(url, str(d["zip"])) if d.get("zip") else "", erro="")
         if CF.get("atualizar_sozinho") and NOVA["versao"] != VERSAO and NOVA["zip"] and not ATUALIZAR["pedida"] and NOVA["versao"] != ATUALIZAR.get("falhou"):  # sem perguntar: o laço de trabalho atualiza entre um pedido e outro
-            ATUALIZAR.update(pedida=True, erro=""); ACORDA.set(); anotar("aviso", f"Versão nova da Central ({NOVA['data'] or NOVA['versao']}): atualiza assim que estiver livre")
+            ATUALIZAR.update(pedida=True, erro=""); ACORDA.set(); anotar("aviso", f"Versão nova da Central ({NOVA['data'] or NOVA['versao']}): atualiza assim que terminar a imagem em cálculo")
     except Exception as e: NOVA.update(erro=str(e)[:200], visto=time.time())
 def procurar_versao():
     """Vê no site se há uma Central mais nova (a cada 10 minutos até 05/01/2027, depois a cada hora, ou o que estiver nas Configurações). "atualizacoes": "" no config.json desliga."""
@@ -947,7 +972,7 @@ def agir(m):
         if not URL_VERSAO(): raise ValueError("A consulta está desligada (\"atualizacoes\": \"\" no config.json).")
         consultar_versao()
         if NOVA["erro"] and not NOVA["versao"]: raise ValueError(f"O site não respondeu: {NOVA['erro']}")
-    elif a == "atualizar":  # agora, ou assim que o pedido em andamento terminar
+    elif a == "atualizar":  # agora, ou assim que a imagem em cálculo terminar (o pedido volta para a fila)
         ATUALIZAR.update(pedida=True, erro=""); ACORDA.set()
         if not AGORA: threading.Thread(target=tentar_atualizar, daemon=True).start()
     elif a == "abrir_pasta":
