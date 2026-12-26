@@ -289,6 +289,14 @@ do $$ declare id text := teste.g('aj'); r jsonb; begin perform teste.sou('pc@e')
   perform teste.sou('pc@e'); r := public.partes_imagens(id); perform teste.ok(jsonb_array_length(r) = 3 and r->2->>'n' = '4' and r->2->>'estado' = 'pronta' and r->2->>'tamanho' = '1234' and r->2->>'computador' = 'PC 2' and not (r->2->>'eu')::boolean, 'o dono vê a imagem pronta de quem ajudou');
   perform teste.ok(public.reservar_vista(id, 3), 'a imagem devolvida volta para o dono'); perform teste.ok(public.liberar_vista(id, 4) and (public.partes_imagens(id)->3->>'eu')::boolean, 'e ele assume a de quem parou');
   perform teste.ok(public.terminar_imagens(id, true) = 'pronto' and public.partes_imagens(id) = '[]', 'pedido pronto: as reservas acabam'); end $$;
+-- pausar outro computador (base_17)
+select teste.sou('conta@e'); select teste.nega('select public.comandar_computador(gen_random_uuid(), ''pausar'')', 'PT403', 'conta comum não pausa computador');
+select teste.sou('pc@e'); select teste.nega('select public.comandar_computador(gen_random_uuid(), ''sumir'')', 'PT400', 'comando desconhecido é recusado');
+do $$ declare r jsonb; b uuid; begin perform teste.sou('pc@e'); r := public.informar_andamento('{"maquina":"A"}'); select (x->>'id')::uuid into b from jsonb_array_elements(r->'computadores') x where x->>'nome' = 'PC 2';
+  perform teste.ok(public.comandar_computador(b, 'pausar'), 'um computador pede para o outro pausar');
+  perform teste.ok((select x->>'comando' from jsonb_array_elements(public.informar_andamento('{"maquina":"A"}')->'computadores') x where x->>'nome' = 'PC 2') = 'pausar' and public.informar_andamento('{"maquina":"A"}')->'comando' = 'null', 'o pedido aparece no quadro, mas não é para quem pediu');
+  perform teste.sou('pc2@e'); r := public.informar_andamento('{"maquina":"C"}'); perform teste.ok(r->'comando'->>'acao' = 'pausar' and r->'comando'->>'de' = 'Escritório', 'o outro recebe o pedido e sabe de quem veio');
+  perform teste.ok(public.informar_andamento('{"maquina":"C"}')->'comando' = 'null', 'e só uma vez'); end $$;
 reset role; delete from auth.users where email = 'pc2@e'; set role authenticated;
 select teste.sou('ana@e'); select teste.ok(public.minha_conta()->'imagensEnvios'->>'limite' is null, 'a equipe não tem limite'); select teste.nega('select merger.envios_de(auth.uid())', '42501', 'a contagem não é chamada direto');
 reset role; delete from merger.pedidos; delete from storage.objects where bucket_id = 'imagens'; set role authenticated;
