@@ -226,7 +226,8 @@ async function config() {
 // ---- recursos Premium: o que cada conta pode. Cada chave, número ou escolha vale assim que muda (fica anotado no histórico, com o nome deste computador).
 const PR = { busca: "", d: null, t: 0, diz: {} };
 // Resoluções: o número é a altura da imagem 16:9; a largura guardada na conta é a altura × 16/9 (o que o cálculo usa).
-const PR_RES = [["Muito baixa", 640], ["Baixa", 800], ["HD", 960], ["FULL HD", 1080], ["FULL HD+", 1280], ["QHD 2K", 1440], ["4K", 2160]].map(([n, a]) => ({ n, a, w: Math.round(a * 16 / 9) }));
+const PR_RES = [...[["Muito baixa", 640], ["Baixa", 800], ["HD", 960], ["FULL HD", 1080], ["FULL HD+", 1280], ["QHD 2K", 1440], ["4K", 2160]].map(([n, a]) => ({ n, a, w: Math.round(a * 16 / 9) })),
+  { n: "SUPERWIDE", a: 1440, w: 5120 }];  // SUPERWIDE: 5120 × 1440 (32:9), formato fixo
 const prRes = (w, padrao) => { const r = PR_RES.find((x) => x.w === Number(w)); return r ? `${r.n} (${r.w} × ${r.a})` : `${w} px${padrao ? "" : " (antiga)"}`; };
 const prOpcoes = (v, vazio) => [...(vazio ? [["", vazio]] : []), ...PR_RES.map((r) => [String(r.w), r.n]), ...(v && !PR_RES.some((r) => r.w === Number(v)) ? [[String(v), `${v} px`]] : [])];
 const prMedida = (w) => { const r = PR_RES.find((x) => x.w === Number(w)); return h("div", { className: "cinza mini" }, r ? `${r.w} × ${r.a}` : `${w} px`); };

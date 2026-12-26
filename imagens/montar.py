@@ -6,7 +6,9 @@ import bpy, numpy as np
 def tamanho(largura, quadro=16 / 9):
     """Largura e altura no formato da tela de quem fotografou. `largura` é a de uma imagem 16:9 (1920, 3840...): o lado menor fica com largura × 9/16
     (1080, 2160...) e o outro acompanha a proporção da imagem, deitada ou em pé. Assim "4K" é 3840 × 2160 deitada e 2160 × 3840 em pé."""
-    q = max(.3, min(3.5, float(quadro or 16 / 9))); menor = largura * 9 / 16
+    q = max(.3, min(3.5, float(quadro or 16 / 9)))
+    if largura >= 5120: return 5120, 1440  # SUPERWIDE: sempre deitada, 32:9, mesmo de uma captura em pé; a câmera mantém a altura do que foi visto e abre para os lados
+    menor = largura * 9 / 16
     w, h = (menor * q, menor) if q >= 1 else (menor, menor / q)
     return max(16, int(w / 2 + .5) * 2), max(16, int(h / 2 + .5) * 2)
 def limpa(base, destino):
@@ -27,7 +29,7 @@ def esticar(m, n, eixo):
     x = np.clip((np.arange(n) + .5) * m.shape[eixo] / n - .5, 0, m.shape[eixo] - 1); i = np.floor(x).astype(int); k = (x - i).astype(np.float32).reshape((-1, 1, 1) if eixo == 0 else (1, -1, 1)); return np.take(m, i, eixo) * (1 - k) + np.take(m, np.minimum(i + 1, m.shape[eixo] - 1), eixo) * k
 def marcar(a, destino, forca=.5):
     import base64
-    h, w = a.shape[:2]; u = w / (2560 if w >= h else 1440); p = destino + ".marca.png"; open(p, "wb").write(base64.b64decode(MARCA)); m = abrir(p); os.remove(p)
+    h, w = a.shape[:2]; u = min(w, h) / 1440; p = destino + ".marca.png"; open(p, "wb").write(base64.b64decode(MARCA)); m = abrir(p); os.remove(p)
     mh = max(8, round(m.shape[0] / 2 * u)); mw = max(8, round(m.shape[1] / 2 * u)); m = esticar(esticar(m, mh, 0), mw, 1)
     x0 = w - round(40 * u) - mw; y0 = round(4 * u)  # as linhas da imagem começam embaixo
     if x0 < 0 or y0 + mh > h: return
@@ -39,7 +41,14 @@ def legendar(base, png, destino, tirar=True, marca=True):
     h, w = a.shape[:2]
     if png:
         p = destino + ".legenda.png"; open(p, "wb").write(png); c = abrir(p); os.remove(p); c[:, :, :3] *= c[:, :, 3:]
-        c = esticar(esticar(c, h, 0), w, 1); a[:, :, :3] = a[:, :, :3] * (1 - c[:, :, 3:]) + c[:, :, :3]
+        ch, cw = c.shape[:2]
+        if abs(cw / ch - w / h) < .03: c = esticar(esticar(c, h, 0), w, 1)
+        else:  # outro formato (SUPERWIDE): a legenda não estica; cada metade fica na sua ponta (nome e pavimento de um lado, minimapa do outro)
+            k = min(w / cw, h / ch); nh, nw = max(1, round(ch * k)), max(1, round(cw * k)); c = esticar(esticar(c, nh, 0), nw, 1); z = np.zeros((h, w, 4), np.float32)
+            if w / h > cw / ch: m = nw // 2; z[h - nh:, :m] = c[:, :m]; z[h - nh:, w - (nw - m):] = c[:, m:]  # linhas de baixo para cima: a legenda fica embaixo
+            else: m = nh // 2; z[:m, w - nw:] = c[:m]; z[h - (nh - m):, w - nw:] = c[m:]
+            c = z
+        a[:, :, :3] = a[:, :, :3] * (1 - c[:, :, 3:]) + c[:, :, :3]
     if marca: marcar(a, destino)
     a[:, :, 3] = 1
     im = bpy.data.images.new("pronta", w, h); im.colorspace_settings.name = "Non-Color"; im.pixels.foreach_set(a.ravel()); im.file_format = "JPEG"; im.save(filepath=destino, quality=95); bpy.data.images.remove(im)

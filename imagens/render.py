@@ -776,7 +776,7 @@ if CF.get("placa", "auto") != "cpu":
         if l:
             for x in pr.devices: x.use = x.type == tipo
             cy.device = "GPU"; placa = f"{l[0].name} ({tipo})"; break
-aviso("cálculo:", placa or "processador"); amostras = int(os.environ.get("IMAGENS_AMOSTRAS") or CF.get("amostras") or (160 if placa else 48)); limiar = float(os.environ.get("IMAGENS_LIMIAR") or (.02 if placa else .04)); aviso("qualidade:", amostras, limiar); largura = max(640, min(3840, int(_a[3] if len(_a) > 3 else CF.get("largura") or 1920))) // 16 * 16  # quem ajuda recebe as amostras e o limiar do dono do pedido
+aviso("cálculo:", placa or "processador"); amostras = int(os.environ.get("IMAGENS_AMOSTRAS") or CF.get("amostras") or (160 if placa else 48)); limiar = float(os.environ.get("IMAGENS_LIMIAR") or (.02 if placa else .04)); aviso("qualidade:", amostras, limiar); largura = int(_a[3] if len(_a) > 3 else CF.get("largura") or 1920); largura = 5120 if largura >= 5120 else max(640, min(3840, largura))  # 5120: SUPERWIDE (montar.tamanho)  # quem ajuda recebe as amostras e o limiar do dono do pedido
 sc.view_settings.view_transform = "AgX"
 try: sc.view_settings.look = "AgX - Medium High Contrast"
 except TypeError: pass
@@ -815,7 +815,7 @@ for n, v in (reversed if os.environ.get("IMAGENS_ORDEM") == "desc" else iter)(li
     so.rotation_euler = s.to_track_quat("Z", "Y").to_euler(); sol.energy = 9 * min(1, alto / .35 + .15); ve.inputs[1].default_value = .22
     if hasattr(ceu, "sun_elevation"): ceu.sun_elevation = alto; ceu.sun_rotation = math.atan2(s.x, s.y)
     if CEU: CEU["mapa"].inputs["Rotation"].default_value = (0, 0, CEU["az"] - math.atan2(s.y, s.x))  # o lado claro do céu da foto do lado do sol
-    cam.matrix_world = R @ Matrix.Translation(Vector(v["p"])) @ Euler((0, float(v["giro"]), 0)).to_matrix().to_4x4() @ Euler((max(-1.55, min(1.55, float(v["olhar"]))), 0, 0)).to_matrix().to_4x4(); co.angle = math.radians(max(15, min(80, float(v["campo"]))))
+    cam.matrix_world = R @ Matrix.Translation(Vector(v["p"])) @ Euler((0, float(v["giro"]), 0)).to_matrix().to_4x4() @ Euler((max(-1.55, min(1.55, float(v["olhar"]))), 0, 0)).to_matrix().to_4x4(); co.angle = math.radians(max(15, min(80, float(v["campo"])))) if largura < 5120 else min(math.radians(max(15, min(80, float(v["campo"])))), 2 * math.atan(math.tan(math.radians(60)) * 9 / 32))  # SUPERWIDE: mesma altura do que foi visto, aberta para os lados até 120° (mais que isso deforma)
     arrumar(v); raio(v)
     for i, l in telas.items():
         for x in l: x.hide_render = i != n
