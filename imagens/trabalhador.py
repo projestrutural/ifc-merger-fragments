@@ -99,10 +99,26 @@ def partes(fotos, limite=17_000_000):
         if l[-1] and soma + t > limite: l.append([]); soma = 0
         l[-1].append(f); soma += t
     return l
-def enviar(p, fotos):
+def enviar(p, fotos, modo=None):
+    """modo: ("primeiras", total do pedido) no e-mail das primeiras imagens; ("resto", quantas já foram) no das que faltavam."""
     l = partes(fotos)
     with correio() as s:
-        for k, q in enumerate(l): s.send_message(carta(p, q, len(fotos), f" ({k + 1} de {len(l)})" if len(l) > 1 else ""))
+        for k, q in enumerate(l): s.send_message(carta(p, q, len(fotos), f" ({k + 1} de {len(l)})" if len(l) > 1 else "", modo))
+PARCIAL = {}  # pedido -> envio das primeiras imagens, em andamento
+def parcial(p):
+    """Com as primeiras imagens prontas ("enviar_primeiras" nas Configurações; 0 desliga), quem pediu já as recebe; as outras vão num segundo e-mail."""
+    n = int(CF.get("enviar_primeiras", 3) or 0); total = int(p["vistas"]); d = pasta(p["id"])
+    if n <= 0 or total <= n or p["id"] in PARCIAL: return
+    f = ficha(p["id"])
+    if f.get("parcial") or f.get("dono_recebeu"): return
+    l = [a for a in fotos(p["id"]) if os.path.dirname(a) == d]
+    if len(l) < n or len(l) >= total: return  # todas prontas: vão juntas no e-mail do fim
+    def mandar():
+        try:
+            assinar(p, l, "Imagem renderizada no Blender a partir do modelo 3D"); enviar(p, l, modo=("primeiras", total))
+            ficha(p["id"], parcial=[int(re.search(r"(\d+)\.jpg$", a)[1]) for a in l]); anotar("aviso", f"As primeiras {len(l)} imagens foram enviadas para {p['email']}; as outras {total - len(l)} vão quando ficarem prontas", p)
+        except Exception as e: anotar("aviso", f"As primeiras imagens não foram enviadas ({e}); vão todas juntas no fim", p)
+    PARCIAL[p["id"]] = th = threading.Thread(target=mandar, daemon=True); th.start()
 def enviar_plateia(p, fotos):
     """Visita guiada: quem assistiu com a conta recebe as mesmas imagens, uma mensagem para cada um, sem ver o endereço dos outros. Uma falha aqui não refaz o pedido."""
     feitos = ficha(p["id"]).get("plateia") or []; faltam = [e for e in p.get("tambem") or [] if e not in feitos and re.fullmatch(r"[^@\s<>\"]+@[^@\s<>\"]+", str(e))]
@@ -127,10 +143,16 @@ def capturas(p, fotos):
 def nome(p, n):
     """Nome do arquivo: a numeração segue de um pedido para o outro da mesma pessoa. Sem o número (banco antigo), o do pedido evita repetição."""
     return f"imagem-{int(p['primeira']) + n - 1:04d}" if p.get("primeira") else f"imagem-{p['id'][:6]}-{n}"
-def carta(p, fotos, total, parte=""):
+def carta(p, fotos, total, parte="", modo=None):
     c = CF["email"]; m = EmailMessage(); titulo = " ".join(str(p["titulo"]).split()); m["Subject"] = f"Imagens fotorrealistas: {titulo}, {nome(p, 1)}" + (f" a {nome(p, total).split('-')[-1]}" if total > 1 else "") + parte; m["From"] = c["remetente"]; m["To"] = p["email"]
+    if modo and modo[0] == "primeiras": m.replace_header("Subject", f"Imagens fotorrealistas: {titulo}, as primeiras {total} de {modo[1]}{parte}")
+    if modo and modo[0] == "resto": m.replace_header("Subject", f"Imagens fotorrealistas: {titulo}, {'a última' if total == 1 else f'as {total} restantes'}{parte}")
     if c.get("responder"): m["Reply-To"] = c["responder"]
-    link = f"{CF.get('aplicativo', 'https://projestrutural.github.io/ifc-merger-fragments/')}?v={p['link']}&tour=1" if p.get("link") else ""; n = total; frase = f"{'A imagem' if n == 1 else f'As {n} imagens'} de “{titulo}” {'ficou pronta' if n == 1 else 'ficaram prontas'}."; quais = f"Este é o e-mail{parte.replace('(', '').replace(')', '')}, com {len(fotos)} delas." if parte else "Ela está em anexo." if n == 1 else "Elas estão em anexo."; num = [int(re.search(r'(\d+)\.jpg$', f)[1]) for f in fotos]
+    link = f"{CF.get('aplicativo', 'https://projestrutural.github.io/ifc-merger-fragments/')}?v={p['link']}&tour=1" if p.get("link") else ""; n = total; frase = f"{'A imagem' if n == 1 else f'As {n} imagens'} de “{titulo}” {'ficou pronta' if n == 1 else 'ficaram prontas'}."
+    if modo and modo[0] == "primeiras": frase = f"As primeiras {n} de {modo[1]} imagens de “{titulo}” ficaram prontas e estão em anexo. As outras {modo[1] - n} irão em outro e-mail assim que ficarem prontas."
+    if modo and modo[0] == "resto": frase = f"{'A última imagem' if n == 1 else f'As {n} imagens restantes'} de “{titulo}” {'ficou pronta e está' if n == 1 else 'ficaram prontas e estão'} em anexo. As primeiras {modo[1]} foram enviadas antes."
+    quais = f"Este é o e-mail{parte.replace('(', '').replace(')', '')}, com {len(fotos)} delas." if parte else "Ela está em anexo." if n == 1 else "Elas estão em anexo."; num = [int(re.search(r'(\d+)\.jpg$', f)[1]) for f in fotos]
+    if modo and not parte: quais = ""  # a frase já diz que estão em anexo
     porque = "Você recebeu estas imagens porque participou da apresentação com a sua conta." if p.get("plateia") else ""
     m.set_content(f"Olá!\n\n{frase} {quais}\n" + (f"\n{porque}\n" if porque else "") + (f"\nVoltar ao Tour virtual: {link}\n" if link else "") + "\nImagens calculadas a partir do modelo 3D. Móveis, pessoas, luminárias e texturas são ilustrativos.\n")
     ids = [make_msgid() for _ in fotos]; E = html.escape
@@ -414,7 +436,9 @@ def calcular(p, n):
     [insistir(lambda f=f: os.remove(f)) for f in fotos(p["id"]) if os.path.dirname(f) == d]; ficha(p["id"], tempos={}); AGORA["etapa"] = "montando"; largura = largura_de(p); reuso = {int(x["n"]): (x["de"], int(x["m"])) for x in p.get("reuso") or [] if re.fullmatch(r"[0-9a-f]{32}", str(x["de"]))}  # apaga só as deste computador
     if reuso: aproveitar(p, n, reuso, largura)
     novas = [k for k in range(1, int(p["vistas"]) + 1) if k not in reuso]
-    if novas: renderizar(p, cena, d, largura, novas, perguntar=reservar(n, p)); esperar_ajuda(p, n, cena, d, largura)
+    parcial(p)  # as aproveitadas de outro pedido já contam
+    if novas: renderizar(p, cena, d, largura, novas, perguntar=reservar(n, p), pronta=lambda k: parcial(p)); esperar_ajuda(p, n, cena, d, largura)
+    if PARCIAL.get(p["id"]): PARCIAL.pop(p["id"]).join(600)  # o e-mail das primeiras termina antes de assinar todas de novo
     l = fotos(p["id"])
     if len(l) != int(p["vistas"]): raise RuntimeError(f"saíram {len(l)} de {p['vistas']} imagens")
     assinar(p, l, "Imagem renderizada no Blender a partir do modelo 3D"); open(os.path.join(d, "pronto"), "w").close(); return l
@@ -503,15 +527,15 @@ def esperar_ajuda(p, n, cena, d, largura):
                 if not x or x["eu"] or x["estado"] != "pronta" or not x.get("tamanho") or os.path.getsize(a) == int(x["tamanho"]): tem.add(k)  # a de outro só vale inteira
             except OSError: pass
         faltam = [k for k in range(1, total + 1) if k not in tem]
-        if not faltam:  # as de quem ajudou vêm para a pasta deste computador: o e-mail sai daqui, com os dados do pedido
-            for a in fotos(p["id"]):
-                if os.path.dirname(a) != d:
-                    k = re.search(r"-(\d+)\.jpg$", a)[1]
-                    for x in (f"limpa-{k}.jpg", f"mini-{k}.jpg", f"imagem-{k}.jpg"):
-                        o = os.path.join(os.path.dirname(a), x)
-                        if os.path.exists(o):
-                            with open(o, "rb") as h: gravar(os.path.join(d, x), h.read())
-            return
+        for a in fotos(p["id"]):  # as de quem ajudou vêm para a pasta deste computador assim que chegam inteiras: o e-mail sai daqui, com os dados do pedido
+            k = int(re.search(r"-(\d+)\.jpg$", a)[1])
+            if os.path.dirname(a) != d and k in tem:
+                for x in (f"limpa-{k}.jpg", f"mini-{k}.jpg", f"imagem-{k}.jpg"):
+                    o = os.path.join(os.path.dirname(a), x)
+                    if os.path.exists(o):
+                        with open(o, "rb") as h: gravar(os.path.join(d, x), h.read())
+        parcial(p)
+        if not faltam: return
         t = ficha(p["id"]).get("tempos") or {}; AGORA["tempos"].update({k: v for k, v in t.items() if int(k) in tem and k not in AGORA["tempos"]})
         assumir = []
         for k in faltam:
@@ -610,7 +634,11 @@ def fazer(n, p, t0):
     anotar("inicio", f"Começou: {p['vistas']} imagem(ns) para {p['email']}" + (f", tentativa {p['tentativa']}" if p["tentativa"] > 1 else ""), p)
     try:
         l = calcular(p, n); AGORA["etapa"] = "enviando"
-        if not ficha(p["id"]).get("dono_recebeu"): enviar(p, l); ficha(p["id"], dono_recebeu=True)
+        if not ficha(p["id"]).get("dono_recebeu"):
+            ja = set(ficha(p["id"]).get("parcial") or []); resto = [a for a in l if int(re.search(r"(\d+)\.jpg$", a)[1]) not in ja]
+            if not ja: enviar(p, l)
+            elif resto: enviar(p, resto, modo=("resto", len(ja)))  # as primeiras já foram
+            ficha(p["id"], dono_recebeu=True)
         enviar_plateia(p, l)
     except Cancelado:
         ficha(p["id"], estado="falhou", erro="Cancelado no painel", fim=time.time()); anotar("cancelado", "Pedido cancelado", p)
@@ -821,9 +849,9 @@ def estado():
     fila = [p for p in pedidos if p.get("estado") == "fila"]; livre = shutil.disk_usage(PASTA).free; livre = livre if livre < 5e14 else None  # discos de nuvem dizem um tamanho sem sentido
     return {"agora": agora, "placa": PLACA, "pausa": PAUSA.is_set(), "atual": at, "pedidos": pedidos, "contas": c, "dias": dias, "atividade": hist, "espera": (sum(int(p["vistas"]) for p in fila) * media + (at["falta"] or 0 if at else 0)) if media else None,
             "servidor": {"visto": LISTA["visto"], "erro": LISTA["erro"], "velho": LISTA["velho"]}, "computadores": computadores(), "versao": VERSAO, "ultima": NOVA["versao"] or VERSAO, "nova": dict(NOVA) if NOVA["versao"] and NOVA["versao"] != VERSAO else None, "atualizar": dict(ATUALIZAR), "sem_computadores": COMPS["velho"], "dupla": time.time() - COMPS["dupla"] < 120, "configurado": preenchido(), "livre": livre, "guardar_dias": CF.get("guardar_dias", 30), "sem_pasta": SEM_PASTA, "depois": [*(CF.get("depois") or {})], "pasta_depois": (CF.get("depois") or {}).get("pasta"), "pasta": PASTA, "windows": os.name == "nt"}
-CAMPOS = {"conta": ("email",), "email": ("servidor", "porta", "usuario", "remetente", "responder", "avisar", "capturas"), "": ("amostras", "clarear", "placa", "largura_maxima", "guardar_dias", "garantir_contratada", "atualizar_sozinho", "intervalo_atualizacao")}
+CAMPOS = {"conta": ("email",), "email": ("servidor", "porta", "usuario", "remetente", "responder", "avisar", "capturas"), "": ("amostras", "clarear", "placa", "largura_maxima", "guardar_dias", "garantir_contratada", "atualizar_sozinho", "intervalo_atualizacao", "enviar_primeiras")}
 def mostrar_config():
-    r = {"conta": {k: CF["conta"].get(k, "") for k in CAMPOS["conta"]}, "email": {k: CF["email"].get(k, "") for k in CAMPOS["email"]}, **{k: CF.get(k, {"guardar_dias": 30, "largura_maxima": 3840, "placa": "auto", "garantir_contratada": True, "atualizar_sozinho": False, "intervalo_atualizacao": 0}.get(k, 0)) for k in CAMPOS[""]}}
+    r = {"conta": {k: CF["conta"].get(k, "") for k in CAMPOS["conta"]}, "email": {k: CF["email"].get(k, "") for k in CAMPOS["email"]}, **{k: CF.get(k, {"guardar_dias": 30, "largura_maxima": 3840, "placa": "auto", "garantir_contratada": True, "atualizar_sozinho": False, "intervalo_atualizacao": 0, "enviar_primeiras": 3}.get(k, 0)) for k in CAMPOS[""]}}
     d = CF.get("depois") or {}
     if d.get("conta"): r["conta"] = {k: d["conta"].get(k, "") for k in CAMPOS["conta"]}
     r["versao"] = {"instalada": VERSAO, "data": data_da_minha(), "ultima": NOVA["versao"], "data_ultima": NOVA["data"], "consultado": NOVA["visto"] or None, "agora": time.time(), "erro": NOVA["erro"], "pedida": ATUALIZAR["pedida"]}
@@ -839,7 +867,7 @@ def guardar_config(m):
         if m[g].get("senha"): novo[g]["senha"] = str(m[g]["senha"])
     depois = {}  # o que atrapalharia o pedido em andamento espera ele terminar (aplicar_depois)
     if AGORA and novo["conta"] != CF["conta"] and CF["conta"].get("email"): depois["conta"] = novo["conta"]; novo["conta"] = dict(CF["conta"])
-    novo.update(amostras=int(num(m.get("amostras"), 0, 4096)), clarear=num(m.get("clarear"), -5, 5), placa="cpu" if m.get("placa") == "cpu" else "auto", largura_maxima=int(num(m.get("largura_maxima"), 640, 3840)), guardar_dias=int(num(m.get("guardar_dias"), 0, 3650)), garantir_contratada=bool(m.get("garantir_contratada", True)), atualizar_sozinho=bool(m.get("atualizar_sozinho", False)), intervalo_atualizacao=int(num(m.get("intervalo_atualizacao"), 0, 1440)));
+    novo.update(amostras=int(num(m.get("amostras"), 0, 4096)), clarear=num(m.get("clarear"), -5, 5), placa="cpu" if m.get("placa") == "cpu" else "auto", largura_maxima=int(num(m.get("largura_maxima"), 640, 3840)), guardar_dias=int(num(m.get("guardar_dias"), 0, 3650)), garantir_contratada=bool(m.get("garantir_contratada", True)), atualizar_sozinho=bool(m.get("atualizar_sozinho", False)), intervalo_atualizacao=int(num(m.get("intervalo_atualizacao"), 0, 1440)), enviar_primeiras=int(num(m.get("enviar_primeiras"), 0, 24)));
     novo.pop("guardar", None); novo.pop("largura", None)
     if novo["atualizar_sozinho"] and not CF.get("atualizar_sozinho"): threading.Timer(5, lambda: ATUALIZAR.update(olhar=True)).start()  # ligada agora: consulta o site já, depois de gravar
     velhos = []
