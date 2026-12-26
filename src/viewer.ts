@@ -453,6 +453,8 @@ export class Viewer {
 
   /** Current camera in scene metres relative to the origin (three axes), saved with the project. */
   camView(): { position: P3; target: P3 } { const o = this.origin ?? new THREE.Vector3(), c = this.camera.position.clone().sub(o), t = this.controls.target.clone().sub(o); return { position: [c.x, c.y, c.z], target: [t.x, t.y, t.z] }; }
+  /** The map or the 3D city is on the screen. */
+  get around(): boolean { return !this.noGround && (!!this.sat || this.scene.children.some((x) => x.visible && x.userData["photoCity"] !== undefined)); }
   /** Puts the camera at once (following a live presentation), same axes as camView. */
   setView(pos: readonly number[], target: readonly number[]) {
     const o = this.origin ?? new THREE.Vector3();

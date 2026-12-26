@@ -14,8 +14,16 @@ def aviso(*a): print("IMAGENS", *a, flush=True)
 # ---- cena
 d = zlib.decompressobj(31); BRUTO = d.decompress(open(arq, "rb").read(), 420_000_000)
 if d.unconsumed_tail or not d.eof: raise SystemExit("A cena é grande demais ou veio cortada.")
-if BRUTO[:4] != b"IFCF" or int.from_bytes(BRUTO[4:8], "little") != 1: raise SystemExit("Formato de cena desconhecido. Atualize a pasta imagens.")
-_n = int.from_bytes(BRUTO[8:12], "little"); H = json.loads(BRUTO[12:12 + _n]); BASE = 12 + _n
+if BRUTO[:4] != b"IFCF" or int.from_bytes(BRUTO[4:8], "little") not in (1, 2): raise SystemExit("Formato de cena desconhecido. Atualize a pasta imagens.")
+_n = int.from_bytes(BRUTO[8:12], "little"); H = json.loads(BRUTO[12:12 + _n]); BASE = 12 + _n; NUM = range(1, 25)
+SO = {int(x) for x in _a[4].split(",")} if len(_a) > 4 and _a[4] else None  # só estas vistas (as outras já existem)
+if "conjuntos" in H:  # vistas tiradas com modelos diferentes ligados: uma cena para cada conjunto, uma de cada vez (join-scenes.ts, no IFC Merger)
+    if "CONJUNTO" not in globals():
+        _c = compile(open(__file__, encoding="utf-8").read(), __file__, "exec"); BRUTO = None
+        for _k, _q in enumerate(H["conjuntos"]):
+            if SO is None or any(x + 1 in SO for x in _q["vistas"]): exec(_c, {"__name__": "__main__", "__file__": __file__, "CONJUNTO": _k})
+        sys.stdout.flush(); os._exit(0)
+    _q = H["conjuntos"][CONJUNTO]; BASE += int(_q["base"]); NUM = [int(x) + 1 for x in _q["vistas"]]; H = _q["cena"]  # noqa: F821
 def ler(em, n, tipo):
     r = np.frombuffer(BRUTO, tipo, int(n), BASE + int(em)); return r
 def eixos(a): return np.stack([a[:, 0], -a[:, 2], a[:, 1]], 1).astype(np.float32)  # Y para cima -> Z para cima
@@ -175,7 +183,7 @@ for (k, grupo, i), (P, I, C, _, quais) in juntas.items():
     if i >= 0: folhas[i] = (o, o.data)
 if not any(m.get("tipo") == "site" for m in H["materiais"]) and juntas:  # sem terreno: um piso claro sob o ponto mais baixo, para as sombras
     q = np.array([[*m["de"], *m["ate"]] for m in H["malhas"]], float); x0, y0, z0 = q[:, 0].min(), q[:, 1].min() - .02, q[:, 2].min(); x1, z1 = q[:, 3].max(), q[:, 5].max(); g = 400; P = eixos(np.array([[x0 - g, y0, z0 - g], [x0 - g, y0, z1 + g], [x1 + g, y0, z1 + g], [x1 + g, y0, z0 - g]]))
-    malha("piso de fundo", P, np.array([0, 1, 2, 0, 2, 3]), [liso("fundo claro", (.5, .51, .52), .8)])
+    malha("piso de fundo", P, np.array([0, 1, 2, 0, 2, 3]), [liso("fundo claro", (.2, .205, .21), .85)])
 aviso("triângulos", sum(int(m["i"]) for m in H["malhas"]) // 3)
 
 # ---- luminárias: linhas de luz rentes ao teto, em volta dos pontos de vista
@@ -352,10 +360,10 @@ def medir(quadro):
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from montar import legendar, miniatura, limpa, tamanho  # noqa: E402
 R = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
-SO = {int(x) for x in _a[4].split(",")} if len(_a) > 4 and _a[4] else None  # só estas vistas (as outras já existem)
 for n, v in enumerate(H["vistas"][:24]):
-    if SO is not None and n + 1 not in SO: continue
-    aviso("vista", n + 1)
+    num = NUM[n]  # número da imagem no pedido
+    if SO is not None and num not in SO: continue
+    aviso("vista", num)
     gente = povo(v); s = Vector(eixos(np.array([v["sol"]], float))[0]); s = s.normalized() if s.length > .1 else Vector((.4, -.5, .7)); alto = max(.05, math.asin(max(-1, min(1, s.z)))); s = Vector((s.x, s.y, 0)).normalized() * math.cos(alto) + Vector((0, 0, math.sin(alto)))
     so.rotation_euler = s.to_track_quat("Z", "Y").to_euler(); sol.energy = 9 * min(1, alto / .35 + .15); ve.inputs[1].default_value = .22
     if hasattr(ceu, "sun_elevation"): ceu.sun_elevation = alto; ceu.sun_rotation = math.atan2(s.x, s.y)
@@ -371,10 +379,10 @@ for n, v in enumerate(H["vistas"][:24]):
             t = m.node_tree; f = t.nodes["avesso"].inputs[0]
             if q and not f.is_linked: t.links.new(t.nodes["costas"].outputs["Backfacing"], f)
             elif not q and f.is_linked: t.links.remove(f.links[0]); f.default_value = 0
-    sc.view_settings.exposure = 0; sc.view_settings.exposure = e = medir(v.get("quadro")) + float(CF.get("clarear") or 0); aviso("calculando", n + 1)
-    r.resolution_x, r.resolution_y = tamanho(largura, v.get("quadro")); cy.samples = amostras; cy.adaptive_threshold = .02 if placa else .04; cy.use_denoising = True; final = os.path.join(saida, f"imagem-{n + 1}.jpg"); q = v.get("legenda"); r.image_settings.file_format = "PNG" if q else "JPEG"; r.image_settings.quality = 95; r.filepath = os.path.join(saida, "sem-legenda.png") if q else final; bpy.ops.render.render(write_still=True)
-    limpa(r.filepath, os.path.join(saida, f"limpa-{n + 1}.jpg"))
+    sc.view_settings.exposure = 0; sc.view_settings.exposure = e = medir(v.get("quadro")) + float(CF.get("clarear") or 0); aviso("calculando", num)
+    r.resolution_x, r.resolution_y = tamanho(largura, v.get("quadro")); cy.samples = amostras; cy.adaptive_threshold = .02 if placa else .04; cy.use_denoising = True; final = os.path.join(saida, f"imagem-{num}.jpg"); q = v.get("legenda"); r.image_settings.file_format = "PNG" if q else "JPEG"; r.image_settings.quality = 95; r.filepath = os.path.join(saida, "sem-legenda.png") if q else final; bpy.ops.render.render(write_still=True)
+    limpa(r.filepath, os.path.join(saida, f"limpa-{num}.jpg"))
     if q: legendar(r.filepath, ler(q[0], q[1], np.uint8).tobytes(), final)
     for o in gente: me = o.data; bpy.data.objects.remove(o); bpy.data.meshes.remove(me)
-    miniatura(final, os.path.join(saida, f"mini-{n + 1}.jpg"))
-    aviso("pronta", n + 1, "exposição", round(e, 2))
+    miniatura(final, os.path.join(saida, f"mini-{num}.jpg"))
+    aviso("pronta", num, "exposição", round(e, 2))

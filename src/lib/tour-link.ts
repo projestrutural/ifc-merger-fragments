@@ -44,12 +44,12 @@ export interface TourModel {
   /** discipline chosen by whoever opened the tour first */ layer?: string;
 }
 /** A view of the merger: metres of the files in three's axes (x, z, −y); `campo` = vertical field in degrees; `corte` = section box in IFC axes. */
-export interface PhotoView { p: [number, number, number]; alvo: [number, number, number]; campo: number; /** width / height of the screen, and its height in pixels */ quadro?: number; alto?: number; /** sketches and measures in sight */ notas?: Sketch[]; corte?: { min: [number, number, number]; max: [number, number, number]; /** turned faces, as planes: what stays is where n·p + d ≥ 0 */ faces?: [number, number, number, number][] }; /** the view as it was on the screen, to compare */ foto?: Blob }
+export interface PhotoView { p: [number, number, number]; alvo: [number, number, number]; campo: number; /** width / height of the screen, and its height in pixels */ quadro?: number; alto?: number; /** sketches and measures in sight */ notas?: Sketch[]; corte?: { min: [number, number, number]; max: [number, number, number]; /** turned faces, as planes: what stays is where n·p + d ≥ 0 */ faces?: [number, number, number, number][] }; /** the view as it was on the screen, to compare */ foto?: Blob; /** what was on the screen (models and elements): only equal ones share a scene */ vis?: string; /** the surroundings (map, 3D city) were on the screen */ entorno?: boolean }
 /** What to write on the realistic pictures: name of the project, small plan with the place of the view, name of the floor. */
 export interface Extras { nome: boolean; mapa: boolean; pavimento: boolean; /** sketches and measures in sight */ notas?: boolean; /** latitude and longitude inside the file, when the building is on the map */ local?: boolean }
 export interface Tour {
   v: number; id: string; made: number; state: "preparing" | "ready" | "failed"; error?: string;
-  /** not a visit: only packs the scene for pictures of these views, chosen in the merger */ photos?: PhotoView[]; /** written on those pictures */ legenda?: Extras;
+  /** not a visit: only packs the scene for pictures of these views, chosen in the merger */ photos?: PhotoView[]; /** written on those pictures */ legenda?: Extras; /** this scene is one of so many of the same request: each gets its share of the size */ partes?: number;
   /** came straight from a link: leaving the tour opens IFC Merger, which the person has not seen yet */ direct?: boolean;
   title: string; /** address that opens this project in the merger again */ back: string; theme: "light" | "dark"; models: TourModel[]; /** project in the merger, and its sketches and measures (points in the frame of their owner model) */ project?: string; sketches?: Sketch[];
   /** starts by itself: from a shared link (at `start`) or following the presenter */ auto?: { following: boolean; start?: unknown };
