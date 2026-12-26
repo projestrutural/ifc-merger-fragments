@@ -18,14 +18,14 @@ import { About, Agree, AskExtras, auto, AutoKey, setAuto, extras, caught, agreed
 
 /** Kept by themselves (which ones go is chosen later); and, besides those, taken by hand with the camera. */
 const KEPT = 60, EXTRA = SEND.mine;
-interface Shot { id: number; mine: boolean; chosen: boolean; thumb: string; view: PhotoView; dist: number; /** models on the screen, with what was switched off in each */ on: { id: string; filters: Model["filters"] }[] }
+interface Shot { id: number; mine: boolean; chosen: boolean; thumb: string; view: PhotoView; dist: number; /** the models on the screen as they were: files, place and what was switched off. They stay here even if the model leaves the project */ on: Model[]; /** the project then */ from: { id: string; title: string; site: Tour["site"] } }
 type Ready = Extract<FromVisit, { passo: "enviar" }>;
 type State = { s: "idle" | "asking" | "sent" | "denied" } | { s: "scene"; pct: number } | { s: "confirm"; email: string; largura?: number; servico?: string; publico?: number } | { s: "sending"; pct: number } | { s: "failed"; error: string };
-interface Props { viewer: MutableRefObject<Viewer | null>; models: Model[]; section: SectionState | null; site: () => Tour["site"]; title: string; url?: string; gate: PhotoGate; offered: boolean; /** something else has the screen */ paused: boolean; say: (t: string, k?: "ok" | "warn" | "err") => void }
+interface Props { viewer: MutableRefObject<Viewer | null>; models: Model[]; section: SectionState | null; site: () => Tour["site"]; title: string; /** id of the open project */ project: string; url?: string; gate: PhotoGate; offered: boolean; /** something else has the screen */ paused: boolean; say: (t: string, k?: "ok" | "warn" | "err") => void }
 
 const sub = (a: readonly number[], b: readonly number[]) => [a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!], len = (a: readonly number[]) => Math.hypot(a[0]!, a[1]!, a[2]!);
 /** A short name for each set of switched off elements. */
-const cuts = new WeakMap<object, string>(), names = new Map<string, string>(), cutName = (f: Model["filters"]) => { if (!f) return "-"; let n = cuts.get(f); if (!n) { const j = JSON.stringify(f); n = names.get(j) ?? String(names.size); names.set(j, n); cuts.set(f, n); } return n; };
+const cuts = new WeakMap<object, string>(), names = new Map<string, string>(), cutName = (f: object | null) => { if (!f) return "-"; let n = cuts.get(f); if (!n) { const j = JSON.stringify(f); n = names.get(j) ?? String(names.size); names.set(j, n); cuts.set(f, n); } return n; };
 /** The same picture, for practical purposes: about the same direction, distance and place, with the same cut and the same models on. */
 export function alike(a: PhotoView, b: PhotoView): boolean {
   const u = sub(a.alvo, a.p), v = sub(b.alvo, b.p), la = len(u) || 1, lb = len(v) || 1, cos = (u[0]! * v[0]! + u[1]! * v[1]! + u[2]! * v[2]!) / (la * lb);
@@ -33,14 +33,14 @@ export function alike(a: PhotoView, b: PhotoView): boolean {
 }
 /** An old camera (the same of the Tour virtual, src/PhotoPanel.tsx). */
 const Retro = () => <svg className="retro" viewBox="0 0 48 40" aria-hidden="true"><path d="M9 6h7v4H9z" fill="#aab0b8" /><path d="M17 3h14l2 7H15z" fill="#aab0b8" /><rect x="20" y="5" width="8" height="4" rx="1" fill="#2b3038" /><rect x="2" y="9" width="44" height="28" rx="4" fill="#c3c8ce" /><path d="M2 16h44v14H2z" fill="#3a2a22" /><circle cx="24" cy="23" r="11" fill="#c9ccd1" /><circle cx="24" cy="23" r="8.5" fill="#14181f" /><circle cx="24" cy="23" r="5" fill="#35506e" /><circle cx="22" cy="21" r="1.6" fill="#e8f1fa" /><rect x="35" y="11" width="7" height="3.4" rx="1" fill="#f7e6a8" /><circle cx="9" cy="12.7" r="1.7" fill="#d1433a" /></svg>;
-export default function ShotsTool({ viewer, models, section, site, title, url, gate, offered, paused, say }: Props) {
+export default function ShotsTool({ viewer, models, section, site, title, project, url, gate, offered, paused, say }: Props) {
   const [open, setOpen] = useState(false), [list, setList] = useState<Shot[]>([]), [st, setSt] = useState<State>({ s: "idle" }), [page, setPage] = useState<{ id: string; src: string } | null>(null);
-  const cur = useRef({ models, section, open, list, st }), n = useRef(0), frame = useRef<HTMLIFrameElement>(null), btn = useRef<HTMLButtonElement>(null), dropped = useRef(0), user = gate.user(), [, again] = useState(0), ok = agreed(user), watching = gate.watching(), self = auto(user) && !watching, [policy, setPolicy] = useState(ok), [how, setHow] = useState(false), [picking, setPicking] = useState(false), [agree, setAgree] = useState(false), [flash, setFlash] = useState(0), [quota, setQuota] = useState<Quota>(), /** on their way, and the last one there was */ sending = useRef<Shot[]>([]), until = useRef(0), /** already sent: the same view is not kept again by itself */ gone = useRef<PhotoView[]>([]), /** scenes of this request, and the answer of the one being built */ parts = useRef(1), part = useRef({ k: 0, n: 1 }), wait = useRef<{ ok: (m: Ready) => void; no: (e: Error) => void } | null>(null); cur.current = { models, section, open, list, st };
+  const cur = useRef({ models, section, open, list, st, project, title }), n = useRef(0), frame = useRef<HTMLIFrameElement>(null), btn = useRef<HTMLButtonElement>(null), dropped = useRef(0), user = gate.user(), [, again] = useState(0), ok = agreed(user), watching = gate.watching(), self = auto(user) && !watching, [policy, setPolicy] = useState(ok), [how, setHow] = useState(false), [picking, setPicking] = useState(false), [agree, setAgree] = useState(false), [flash, setFlash] = useState(0), [quota, setQuota] = useState<Quota>(), /** on their way, and the last one there was */ sending = useRef<Shot[]>([]), until = useRef(0), /** already sent: the same view is not kept again by itself */ gone = useRef<PhotoView[]>([]), /** scenes of this request, and the answer of the one being built */ parts = useRef(1), part = useRef({ k: 0, n: 1 }), /** all of the open project, whose link goes in the message */ alone = useRef(true), wait = useRef<{ ok: (m: Ready) => void; no: (e: Error) => void } | null>(null); cur.current = { models, section, open, list, st, project, title };
   const shown = models.filter((m) => m.visible && m.frag), ready = shown.length > 0 && models.every((m) => !m.status || !!m.frag);
   const lit = () => cur.current.models.filter((m) => m.visible && m.frag);
   const look = (): PhotoView | null => {
     const v = viewer.current; if (!v) return null; const c = v.camView(), b = cur.current.section?.box, entorno = v.around;
-    return { vis: [...lit().map((m) => `${m.id}:${cutName(m.filters)}`), entorno].join(), entorno, p: c.position, alvo: c.target, campo: v.camera.fov, quadro: v.camera.aspect, alto: v.renderer.domElement.clientHeight, ...(v.sketches.length ? { notas: [...v.sketches] } : {}), ...(b ? { corte: { min: [...b.min], max: [...b.max], ...(b.tilt?.some((t) => t && (t[0] || t[1])) ? { faces: halfSpaces(b).map((h) => [...h.n, h.d] as [number, number, number, number]) } : {}) } } : {}) };
+    return { vis: [...lit().map((m) => `${m.id}:${cutName(m.filters)}:${cutName(m.placement)}`), entorno].join(), entorno, p: c.position, alvo: c.target, campo: v.camera.fov, quadro: v.camera.aspect, alto: v.renderer.domElement.clientHeight, ...(v.sketches.length ? { notas: [...v.sketches] } : {}), ...(b ? { corte: { min: [...b.min], max: [...b.max], ...(b.tilt?.some((t) => t && (t[0] || t[1])) ? { faces: halfSpaces(b).map((h) => [...h.n, h.d] as [number, number, number, number]) } : {}) } } : {}) };
   };
   const keep = (mine: boolean) => {
     const view = look(), v = viewer.current; if (!view || !v) return; let l = cur.current.list;
@@ -48,7 +48,7 @@ export default function ShotsTool({ viewer, models, section, site, title, url, g
     if (mine) { if (l.filter((x) => x.mine).length >= EXTRA) return say(`📷 As ${EXTRA} fotos já foram tiradas. Exclua uma para fazer outra.`, "warn"); setFlash((n) => n + 1); }
     else if (l.filter((x) => !x.mine).length >= KEPT) { const old = l.find((x) => !x.mine && !x.chosen); l = l.filter((x) => x !== old); }
     const id = ++n.current, thumb = v.thumb(480); if (!mine && Date.now() - dropped.current > 3500) { dropped.current = Date.now(); caught(btn.current, btn.current?.closest<HTMLElement>(".toolbar"), thumb); }
-    setList([...l, { id, mine, chosen: room(l, mine), thumb, view, dist: len(sub(view.alvo, view.p)), on: lit().map((m) => ({ id: m.id, filters: m.filters })) }]);
+    setList([...l, { id, mine, chosen: room(l, mine), thumb, view, dist: len(sub(view.alvo, view.p)), on: lit(), from: { id: cur.current.project, title: cur.current.title, site: site() } }]);
     void v.wide().then((foto) => { if (foto) setList((x) => x.map((y) => (y.id === id ? { ...y, view: { ...y.view, foto } } : y))); });
   };
   // The camera moved and then rested: that view matters to somebody.
@@ -59,17 +59,13 @@ export default function ShotsTool({ viewer, models, section, site, title, url, g
   }, [offered, ready, paused, ok, self]); // eslint-disable-line react-hooks/exhaustive-deps
   // Nobody signed in, or did not agree: nothing is captured, and what was goes away.
   useEffect(() => { setPolicy(ok); if (!ok) setList([]); }, [ok, user]);
-  useEffect(() => { if (!models.length) { setList([]); gone.current = []; setOpen(false); setSt({ s: "idle" }); return; }
-    // A picture is of the models that were on: without one of them there is nothing to calculate it from.
-    const l = cur.current.list, left = l.filter((x) => x.on.every((q) => models.some((m) => m.id === q.id))); if (left.length < l.length) { setList((l) => l.filter((x) => left.some((y) => y.id === x.id))); say(`📷 ${l.length - left.length} captura(s) saíram da lista: mostravam um modelo que foi excluído.`, "warn"); }
-  }, [models.map((m) => m.id).join()]);
 
   const end = (s: State) => { setPage(null); setSt(s); void dropOtherTours("").catch(() => undefined); };
   useEffect(() => {
     if (!page) return;
     const hear = (e: MessageEvent) => {
       const m = e.data as FromVisit; if (!frame.current || e.source !== frame.current.contentWindow || e.origin !== location.origin || m?.ifcTour !== 1 || m.t !== "imagens") return;
-      if (m.passo === "casar") { void (parts.current > 1 ? Promise.resolve(null) : gate.match(m.grupo, m.det)).then((casadas) => frame.current?.contentWindow?.postMessage({ ifcTour: 1, t: "imagens", casadas } satisfies ToVisit, location.origin)); return; }
+      if (m.passo === "casar") { void (parts.current > 1 || !alone.current ? Promise.resolve(null) : gate.match(m.grupo, m.det)).then((casadas) => frame.current?.contentWindow?.postMessage({ ifcTour: 1, t: "imagens", casadas } satisfies ToVisit, location.origin)); return; }
       if (m.passo === "preparo") { const { k, n } = part.current; setSt((x) => (x.s === "scene" ? { s: "scene", pct: Math.max(x.pct, ((k + m.pct / 100) / n) * 100) } : x)); } else if (m.passo === "falhou") wait.current?.no(new Error(m.erro)); else if (m.passo === "enviar") wait.current?.ok(m);
     };
     window.addEventListener("message", hear); return () => window.removeEventListener("message", hear);
@@ -82,18 +78,20 @@ export default function ShotsTool({ viewer, models, section, site, title, url, g
   const going = list.filter((x) => x.chosen), pick = (id: number, on: boolean) => setList((l) => l.map((x) => (x.id === id && (!on || room(l, x.mine)) ? { ...x, chosen: on } : x)));
   const send = async () => {
     // Each picture shows only what was on the screen when it was taken: one scene for each set of models, all in one request.
-    const sets = new Map<string, { x: Shot; i: number }[]>(); going.forEach((x, i) => sets.set(x.view.vis ?? "", [...(sets.get(x.view.vis ?? "") ?? []), { x, i }]));
+    const sets = new Map<string, { x: Shot; i: number }[]>(); going.forEach((x, i) => { const k = `${x.from.id}|${x.view.vis}`; sets.set(k, [...(sets.get(k) ?? []), { x, i }]); });
+    const own = going.every((x) => x.from.id === project), names = [...new Set(going.map((x) => (x.from.id === project ? title : x.from.title)))]; // of the project open now, the name of now
+    alone.current = own;
     sending.current = going; until.current = n.current; parts.current = sets.size; part.current = { k: 0, n: sets.size }; setSt({ s: "scene", pct: 0 }); const made: { m: Ready; vistas: number[] }[] = [];
     try {
       for (const set of sets.values()) {
-        const id = `fotos${Date.now().toString(36)}`, base: Omit<Tour, "models" | "state"> = { v: TOUR_VERSION, id, made: Date.now(), title, back: location.href, theme: "light", site: site(), auto: { following: false }, photos: set.map(({ x }) => x.view), legenda: { ...extras(), mapa: false }, partes: sets.size };
+        const id = `fotos${Date.now().toString(36)}`, base: Omit<Tour, "models" | "state"> = { v: TOUR_VERSION, id, made: Date.now(), title: set[0]!.x.from.id === project ? title : set[0]!.x.from.title, back: location.href, theme: "light", site: set[0]!.x.from.site, auto: { following: false }, photos: set.map(({ x }) => x.view), legenda: { ...extras(), mapa: false }, partes: sets.size };
         const answer = new Promise<Ready>((ok, no) => { wait.current = { ok, no }; }); void answer.catch(() => undefined);
         await putTour({ ...base, state: "preparing", models: [] }); setPage({ id, src: new URL(`${url ?? "ifc-visita-3d/"}?tour=${id}&dentro=1`, new URL(".", document.baseURI)).href });
-        const l = []; for (const q of set[0]!.x.on) { const m = cur.current.models.find((x) => x.id === q.id); if (!m?.frag) throw new Error("um dos modelos das imagens não está mais aberto"); l.push({ key: m.id, name: m.name, size: m.size, frag: m.frag, placement: m.placement, filters: q.filters ?? (m.meta ? defaultFilters(m.meta).filters : EMPTY_FILTERS), hints: await hintsOf(m) }); }
+        const l = []; for (const m of set[0]!.x.on) l.push({ key: m.id, name: m.name, size: m.size, frag: m.frag!, placement: m.placement, filters: m.filters ?? (m.meta ? defaultFilters(m.meta).filters : EMPTY_FILTERS), hints: await hintsOf(m) });
         await putTour({ ...base, state: "ready", models: l }); made.push({ m: await answer, vistas: set.map(({ i }) => i) }); setPage(null); part.current.k++; await dropOtherTours("").catch(() => undefined);
       }
-      const one = made.length === 1 ? made[0]!.m : null, cena = one ? one.cena : await joinScenes(made.map(({ m, vistas }) => ({ cena: m.cena, vistas })));
-      setSt({ s: "sending", pct: 0 }); const email = await gate.send(cena, title, going.length, (pct) => setSt((x) => (x.s === "sending" ? { s: "sending", pct } : x)), one?.iguais);
+      const one = made.length === 1 ? made[0]!.m : null, cena = one ? one.cena : await joinScenes(made.map(({ m, vistas }) => ({ cena: m.cena, vistas })), names.join(" + ").slice(0, 200));
+      setSt({ s: "sending", pct: 0 }); const email = await gate.send(cena, names.join(" + ").slice(0, 200), going.length, (pct) => setSt((x) => (x.s === "sending" ? { s: "sending", pct } : x)), one?.iguais, own);
       gone.current.push(...going.map(({ view: { foto: _, ...v } }) => v)); setList((l) => l.filter((x) => x.id > until.current)); setPicking(false); void refresh(); say(`📷 Pedido de ${going.length} imagem(ns) recebido. Elas chegam em ${email}.`, "ok"); end({ s: "sent" });
     } catch (e) { end({ s: "failed", error: e instanceof Error ? e.message : String(e) }); }
   };

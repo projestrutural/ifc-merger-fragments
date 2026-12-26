@@ -966,7 +966,7 @@ export default function App() {
           <button className={drawOn ? "on" : ""} aria-pressed={drawOn} onClick={() => setDrawOn((d) => !d)}><ToolIcon name="desenhar" />Desenhar</button>
           <button className={measureOn ? "on" : ""} aria-pressed={measureOn} disabled={!models.length} onClick={() => setMeasureOn((o) => !o)}><ToolIcon name="medir" />Medir</button>
           <TourButton inside={share.info?.tour ? tour.openMine : undefined} models={models} site={geoS.tourSite} project={project.title} projectId={project.id} sketches={sketches} say={say} />
-          <ShotsTool viewer={viewer} models={models} section={section} site={geoS.tourSite} title={project.title} url={share.info?.tourUrl} gate={photos} offered={!!share.info?.tour && photos.offered()} paused={!!tour.run || share.direct} say={say} />
+          <ShotsTool viewer={viewer} models={models} section={section} site={geoS.tourSite} title={project.title} project={project.id} url={share.info?.tourUrl} gate={photos} offered={!!share.info?.tour && photos.offered()} paused={!!tour.run || share.direct} say={say} />
           <button className={geoS.menu || geoS.geo?.show ? "on" : ""} aria-pressed={geoS.menu} title="Localização da obra" onClick={() => { geoS.setMenu(!geoS.menu); setGroundOpen(false); setLookOpen(false); }}><ToolIcon name="mapa" />Mapa</button>
           <button className={groundOpen ? "on" : ""} aria-pressed={groundOpen} title="Nível e acabamento do chão" onClick={() => { setGroundOpen((o) => !o); geoS.setMenu(false); setLookOpen(false); }}><ToolIcon name="terreno" />Terreno</button>
           <Textures viewer={() => viewer.current} models={models} project={project.id} onShare={share.info ? setTexShare : undefined} />
