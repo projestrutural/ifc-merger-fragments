@@ -297,6 +297,20 @@ do $$ declare r jsonb; b uuid; begin perform teste.sou('pc@e'); r := public.info
   perform teste.ok((select x->>'comando' from jsonb_array_elements(public.informar_andamento('{"maquina":"A"}')->'computadores') x where x->>'nome' = 'PC 2') = 'pausar' and public.informar_andamento('{"maquina":"A"}')->'comando' = 'null', 'o pedido aparece no quadro, mas não é para quem pediu');
   perform teste.sou('pc2@e'); r := public.informar_andamento('{"maquina":"C"}'); perform teste.ok(r->'comando'->>'acao' = 'pausar' and r->'comando'->>'de' = 'Escritório', 'o outro recebe o pedido e sabe de quem veio');
   perform teste.ok(public.informar_andamento('{"maquina":"C"}')->'comando' = 'null', 'e só uma vez'); end $$;
+-- recursos Premium pela Central (base_18)
+select teste.sou('conta@e'); select teste.nega('select public.premium_contas()', 'PT403', 'conta comum não vê os recursos Premium');
+select teste.nega('select public.premium_alterar(''conta@e'', ''{"sem_marca": true}'')', 'PT403', 'nem muda os seus');
+select teste.sou('pc@e'); select teste.nega('select public.premium_alterar(''conta@e'', ''{"dono": true}'')', 'PT400', 'campo desconhecido é recusado');
+select teste.nega('select public.premium_alterar(''conta@e'', ''{"imagens_largura": 9000}'')', 'PT400', 'largura fora da faixa é recusada');
+select teste.nega('select public.premium_alterar(''ninguem@e'', ''{"unreal": true}'')', 'PT404', 'e-mail sem conta é recusado');
+do $$ declare r jsonb; begin perform teste.sou('pc@e');
+  r := public.premium_alterar('CONTA@e', '{"sem_marca": true, "imagens_largura": 2560, "limite_links": 5}');
+  perform teste.ok((r->>'sem_marca')::boolean and r->>'imagens_largura' = '2560' and r->>'limite_links' = '5' and r->'mudou'->>'computador' = 'Escritório', 'o computador muda vários recursos de uma vez e fica anotado');
+  r := public.premium_alterar('conta@e', '{"imagens_largura": null}'); perform teste.ok(r->'imagens_largura' = 'null' and (r->>'sem_marca')::boolean and r->>'limite_links' = '5', 'vazio volta ao padrão e o resto não muda');
+  r := public.premium_contas('CONTA@'); perform teste.ok(jsonb_array_length(r->'contas') = 1 and r->'contas'->0->>'email' = 'conta@e' and r->'padrao' ? 'largura', 'a busca acha a conta pelo e-mail');
+  perform teste.ok(jsonb_array_length(public.premium_contas('%')->'contas') = 0 and jsonb_array_length(public.premium_historico('conta@e')) = 2, 'curinga na busca é texto; o histórico guarda as mudanças');
+  perform teste.ok(public.recursos_do_pedido('não existe')->>'sem_marca' = 'false', 'pedido desconhecido sai com marca');
+  perform public.premium_alterar('conta@e', '{"sem_marca": false, "limite_links": 1}'); end $$;
 reset role; delete from auth.users where email = 'pc2@e'; set role authenticated;
 select teste.sou('ana@e'); select teste.ok(public.minha_conta()->'imagensEnvios'->>'limite' is null, 'a equipe não tem limite'); select teste.nega('select merger.envios_de(auth.uid())', '42501', 'a contagem não é chamada direto');
 reset role; delete from merger.pedidos; delete from storage.objects where bucket_id = 'imagens'; set role authenticated;

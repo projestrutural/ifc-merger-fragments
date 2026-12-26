@@ -50,8 +50,20 @@ h2 { font-size: 15px; line-height: 20px; } h3 { font-size: 15px; line-height: 20
 #pcs { flex: none; max-height: 52%; } #pcs ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; overflow-y: auto; min-height: 0; } .pc { background: #f4f6f9; border-radius: 8px; padding: 8px 10px; display: grid; gap: 4px; } .pc .nome { display: flex; align-items: center; gap: 7px; min-width: 0; } .pc .nome b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; } .pc .nome i { width: 8px; height: 8px; border-radius: 50%; background: #8a929c; flex: none; } .pc.trabalha .nome i { background: var(--azul); } .pc.livre .nome i { background: var(--verde); } .pc.parado .nome i { background: #ca8a04; } .pc .nome span { margin-left: auto; font-size: 11px; color: var(--cinza); white-space: nowrap; flex: none; }
 .pc .faz { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 9px; align-items: center; } .pc .faz.sf { grid-template-columns: minmax(0, 1fr); } .pc .faz .foto { aspect-ratio: 16 / 10; object-fit: cover; border-radius: 5px; } .pc .faz b { display: block; font-size: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pc .faz span, .pc .soma { font-size: 11px; line-height: 15px; color: var(--cinza); display: block; } .pc .soma { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; } .pc .barra { height: 5px; margin: 0; background: #dfe4ea; } .pc .alerta { font-size: 11px; line-height: 15px; color: #854d0e; }
 @media (max-width: 1100px), (max-height: 640px) { .direita > #atividades, #pcs { max-height: none; } body { height: auto; overflow: visible; } #painel { grid-template-columns: 1fr; } .form { grid-template-columns: 1fr; } .rolar { overflow: visible; } .agora-b .cima { flex-direction: column; } .agora-b .grande { flex: none; width: 100%; } }
+/* Recursos Premium: uma linha por conta; cada mudança vale na hora. */
+#premium { margin: 14px 16px; padding: 14px; min-height: 0; display: flex; flex-direction: column; gap: 10px; } #premium[hidden] { display: none; }
+.pr-topo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .pr-topo input[type=search] { width: 320px; } .pr-topo .fim { margin-left: auto; }
+.pr-tab { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--linha); border-radius: 8px; } .pr-tab table { width: 100%; border-collapse: collapse; }
+.pr-tab th { position: sticky; top: 0; background: #f4f6f9; text-align: left; font-weight: 600; font-size: 12px; padding: 8px 10px; white-space: nowrap; border-bottom: 1px solid var(--linha); z-index: 1; } .pr-tab th small { display: block; font-weight: 400; color: var(--cinza); }
+.pr-tab td { padding: 6px 10px; border-bottom: 1px solid var(--linha); vertical-align: middle; } .pr-tab tr:hover td { background: #fafbfc; } .pr-tab td.c, .pr-tab th.c { text-align: center; }
+.pr-tab .quem b { display: block; font-weight: 500; } .pr-tab input[type=number] { width: 76px; } .pr-tab select { min-width: 92px; } .pr-tab .tag { display: inline-block; font-size: 11px; line-height: 15px; border-radius: 99px; padding: 0 7px; background: #e0e7ff; color: #3730a3; margin-left: 6px; font-weight: 500; }
+.chave { position: relative; display: inline-block; width: 36px; height: 20px; vertical-align: middle; } .chave input { opacity: 0; width: 100%; height: 100%; margin: 0; position: absolute; cursor: pointer; z-index: 1; }
+.chave i { position: absolute; inset: 0; background: #cfd5dd; border-radius: 99px; transition: background .15s; } .chave i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
+.chave input:checked + i { background: var(--azul); } .chave input:checked + i::after { transform: translateX(16px); } .chave input:focus-visible + i { outline: 3px solid #93b4ff; outline-offset: 1px; } .chave input:disabled + i { opacity: .5; }
+.pr-tab .diz { font-size: 11px; white-space: nowrap; } .pr-tab .diz.ok { color: var(--verde); } .pr-tab .diz.mal { color: var(--erro); }
+#pr-hist { width: min(640px, calc(100vw - 32px)); height: fit-content !important; max-height: calc(100vh - 64px); background: #fff; color: inherit; padding: 16px; } #pr-hist ul { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; max-height: 60vh; overflow: auto; } #pr-hist li { border-top: 1px solid var(--linha); padding-top: 6px; }
 </style></head><body>
-<header><span class="logo" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="14" rx="3"/><circle cx="12" cy="13" r="4"/></svg></span><h1>Central de imagens</h1><span class="onde" id="onde" role="status"></span><span class="esp"></span><nav aria-label="Telas"><button data-tela="painel" aria-current="page">Painel</button><button data-tela="config">Configurações</button></nav><button id="pausa">Pausar</button></header>
+<header><span class="logo" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="14" rx="3"/><circle cx="12" cy="13" r="4"/></svg></span><h1>Central de imagens</h1><span class="onde" id="onde" role="status"></span><span class="esp"></span><nav aria-label="Telas"><button data-tela="painel" aria-current="page">Painel</button><button data-tela="premium">Recursos Premium</button><button data-tela="config">Configurações</button></nav><button id="pausa">Pausar</button></header>
 <div id="avisos"></div>
 <main id="painel">
   <aside class="cartao col fila" aria-label="Pedidos">
@@ -72,6 +84,7 @@ h2 { font-size: 15px; line-height: 20px; } h3 { font-size: 15px; line-height: 20
   </div>
 </main>
 <main id="config" class="cartao" hidden></main>
+<main id="premium" class="cartao" hidden></main>
 <dialog id="ver"></dialog>
 <script>
 "use strict";
@@ -210,7 +223,64 @@ async function config() {
   const salvar = async () => { const m = { conta: {}, email: {} }; for (const x of f.elements) { if (!x.name) continue; const v = x.type === "checkbox" ? x.checked : x.value, [a, b] = x.name.split("."); if (b) m[a][b] = v; else m[a] = v; } diz.className = ""; diz.textContent = "Salvando e testando…"; try { const g = await api("/api/config", m); const r = await api("/api/testar", {}); const bom = ["ok", "espera"].includes(r.conta) && r.email === "ok"; diz.className = bom ? "" : "ruim-t"; diz.textContent = bom ? g.depois.length ? `✅ Salvo. ${g.depois.length > 1 ? "A pasta e a conta mudam" : g.depois[0] === "pasta" ? "A pasta das imagens muda" : "A conta muda"} assim que o pedido atual terminar; o resto já vale.` : "✅ Salvo. A conta e o e-mail respondem." : `Salvo, mas ${[!["ok", "espera"].includes(r.conta) && `a conta não respondeu: ${r.conta}`, r.email !== "ok" && `o e-mail não respondeu: ${r.email}`].filter(Boolean).join("; ")}`; for (const x of f.querySelectorAll("[type=password]")) if (x.value) { x.value = ""; x.placeholder = "guardada; escreva só para trocar"; } } catch (e) { diz.className = "ruim-t"; diz.textContent = e.message; } };
   $("config").replaceChildren(f);
 }
-function ir(t) { tela = t; for (const x of ["painel", "config"]) $(x).hidden = x !== t; document.querySelectorAll("nav button").forEach((b) => (b.dataset.tela === t ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"))); if (t === "painel" && E) galeria(); if (t === "config") config().catch((e) => $("config").replaceChildren(e.message)); }
+// ---- recursos Premium: o que cada conta pode. Cada chave, número ou escolha vale assim que muda (fica anotado no histórico, com o nome deste computador).
+const PR = { busca: "", d: null, t: 0, diz: {} };
+const PR_NOME = { limite_links: "links", limite_mb: "espaço (MB)", incluir_ifc: "IFC no link", unreal: "Unreal Engine", imagens: "imagens por e-mail", imagens_largura: "resolução", sem_marca: "sem marca d'água" };
+const prValor = (k, v) => v === null || v === undefined ? "padrão" : typeof v === "boolean" ? (v ? "liberado" : "bloqueado") : k === "imagens_largura" ? `${v} px` : String(v);
+async function premium() {
+  if (!$("premium").firstChild) {
+    const q = h("input", { type: "search", placeholder: "Buscar pelo e-mail", value: PR.busca, "aria-label": "Buscar conta pelo e-mail", oninput: (e) => { PR.busca = e.target.value; clearTimeout(PR.t); PR.t = setTimeout(() => prLer(), 300); } });
+    $("premium").replaceChildren(h("div", { className: "pr-topo" }, h("h2", {}, "Recursos Premium"), q, h("span", { className: "cinza mini", id: "pr-n" }), h("span", { className: "fim" }, h("button", { className: "liso", onclick: () => prHist(null) }, "Histórico de mudanças"), " ", h("button", { className: "liso", onclick: () => prLer() }, "Atualizar"))),
+      h("p", { className: "cinza mini", id: "pr-padrao" }), h("div", { className: "pr-tab", id: "pr-tab" }, h("p", { className: "cinza", style: "padding:12px" }, "Carregando as contas…")),
+      h("dialog", { id: "pr-hist" }));
+  }
+  await prLer();
+}
+async function prLer() {
+  try { PR.d = await api(`/api/premium?busca=${encodeURIComponent(PR.busca.trim())}`); prDesenhar(); }
+  catch (e) { $("pr-tab").replaceChildren(h("div", { className: "aviso ruim", style: "margin:12px" }, e.message)); }
+}
+function prDesenhar() {
+  const p = PR.d.padrao ?? {}, l = PR.d.contas ?? [];
+  $("pr-n").textContent = l.length >= 300 ? "as 300 contas mais novas; busque para achar outras" : pl(l.length, "conta", "contas");
+  $("pr-padrao").textContent = `Campo vazio vale o padrão: ${pl(Number(p.links ?? 1), "link", "links")}, ${n0(Number(p.mb_por_link ?? 100))} MB por link liberado, imagens de ${p.largura ?? 1920} px${p.imagens_gratis ? "; imagens por e-mail estão liberadas para toda conta confirmada (imagens_gratis = 1)" : ""}. Contas da equipe têm tudo liberado.`;
+  const th = (t, sub, c) => h("th", { className: c ? "c" : "" }, t, sub && h("small", {}, sub));
+  $("pr-tab").replaceChildren(l.length ? h("table", {}, h("thead", {}, h("tr", {}, th("Conta"), th("Links", "total · usados"), th("Espaço", "MB"), th("IFC no link", "", 1), th("Unreal", "", 1), th("Imagens", "por e-mail", 1), th("Resolução", "das imagens"), th("Sem marca", "d'água", 1), th("Ações"), th(""))),
+    h("tbody", {}, l.map(prLinha))) : h("p", { className: "cinza", style: "padding:12px" }, PR.busca ? "Nenhuma conta com esse e-mail." : "Nenhuma conta ainda."));
+}
+function prLinha(c) {
+  const ok = !c.equipe, chave = (k, extra = {}) => h("label", { className: "chave", title: PR_NOME[k] }, h("input", { type: "checkbox", checked: !!c[k], disabled: !ok, "aria-label": `${PR_NOME[k]} para ${c.email}`, onchange: (e) => prMudar(c, { [k]: e.target.checked }), ...extra }), h("i"));
+  const numero = (k, x) => h("input", { type: "number", min: x.min, max: x.max, step: 1, value: c[k] ?? "", placeholder: x.vazio ?? "", disabled: !ok, "aria-label": `${PR_NOME[k]} de ${c.email}`,
+    onchange: (e) => { const v = e.target.value.trim(); if (v === "" && !x.vazio) { e.target.value = c[k] ?? ""; return; } prMudar(c, { [k]: v === "" ? null : Math.round(Number(v)) }); } });
+  const larg = [["", "Padrão"], ...[1280, 1920, 2560, 3840].map((v) => [String(v), `${v} px`]), ...(c.imagens_largura && ![1280, 1920, 2560, 3840].includes(c.imagens_largura) ? [[String(c.imagens_largura), `${c.imagens_largura} px`]] : [])];
+  const tudo = ok && !(c.incluir_ifc && c.unreal && c.imagens && c.sem_marca && c.imagens_largura === 3840), d = PR.diz[c.email];
+  return h("tr", {},
+    h("td", { className: "quem" }, h("b", {}, c.email, c.equipe ? h("span", { className: "tag" }, "equipe: tudo liberado") : null), h("span", { className: "cinza mini" }, `desde ${new Date(c.criado).toLocaleDateString("pt-BR")} · ${pl(Number(c.pedidos || 0), "pedido", "pedidos")} · ${pl(Number(c.imagens_prontas || 0), "imagem", "imagens")}`)),
+    h("td", {}, numero("limite_links", { min: 0, max: 100000 }), h("span", { className: "cinza mini" }, ` · ${c.links_criados}`)),
+    h("td", {}, numero("limite_mb", { min: 1, max: 10000000, vazio: "padrão" })),
+    h("td", { className: "c" }, chave("incluir_ifc")), h("td", { className: "c" }, chave("unreal")), h("td", { className: "c" }, chave("imagens", { title: PR.d.padrao?.imagens_gratis ? "Hoje liberado para toda conta confirmada; esta chave vale quando imagens_gratis voltar a 0" : "" })),
+    h("td", {}, h("select", { disabled: !ok, "aria-label": `Resolução das imagens de ${c.email}`, onchange: (e) => prMudar(c, { imagens_largura: e.target.value ? Number(e.target.value) : null }) }, larg.map(([v, t]) => h("option", { value: v, selected: String(c.imagens_largura ?? "") === v }, t)))),
+    h("td", { className: "c" }, chave("sem_marca")),
+    h("td", { style: "white-space:nowrap" }, ok ? h("button", { className: "liso mini", disabled: !tudo, title: "IFC no link, Unreal, imagens, sem marca d'água e 3840 px", onclick: () => confirm(`Liberar todos os recursos Premium para ${c.email}?`) && prMudar(c, { incluir_ifc: true, unreal: true, imagens: true, sem_marca: true, imagens_largura: 3840 }) }, "Liberar tudo") : null, " ",
+      ok ? h("button", { className: "liso mini", disabled: !(c.incluir_ifc || c.unreal || c.imagens || c.sem_marca || c.imagens_largura), onclick: () => confirm(`Voltar ${c.email} para a conta comum (sem recursos Premium; links e espaço ficam como estão)?`) && prMudar(c, { incluir_ifc: false, unreal: false, imagens: false, sem_marca: false, imagens_largura: null }) }, "Tirar tudo") : null, " ",
+      h("button", { className: "liso mini", onclick: () => prHist(c.email) }, "Histórico")),
+    h("td", {}, d ? h("span", { className: `diz ${d.ok ? "ok" : "mal"}`, role: "status" }, d.t) : c.mudou ? h("span", { className: "cinza mini", title: `por ${c.mudou.computador || "?"}` }, `mudou ${new Date(c.mudou.quando).toLocaleDateString("pt-BR")}`) : null));
+}
+async function prMudar(c, campos) {
+  PR.diz[c.email] = { ok: true, t: "Salvando…" }; prDesenhar();
+  try { const n = await api("/api/premium", { email: c.email, campos }); const i = PR.d.contas.findIndex((x) => x.email === c.email); if (i >= 0) PR.d.contas[i] = n; PR.diz[c.email] = { ok: true, t: "✓ Salvo" }; setTimeout(() => { if (PR.diz[c.email]?.t === "✓ Salvo") { delete PR.diz[c.email]; prDesenhar(); } }, 2500); }
+  catch (e) { PR.diz[c.email] = { ok: false, t: e.message }; }
+  prDesenhar();
+}
+async function prHist(email) {
+  const d = $("pr-hist"); d.replaceChildren(h("h3", {}, email ? `Mudanças em ${email}` : "Últimas mudanças"), h("p", { className: "cinza" }, "Carregando…")); d.showModal();
+  try {
+    const l = await api(`/api/premium/historico${email ? `?email=${encodeURIComponent(email)}` : ""}`);
+    d.replaceChildren(h("h3", {}, email ? `Mudanças em ${email}` : "Últimas mudanças"), l.length ? h("ul", {}, l.map((x) => h("li", {}, h("span", { className: "cinza mini" }, `${new Date(x.quando).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })} · ${x.computador || "computador sem nome"}${email ? "" : ` · ${x.email}`}`), h("div", {}, Object.entries(x.mudanca).map(([k, v]) => `${PR_NOME[k] ?? k}: ${prValor(k, v)}`).join("; "))))) : h("p", { className: "cinza" }, "Nenhuma mudança ainda."),
+      h("div", { style: "text-align:right" }, h("button", { onclick: () => d.close() }, "Fechar")));
+  } catch (e) { d.replaceChildren(h("p", { className: "ruim-t" }, e.message), h("button", { onclick: () => d.close() }, "Fechar")); }
+}
+function ir(t) { tela = t; for (const x of ["painel", "config", "premium"]) $(x).hidden = x !== t; document.querySelectorAll("nav button").forEach((b) => (b.dataset.tela === t ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"))); if (t === "painel" && E) galeria(); if (t === "config") config().catch((e) => $("config").replaceChildren(e.message)); if (t === "premium") premium().catch(() => {}); }
 document.querySelectorAll("nav button").forEach((b) => { b.onclick = () => ir(b.dataset.tela); }); $("periodo").onchange = () => desenhar(); $("busca").oninput = (e) => { busca = e.target.value; desenhar(); }; $("pausa").onclick = (e) => acao(e.target, { acao: E?.pausa ? "continuar" : "pausar" });
 $("planilha").onclick = () => { const q = (x) => `"${String(x ?? "").replace(/^([=+\-@])/, "'$1").replaceAll('"', '""')}"`, l = [["Data", "Tipo", "Projeto", "E-mail", "Descrição", "Segundos"], ...E.atividade.map((e) => [new Date(e.t * 1000).toLocaleString("pt-BR"), e.tipo, e.titulo, e.email, e.texto, e.s?.toLocaleString("pt-BR", { useGrouping: false })])]; h("a", { href: URL.createObjectURL(new Blob(["\ufeff" + l.map((x) => x.map(q).join(";")).join("\r\n")], { type: "text/csv" })), download: "atividades.csv" }).click(); };
 async function ler() { try { E = await api("/api/estado"); if (fora) { fora = 0; for (const k in antes) delete antes[k]; } desenhar(); } catch (e) { if (++fora === 3 && (reiniciando || E?.atualizar?.pedida)) { $("onde").textContent = "Atualizando"; $("avisos").replaceChildren(h("div", { className: "aviso", role: "status" }, "A Central foi atualizada e está abrindo de novo. Esta janela volta sozinha em cerca de 1 minuto.")); } else if (fora === 3) { $("onde").textContent = "Desligada"; $("avisos").replaceChildren(h("div", { className: "aviso ruim", role: "alert" }, "O programa está fechado. Abra o iniciar.bat de novo.")); } } }
