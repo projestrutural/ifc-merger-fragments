@@ -1024,7 +1024,9 @@ class Pagina(BaseHTTPRequestHandler):
             if c == "/api/config": guardar_config(m); return s.mandar(mostrar_config())
             if c == "/api/testar": return s.mandar(testar())
             if c == "/api/premium":
-                try: return s.mandar(nuvem().rpc("premium_alterar", p_email=str(m.get("email") or "")[:300], p_campos=m.get("campos") or {}))
+                try:
+                    if "padrao" in m: return s.mandar(nuvem().rpc("premium_padrao", p_campos=m.get("padrao") or {}))
+                    return s.mandar(nuvem().rpc("premium_alterar", p_email=str(m.get("email") or "")[:300], p_campos=m.get("campos") or {}))
                 except Exception as e: return s.mandar({"erro": premium_erro(e)}, cod=400)
             s.mandar({"erro": "não há"}, cod=404)
         except Exception as e: s.mandar({"erro": str(e)[:400]}, cod=400)

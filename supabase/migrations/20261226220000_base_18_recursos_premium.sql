@@ -50,6 +50,15 @@ declare quem uuid := merger.exige_conta(); n text := merger.codigo(); e text; la
 end $$;
 revoke execute on function merger.dias_de(uuid), merger.envios_limite(uuid) from public, anon, authenticated;
 
+-- Valores padrão, editados na primeira linha da aba: os números valem para toda conta com o campo vazio (links: para as contas novas, que nascem com ele);
+-- as chaves IFC, Unreal e sem marca valem para as contas novas; "imagens por e-mail" é imagens_gratis (toda conta confirmada).
+insert into merger.config values ('padrao_ifc', '0'), ('padrao_unreal', '0'), ('padrao_sem_marca', '0') on conflict (chave) do nothing;
+create function merger.conta_nova() returns trigger language plpgsql security definer set search_path = '' as $$ begin
+  new.incluir_ifc := new.incluir_ifc or coalesce(merger.cfg('padrao_ifc'), 0) = 1; new.unreal := new.unreal or coalesce(merger.cfg('padrao_unreal'), 0) = 1;
+  new.sem_marca := new.sem_marca or coalesce(merger.cfg('padrao_sem_marca'), 0) = 1; return new;
+exception when others then raise warning 'merger.conta_nova: %', sqlerrm; return new; end $$;
+create trigger merger_conta_nova before insert on merger.contas for each row execute function merger.conta_nova();
+
 create table merger.premium_historico (id bigserial primary key, quando timestamptz not null default now(), quem uuid, computador text, email text not null, mudanca jsonb not null);
 create index on merger.premium_historico (email, quando desc);
 alter table merger.premium_historico enable row level security; revoke all on merger.premium_historico from public, anon, authenticated;
@@ -66,7 +75,9 @@ create function merger.conta_premium(c merger.contas) returns jsonb language sql
 /* As contas (as mais novas primeiro, até 300), filtradas pelo e-mail, e os valores que valem quando um campo da conta está vazio. */
 create function public.premium_contas(p_busca text default '') returns jsonb language plpgsql stable security definer set search_path = '' as $$ begin
   if not merger.eh_computador() then perform merger.erro(403, 'Esta conta não está autorizada a mudar recursos Premium.'); end if;
-  return jsonb_build_object('padrao', jsonb_build_object('links', merger.cfg('links_por_conta'), 'mb_por_link', merger.cfg('mb_por_link'), 'largura', merger.cfg('imagens_largura'), 'envios', merger.cfg('imagens_por_mes'), 'dias', coalesce(merger.cfg('renovar_dias'), 30), 'por_envio', 24, 'imagens_gratis', coalesce(merger.cfg('imagens_gratis'), 0) = 1),
+  return jsonb_build_object('padrao', jsonb_build_object('links', merger.cfg('links_por_conta'), 'mb_por_link', merger.cfg('mb_por_link'), 'largura', merger.cfg('imagens_largura'), 'envios', merger.cfg('imagens_por_mes'), 'dias', coalesce(merger.cfg('renovar_dias'), 30), 'por_envio', 24, 'imagens_gratis', coalesce(merger.cfg('imagens_gratis'), 0) = 1,
+      'ifc', coalesce(merger.cfg('padrao_ifc'), 0) = 1, 'unreal', coalesce(merger.cfg('padrao_unreal'), 0) = 1, 'sem_marca', coalesce(merger.cfg('padrao_sem_marca'), 0) = 1,
+      'mudou', (select jsonb_build_object('quando', h.quando, 'computador', h.computador) from merger.premium_historico h where h.email = '(padrão)' order by h.quando desc limit 1)),
     'contas', coalesce((select jsonb_agg(merger.conta_premium(c) order by c.criado desc) from (select * from merger.contas c where c.email is not null and c.email ilike '%' || replace(replace(replace(coalesce(trim(p_busca), ''), '\', '\\'), '%', '\%'), '_', '\_') || '%' order by c.criado desc limit 300) c), '[]'));
 end $$;
 
@@ -100,6 +111,26 @@ declare c merger.contas; k text; ok text[] := array['limite_links', 'limite_mb',
   return merger.conta_premium(c);
 end $$;
 
+/* Muda os valores padrão (a primeira linha da aba). */
+create function public.premium_padrao(p_campos jsonb) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare k text; v jsonb; ch text; mapa jsonb := '{"limite_links":"links_por_conta","mb_por_link":"mb_por_link","limite_envios":"imagens_por_mes","renovar_dias":"renovar_dias","imagens_largura":"imagens_largura","imagens":"imagens_gratis","incluir_ifc":"padrao_ifc","unreal":"padrao_unreal","sem_marca":"padrao_sem_marca"}';
+  faixa jsonb := '{"limite_links":[0,100000],"mb_por_link":[1,10000000],"limite_envios":[0,100000],"renovar_dias":[1,3650],"imagens_largura":[640,3840]}'; begin
+  if not merger.eh_computador() then perform merger.erro(403, 'Esta conta não está autorizada a mudar recursos Premium.'); end if;
+  if p_campos is null or jsonb_typeof(p_campos) <> 'object' or p_campos = '{}' then perform merger.erro(400, 'Nada para mudar.'); end if;
+  for k, v in select * from jsonb_each(p_campos) loop
+    ch := mapa ->> k; if ch is null then perform merger.erro(400, format('Campo desconhecido: %s.', k)); end if;
+    if faixa ? k then
+      if jsonb_typeof(v) <> 'number' or v::text::numeric % 1 <> 0 or v::text::numeric not between (faixa -> k ->> 0)::numeric and (faixa -> k ->> 1)::numeric then perform merger.erro(400, format('%s vai de %s a %s.', k, faixa -> k ->> 0, faixa -> k ->> 1)); end if;
+      insert into merger.config values (ch, v::text) on conflict (chave) do update set valor = excluded.valor;
+    else
+      if jsonb_typeof(v) <> 'boolean' then perform merger.erro(400, format('%s deve ser sim ou não.', k)); end if;
+      insert into merger.config values (ch, case when v::text = 'true' then '1' else '0' end) on conflict (chave) do update set valor = excluded.valor;
+    end if;
+  end loop;
+  insert into merger.premium_historico (quem, computador, email, mudanca) values (auth.uid(), (select nome from merger.computadores where uid = auth.uid()), '(padrão)', p_campos);
+  return public.premium_contas('(nenhuma)') -> 'padrao';
+end $$;
+
 /* As últimas mudanças, de uma conta ou de todas. */
 create function public.premium_historico(p_email text default null) returns jsonb language plpgsql stable security definer set search_path = '' as $$ begin
   if not merger.eh_computador() then perform merger.erro(403, 'Esta conta não está autorizada a mudar recursos Premium.'); end if;
@@ -114,5 +145,7 @@ create function public.recursos_do_pedido(p_id text) returns jsonb language plpg
 end $$;
 
 revoke execute on function merger.conta_premium(merger.contas) from public, anon, authenticated;
+revoke execute on function merger.conta_nova() from public, anon, authenticated;
+revoke execute on function public.premium_padrao(jsonb) from public, anon; grant execute on function public.premium_padrao(jsonb) to authenticated;
 revoke execute on function public.premium_contas(text), public.premium_alterar(text, jsonb), public.premium_historico(text), public.recursos_do_pedido(text) from public, anon;
 grant execute on function public.premium_contas(text), public.premium_alterar(text, jsonb), public.premium_historico(text), public.recursos_do_pedido(text) to authenticated;
