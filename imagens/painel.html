@@ -56,7 +56,7 @@ h2 { font-size: 15px; line-height: 20px; } h3 { font-size: 15px; line-height: 20
 .pr-tab { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--linha); border-radius: 8px; } .pr-tab table { width: 100%; border-collapse: collapse; }
 .pr-tab th { position: sticky; top: 0; background: #f4f6f9; text-align: left; font-weight: 600; font-size: 12px; padding: 8px 10px; white-space: nowrap; border-bottom: 1px solid var(--linha); z-index: 1; } .pr-tab th small { display: block; font-weight: 400; color: var(--cinza); white-space: normal; } .pr-tab th { white-space: normal !important; }
 .pr-tab td { padding: 6px 10px; border-bottom: 1px solid var(--linha); vertical-align: middle; } .pr-tab tr:hover td { background: #fafbfc; } .pr-tab td.c, .pr-tab th.c { text-align: center; }
-.pr-tab .quem b { display: block; font-weight: 500; } .pr-tab input[type=number] { width: 72px; } .pr-tab td { white-space: nowrap; } .pr-tab .quem { white-space: normal; min-width: 190px; } .pr-tab td.acts button { display: block; padding: 2px 4px; } .pr-tab td, .pr-tab th { padding-left: 7px; padding-right: 7px; } .pr-tab .quem { min-width: 160px; } #pr-padrao { line-height: 17px; } .pr-tab tr.padrao td { background: #eef3ff; border-bottom: 2px solid #c7d6fb; } .pr-tab tr.padrao:hover td { background: #e6eeff; } .pr-tab select { min-width: 92px; } .pr-tab .tag { display: inline-block; font-size: 11px; line-height: 15px; border-radius: 99px; padding: 0 7px; background: #e0e7ff; color: #3730a3; margin-left: 6px; font-weight: 500; }
+.pr-tab .quem b { display: block; font-weight: 500; } .pr-tab input[type=number] { width: 72px; } .pr-tab td { white-space: nowrap; } .pr-tab .quem { white-space: normal; min-width: 190px; } .pr-tab td.acts button { display: block; padding: 2px 4px; } .pr-tab td, .pr-tab th { padding-left: 7px; padding-right: 7px; } .pr-tab .quem { min-width: 160px; } #pr-padrao { line-height: 17px; } .pr-tab tr.padrao td { background: #eef3ff; border-bottom: 2px solid #c7d6fb; } .pr-tab tr.padrao:hover td { background: #e6eeff; } .pr-tab select { min-width: 92px; max-width: 116px; } .pr-tab .tag { display: inline-block; font-size: 11px; line-height: 15px; border-radius: 99px; padding: 0 7px; background: #e0e7ff; color: #3730a3; margin-left: 6px; font-weight: 500; }
 .chave { position: relative; display: inline-block; width: 36px; height: 20px; vertical-align: middle; } .chave input { opacity: 0; width: 100%; height: 100%; margin: 0; position: absolute; cursor: pointer; z-index: 1; }
 .chave i { position: absolute; inset: 0; background: #cfd5dd; border-radius: 99px; transition: background .15s; } .chave i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
 .chave input:checked + i { background: var(--azul); } .chave input:checked + i::after { transform: translateX(16px); } .chave input:focus-visible + i { outline: 3px solid #93b4ff; outline-offset: 1px; } .chave input:disabled + i { opacity: .5; }
@@ -177,7 +177,7 @@ function galeria() {
   se("prazo", E.guardar_dias, () => { const n = Number(E.guardar_dias); $("prazo").replaceChildren(...(n ? [`Clique numa imagem para abrir em tela grande. Guardadas por ${pl(n, "dia", "dias")} depois do envio. `, h("button", { className: "liso mini", onclick: () => ir("config") }, "Mudar")] : ["Clique numa imagem para abrir em tela grande. Guardadas sem prazo."])); });
   // resolução e qualidade de cada pedido (a qualidade só é anotada nos calculados a partir desta versão)
   const resD = (p) => String(p.feita || p.largura || ""), qualD = (p) => (p.qualidade ? (p.qualidade >= 150 ? "alta" : p.qualidade >= 80 ? "media" : "basica") : "sem");
-  const RES = (w) => ({ 3840: "4K (3840)", 2560: "2K (2560)", 1920: "Full HD (1920)", 1280: "HD (1280)" })[w] ?? `${w} px`, QUAL = { alta: "Alta", media: "Média", basica: "Básica", sem: "Sem registro" };
+  const RES = (w) => PR_RES.some((r) => r.w === Number(w)) ? prRes(w) : ({ 3840: "4K (3840)", 2560: "2K (2560)", 1920: "Full HD (1920)", 1280: "HD (1280)" })[w] ?? `${w} px`, QUAL = { alta: "Alta", media: "Média", basica: "Básica", sem: "Sem registro" };
   const doDono = ps.filter((p) => !dono || (p.email ?? "").toLowerCase() === dono), resL = [...new Set(doDono.map(resD).filter(Boolean))].sort((a, b) => b - a), qualL = ["alta", "media", "basica", "sem"].filter((k) => doDono.some((p) => qualD(p) === k));
   if (gRes && !resL.includes(gRes)) gRes = ""; if (gQual && !qualL.includes(gQual)) gQual = "";
   se("gfiltros", [resL, qualL, gRes, gQual, gEst], () => $("gfiltros").replaceChildren(
@@ -225,8 +225,13 @@ async function config() {
 }
 // ---- recursos Premium: o que cada conta pode. Cada chave, número ou escolha vale assim que muda (fica anotado no histórico, com o nome deste computador).
 const PR = { busca: "", d: null, t: 0, diz: {} };
+// Resoluções: o número é a altura da imagem 16:9; a largura guardada na conta é a altura × 16/9 (o que o cálculo usa).
+const PR_RES = [["Muito baixa", 640], ["Baixa", 800], ["HD", 960], ["FULL HD", 1024], ["FULL HD+", 1280], ["QHD 2K", 1440], ["4K", 2160]].map(([n, a]) => ({ n, a, w: Math.round(a * 16 / 9) }));
+const prRes = (w, padrao) => { const r = PR_RES.find((x) => x.w === Number(w)); return r ? `${r.n} (${r.w} × ${r.a})` : `${w} px${padrao ? "" : " (antiga)"}`; };
+const prOpcoes = (v, vazio) => [...(vazio ? [["", vazio]] : []), ...PR_RES.map((r) => [String(r.w), r.n]), ...(v && !PR_RES.some((r) => r.w === Number(v)) ? [[String(v), `${v} px`]] : [])];
+const prMedida = (w) => { const r = PR_RES.find((x) => x.w === Number(w)); return h("div", { className: "cinza mini" }, r ? `${r.w} × ${r.a}` : `${w} px`); };
 const PR_NOME = { mb_por_link: "MB por link", limite_links: "links", limite_mb: "espaço (MB)", limite_envios: "envios de imagens", renovar_dias: "renovar a cada (dias)", renovar_agora: "renovou os envios agora", incluir_ifc: "IFC no link", unreal: "Unreal Engine", imagens: "imagens por e-mail", imagens_largura: "resolução", sem_marca: "sem marca d'água" };
-const prValor = (k, v) => v === null || v === undefined ? "padrão" : k === "renovar_agora" ? "sim" : typeof v === "boolean" ? (v ? "liberado" : "bloqueado") : k === "imagens_largura" ? `${v} px` : String(v);
+const prValor = (k, v) => v === null || v === undefined ? "padrão" : k === "renovar_agora" ? "sim" : typeof v === "boolean" ? (v ? "liberado" : "bloqueado") : k === "imagens_largura" ? prRes(v, true) : String(v);
 async function premium() {
   if (!$("premium").firstChild) {
     const q = h("input", { type: "search", placeholder: "Buscar pelo e-mail", value: PR.busca, "aria-label": "Buscar conta pelo e-mail", oninput: (e) => { PR.busca = e.target.value; clearTimeout(PR.t); PR.t = setTimeout(() => prLer(), 300); } });
@@ -250,7 +255,7 @@ function prDesenhar() {
     h("tbody", {}, prPadrao(p), l.map(prLinha))) : h("p", { className: "cinza", style: "padding:12px" }, PR.busca ? "Nenhuma conta com esse e-mail." : "Nenhuma conta ainda."));
 }
 function prPadrao(p) {
-  const RES = [640, 800, 960, 1024, 1280, 1366, 1600, 1920, 2560, 3840], d = PR.diz["(padrão)"];
+  const d = PR.diz["(padrão)"];
   const chave = (k, campo, t) => h("label", { className: "chave", title: t }, h("input", { type: "checkbox", checked: !!p[k], "aria-label": `${t} (padrão)`, onchange: (e) => prPad({ [campo]: e.target.checked }) }), h("i"));
   const numero = (k, campo, min, max) => h("input", { type: "number", min, max, step: 1, value: p[k] ?? "", "aria-label": `${PR_NOME[campo] ?? campo} padrão`, onchange: (e) => { const v = e.target.value.trim(); if (v === "") { e.target.value = p[k] ?? ""; return; } prPad({ [campo]: Math.round(Number(v)) }); } });
   return h("tr", { className: "padrao" },
@@ -260,10 +265,10 @@ function prPadrao(p) {
     h("td", {}, numero("envios", "limite_envios", 0, 100000)),
     h("td", {}, numero("dias", "renovar_dias", 1, 3650), h("span", { className: "cinza mini" }, " dias")),
     h("td", { className: "c" }, chave("ifc", "incluir_ifc", "IFC no link, para contas novas")), h("td", { className: "c" }, chave("unreal", "unreal", "Unreal Engine, para contas novas")), h("td", { className: "c" }, chave("imagens_gratis", "imagens", "Imagens por e-mail para toda conta confirmada")),
-    h("td", {}, h("select", { "aria-label": "Resolução padrão", onchange: (e) => prPad({ imagens_largura: Number(e.target.value) }) }, [...new Set([...RES, Number(p.largura ?? 1920)])].sort((a, b) => a - b).map((v) => h("option", { value: v, selected: Number(p.largura ?? 1920) === v }, `${v} px`)))),
+    h("td", {}, h("select", { "aria-label": "Resolução padrão", onchange: (e) => prPad({ imagens_largura: Number(e.target.value) }) }, prOpcoes(p.largura ?? 1920).map(([v, t]) => h("option", { value: v, selected: String(p.largura ?? 1920) === v }, t))), prMedida(p.largura ?? 1920)),
     h("td", { className: "c" }, chave("sem_marca", "sem_marca", "Sem marca d'água, para contas novas")),
     h("td", { className: "acts" }, h("button", { className: "liso mini", onclick: () => prHist("(padrão)") }, "Histórico")),
-    h("td", {}, d ? h("span", { className: `diz ${d.ok ? "ok" : "mal"}`, role: "status" }, d.t) : p.mudou ? h("span", { className: "cinza mini", title: `por ${p.mudou.computador || "?"}` }, `mudou ${new Date(p.mudou.quando).toLocaleDateString("pt-BR")}`) : null));
+    h("td", {}, d ? h("span", { className: `diz ${d.ok ? "ok" : "mal"}`, role: "status" }, d.t) : p.mudou ? h("span", { className: "cinza mini", title: `por ${p.mudou.computador || "?"}` }, `mudou ${new Date(p.mudou.quando).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}`) : null));
 }
 async function prPad(campos) {
   const k = "(padrão)"; PR.diz[k] = { ok: true, t: "Salvando…" }; prDesenhar();
@@ -275,7 +280,7 @@ function prLinha(c) {
   const ok = !c.equipe, chave = (k, extra = {}) => h("label", { className: "chave", title: PR_NOME[k] }, h("input", { type: "checkbox", checked: !!c[k], disabled: !ok, "aria-label": `${PR_NOME[k]} para ${c.email}`, onchange: (e) => prMudar(c, { [k]: e.target.checked }), ...extra }), h("i"));
   const numero = (k, x) => h("input", { type: "number", min: x.min, max: x.max, step: 1, value: c[k] ?? "", placeholder: x.vazio ?? "", disabled: !ok, "aria-label": `${PR_NOME[k]} de ${c.email}`,
     onchange: (e) => { const v = e.target.value.trim(); if (v === "" && !x.vazio) { e.target.value = c[k] ?? ""; return; } prMudar(c, { [k]: v === "" ? null : Math.round(Number(v)) }); } });
-  const RES = [640, 800, 960, 1024, 1280, 1366, 1600, 1920, 2560, 3840], larg = [["", "Padrão"], ...RES.map((v) => [String(v), `${v} px`]), ...(c.imagens_largura && !RES.includes(c.imagens_largura) ? [[String(c.imagens_largura), `${c.imagens_largura} px`]] : [])];
+  const larg = prOpcoes(c.imagens_largura, "Padrão");
   const tudo = ok && !(c.incluir_ifc && c.unreal && c.imagens && c.sem_marca && c.imagens_largura === 3840), d = PR.diz[c.email];
   return h("tr", {},
     h("td", { className: "quem" }, h("b", {}, c.email, c.equipe ? h("span", { className: "tag" }, "equipe: tudo liberado") : null), h("span", { className: "cinza mini" }, `desde ${new Date(c.criado).toLocaleDateString("pt-BR")} · ${pl(Number(c.pedidos || 0), "pedido", "pedidos")} · ${pl(Number(c.imagens_prontas || 0), "imagem", "imagens")}`)),
@@ -284,13 +289,13 @@ function prLinha(c) {
     h("td", { style: "white-space:nowrap" }, numero("limite_envios", { min: 0, max: 100000, vazio: String(PR.d.padrao?.envios ?? "padrão") }), h("span", { className: "cinza mini" }, ` · ${c.envios_usados ?? 0}`)),
     h("td", { style: "white-space:nowrap" }, numero("renovar_dias", { min: 1, max: 3650, vazio: String(PR.d.padrao?.dias ?? 30) }), h("span", { className: "cinza mini" }, " dias"), c.renova_em ? h("div", { className: "cinza mini" }, `renova em ${new Date(c.renova_em).toLocaleDateString("pt-BR")}`) : null),
     h("td", { className: "c" }, chave("incluir_ifc")), h("td", { className: "c" }, chave("unreal")), h("td", { className: "c" }, chave("imagens", { title: PR.d.padrao?.imagens_gratis ? "Hoje liberado para toda conta confirmada; esta chave vale quando imagens_gratis voltar a 0" : "" })),
-    h("td", {}, h("select", { disabled: !ok, "aria-label": `Resolução das imagens de ${c.email}`, onchange: (e) => prMudar(c, { imagens_largura: e.target.value ? Number(e.target.value) : null }) }, larg.map(([v, t]) => h("option", { value: v, selected: String(c.imagens_largura ?? "") === v }, t)))),
+    h("td", {}, h("select", { disabled: !ok, "aria-label": `Resolução das imagens de ${c.email}`, onchange: (e) => prMudar(c, { imagens_largura: e.target.value ? Number(e.target.value) : null }) }, larg.map(([v, t]) => h("option", { value: v, selected: String(c.imagens_largura ?? "") === v }, t))), prMedida(c.imagens_largura ?? PR.d.padrao?.largura ?? 1920)),
     h("td", { className: "c" }, chave("sem_marca")),
     h("td", { className: "acts" }, ok ? h("button", { className: "liso mini", disabled: !tudo, title: "IFC no link, Unreal, imagens, sem marca d'água e 3840 px", onclick: () => confirm(`Liberar todos os recursos Premium para ${c.email}?`) && prMudar(c, { incluir_ifc: true, unreal: true, imagens: true, sem_marca: true, imagens_largura: 3840 }) }, "Liberar tudo") : null,
       ok ? h("button", { className: "liso mini", disabled: !(c.incluir_ifc || c.unreal || c.imagens || c.sem_marca || c.imagens_largura), onclick: () => confirm(`Voltar ${c.email} para a conta comum (sem recursos Premium; links e espaço ficam como estão)?`) && prMudar(c, { incluir_ifc: false, unreal: false, imagens: false, sem_marca: false, imagens_largura: null }) }, "Tirar tudo") : null,
       ok && c.envios_usados > 0 ? h("button", { className: "liso mini", title: "Zera os envios do período agora; o próximo envio começa um período novo", onclick: () => confirm(`Renovar agora os envios de ${c.email}? Os ${c.envios_usados} envios deste período deixam de contar.`) && prMudar(c, { renovar_agora: true }) }, "Renovar agora") : null,
       h("button", { className: "liso mini", onclick: () => prHist(c.email) }, "Histórico")),
-    h("td", {}, d ? h("span", { className: `diz ${d.ok ? "ok" : "mal"}`, role: "status" }, d.t) : c.mudou ? h("span", { className: "cinza mini", title: `por ${c.mudou.computador || "?"}` }, `mudou ${new Date(c.mudou.quando).toLocaleDateString("pt-BR")}`) : null));
+    h("td", {}, d ? h("span", { className: `diz ${d.ok ? "ok" : "mal"}`, role: "status" }, d.t) : c.mudou ? h("span", { className: "cinza mini", title: `por ${c.mudou.computador || "?"}` }, `mudou ${new Date(c.mudou.quando).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}`) : null));
 }
 async function prMudar(c, campos) {
   PR.diz[c.email] = { ok: true, t: "Salvando…" }; prDesenhar();
