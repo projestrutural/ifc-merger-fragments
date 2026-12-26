@@ -250,6 +250,14 @@ do $$ declare a jsonb; b jsonb; c jsonb; begin perform teste.sou('pc@e'); a := p
   perform teste.ok(c->>'id' = teste.g('ob2') and (a->>'primeira')::int = 6 and (c->>'primeira')::int = 8, 'dois computadores na mesma conta: a numeração não se repete');
   perform public.terminar_imagens(c->>'id', true); perform teste.sou('pc@e'); perform public.terminar_imagens(a->>'id', false, 'x'); a := public.pegar_imagens(true)->'pedido'; perform teste.ok(a->>'id' = teste.g('ob1') and (a->>'primeira')::int = 10, 'nem quando um deles é refeito'); perform public.terminar_imagens(a->>'id', true);
   a := public.pegar_imagens(true)->'pedido'; perform teste.ok((a->>'primeira')::int = 12, 'e segue do último número'); perform public.terminar_imagens(a->>'id', true); end $$;
+-- cada Central vê as outras (base_14)
+select teste.sou('conta@e'); select teste.nega('select public.informar_andamento(''{}'')', 'PT403', 'conta comum não informa andamento');
+select teste.sou('pc@e'); select teste.nega('select public.informar_andamento(''[1]'')', 'PT400', 'andamento inválido é recusado');
+select teste.ok(public.informar_andamento('{"maquina":"A","etapa":"calculando","imagem":3}')->'antes' = 'null', 'a primeira vez não acusa conta repetida'); select teste.ok(public.informar_andamento('{"maquina":"B"}')->>'antes' = 'A', 'duas máquinas com a mesma conta são percebidas'); select public.informar_andamento('{"maquina":"A","etapa":"calculando","imagem":3}');
+select teste.sou('pc2@e'); do $$ declare r jsonb := public.informar_andamento('{"maquina":"C","etapa":"livre"}')->'computadores'; a jsonb; b jsonb; begin select x into a from jsonb_array_elements(r) x where not (x->>'eu')::boolean; select x into b from jsonb_array_elements(r) x where (x->>'eu')::boolean;
+  perform teste.ok(jsonb_array_length(r) = 2 and a->'andamento'->>'imagem' = '3' and (a->>'informou')::int < 5 and b->'andamento'->>'etapa' = 'livre', 'uma Central vê o que a outra está fazendo');
+  perform teste.ok((a->>'hoje')::int + (b->>'hoje')::int = (select coalesce(sum(vistas), 0) from (select (x->>'vistas')::int - (x->>'repetidas')::int as vistas from jsonb_array_elements(public.fila_imagens()) x where x->>'estado' = 'pronto') y), 'e quantas imagens cada uma já calculou, sem contar as aproveitadas');
+  perform teste.ok(jsonb_array_length(a->'pedidos') + jsonb_array_length(b->'pedidos') = (select count(*) from jsonb_array_elements(public.fila_imagens()) x where x->>'estado' = 'fazendo'), 'os pedidos em andamento aparecem no computador que os pegou'); end $$;
 reset role; delete from auth.users where email = 'pc2@e'; set role authenticated;
 select teste.sou('ana@e'); select teste.ok(public.minha_conta()->'imagensEnvios'->>'limite' is null, 'a equipe não tem limite'); select teste.nega('select merger.envios_de(auth.uid())', '42501', 'a contagem não é chamada direto');
 reset role; delete from merger.pedidos; delete from storage.objects where bucket_id = 'imagens'; set role authenticated;

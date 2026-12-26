@@ -20,8 +20,9 @@ Todos atendem a mesma fila: quem fica livre pega o próximo pedido, e um pedido 
 
 - Crie **uma conta para cada computador** e autorize cada uma com `merger.autorizar_computador`. Com a mesma conta nos dois, um não sabe que a imagem a reaproveitar está no outro, e o pedido pode falhar.
 - Use o mesmo e-mail de envio e a mesma resolução nas Configurações: o aplicativo mostra ao cliente os dados do computador que respondeu por último.
-- Se um computador desligar no meio, o pedido volta para a fila quando a Central dele abrir de novo ou, sem isso, depois de 6 horas.
-- A Galeria de cada computador mostra só o que ele calculou.
+- Se um computador desligar no meio, o pedido volta para a fila quando a Central dele abrir de novo ou, sem isso, depois de 6 horas. Com a Central aberta, um pedido que ficou parado volta sozinho em cerca de um minuto.
+- A **pasta das imagens** pode ser a mesma em todos (rede ou nuvem): cada Galeria mostra então as imagens de todos, e cada computador guarda o próprio histórico. Com pastas separadas, a Galeria mostra só o que aquele computador calculou.
+- O quadro **Computadores** mostra quem está ligado, o pedido e a imagem em que cada um está, quanto falta, as imagens de hoje e dos últimos 30 dias e a parte de cada um no total. Precisa da base_14 no Supabase e da mesma versão da Central em todos.
 
 ## Preparar (uma vez)
 

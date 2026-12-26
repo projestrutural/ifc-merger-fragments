@@ -3,7 +3,7 @@ Só precisa do Blender: usa o Python que vem nele.
   blender --background --factory-startup --python trabalhador.py -- config.json --painel  (com a janela para acompanhar: painel.html)
   blender --background --factory-startup --python trabalhador.py -- config.json           (sem janela, para a nuvem)
   blender --background --factory-startup --python trabalhador.py -- config.json --teste   (confere conta e e-mail e sai)"""
-import glob, html, json, math, os, re, secrets, shutil, smtplib, ssl, struct, subprocess, sys, threading, time, traceback, unicodedata, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
+import glob, hashlib, html, json, math, os, re, secrets, shutil, smtplib, socket, ssl, struct, subprocess, sys, threading, time, traceback, unicodedata, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
 from email.message import EmailMessage
 from email.utils import make_msgid, parseaddr
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -25,9 +25,42 @@ try: PASTA = caminho(CF.get("pasta")); os.makedirs(PASTA, exist_ok=True)
 except (OSError, ValueError): SEM_PASTA = str(CF.get("pasta")); PASTA = caminho(""); os.makedirs(PASTA, exist_ok=True)  # disco removido, rede fora do ar: continua na pasta do programa e avisa
 def preenchido(): return bool(CF.get("conta", {}).get("email") and CF["conta"].get("senha") and CF.get("email", {}).get("servidor") and CF["email"].get("remetente"))
 def diga(*a): print(time.strftime("%d/%m %H:%M:%S"), *a, flush=True)
+def maquina():
+    """Um código deste computador, para a pasta das imagens poder ser a mesma em vários."""
+    x = socket.gethostname()
+    if os.name == "nt":
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Cryptography", 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as k: x += str(winreg.QueryValueEx(k, "MachineGuid")[0])
+        except OSError: pass
+    return hashlib.sha256(x.encode()).hexdigest()[:12]
+MAQ = maquina()
+def insistir(f, vezes=8):
+    """Em pasta de rede ou de nuvem, e com antivírus, um arquivo pode estar preso por um instante."""
+    for k in range(vezes):
+        try: return f()
+        except FileNotFoundError: raise
+        except OSError:
+            if k == vezes - 1: raise
+            time.sleep(min(1, .05 * 2 ** k))
+def escrever(a, dados):
+    with open(a, "wb") as f: f.write(dados)
 def gravar(caminho, dados):
-    with open(caminho + ".tmp", "wb") as f: f.write(dados)
-    os.replace(caminho + ".tmp", caminho)
+    """Troca o arquivo de uma vez. O provisório tem o código do computador: dois podem gravar na mesma pasta."""
+    t = f"{caminho}.{MAQ}-{threading.get_ident()}.tmp"
+    try: insistir(lambda: escrever(t, dados)); insistir(lambda: os.replace(t, caminho))
+    except OSError:
+        insistir(lambda: escrever(caminho, dados), 3)  # há pastas de rede que não trocam um arquivo por outro
+        try: os.remove(t)
+        except OSError: pass
+def ler_json(a, vezes=4):
+    def ler():
+        with open(a, encoding="utf-8") as f: return json.load(f)
+    for k in range(vezes):
+        try: return insistir(ler, 4)
+        except ValueError:  # pego no meio de uma gravação do outro computador
+            if k == vezes - 1: raise
+            time.sleep(.1)
 
 class Nuvem:
     def __init__(s): s.url, s.chave, s.token, s.ate, s.tranca = CF["supabase"]["url"].rstrip("/"), CF["supabase"]["chave"], "", 0.0, threading.Lock()
@@ -149,27 +182,40 @@ def assinar(p, l, nota):
         except Exception as e: diga("  Sem os metadados:", e)  # a imagem vale mais do que eles
 
 # ---------------------------------------------------------------- o que aconteceu (fica neste computador, em trabalhos/)
-TRANCA = threading.RLock(); HIST = os.path.join(PASTA, "historico.jsonl"); HISTORICO = []
+TRANCA = threading.RLock(); ANTIGO = "historico.jsonl"; NOME_HIST = f"historico-{MAQ}.jsonl"; HIST = os.path.join(PASTA, NOME_HIST); HISTORICO = []  # um por computador; o antigo, sem código, só é lido
 def pasta(id_): return os.path.join(PASTA, id_)
 def anotar(tipo, texto, p=None, **a):
     """tipo: ligou, inicio, imagem, email, falha, cancelado, aviso. As contas do painel saem das linhas "imagem" e "email"."""
     e = {"t": round(time.time(), 1), "tipo": tipo, "texto": texto, **({"pedido": p["id"], "titulo": p["titulo"], "email": p["email"]} if p else {}), **a}; diga(texto if not p else f"{texto} · {p['titulo']}")
     with TRANCA:
         HISTORICO.append(e)
-        with open(HIST, "a", encoding="utf-8") as f: f.write(json.dumps(e, ensure_ascii=False) + "\n")
+        def por():
+            with open(HIST, "a", encoding="utf-8") as f: f.write(json.dumps(e, ensure_ascii=False) + "\n")
+        try: insistir(por)
+        except OSError as x: diga("  Não gravei esta linha do histórico:", x)
 def ler_historico():
-    if not os.path.exists(HIST): return
-    for l in open(HIST, encoding="utf-8", errors="replace"):
-        try: HISTORICO.append(json.loads(l))
-        except ValueError: pass  # linha cortada por uma queda de energia
-    if len(HISTORICO) > 30000: del HISTORICO[:-20000]; gravar(HIST, "".join(json.dumps(e, ensure_ascii=False) + "\n" for e in HISTORICO).encode())
+    for a in (os.path.join(PASTA, ANTIGO), HIST):
+        q = []
+        try: linhas = insistir(lambda: open(a, encoding="utf-8", errors="replace").read()).splitlines()
+        except OSError: continue
+        for l in linhas:
+            try: q.append(json.loads(l))
+            except ValueError: pass  # linha cortada por uma queda de energia
+        if a == HIST and len(q) > 30000: del q[:-20000]; gravar(HIST, "".join(json.dumps(e, ensure_ascii=False) + "\n" for e in q).encode())
+        HISTORICO.extend(q)
+    HISTORICO.sort(key=lambda e: e.get("t", 0))
+PENDENTE = {}  # o que não coube gravar na ficha: vale daqui até a próxima gravação
 def ficha(id_, **muda):
     """O que se sabe do pedido, em trabalhos/<pedido>/pedido.json."""
     a = os.path.join(pasta(id_), "pedido.json")
     with TRANCA:
-        try: f = json.load(open(a, encoding="utf-8"))
+        try: f = ler_json(a)
         except (OSError, ValueError): f = {}
-        if muda: f.update(muda); os.makedirs(pasta(id_), exist_ok=True); gravar(a, json.dumps(f, ensure_ascii=False).encode())
+        f.update(PENDENTE.get(id_, {}))
+        if muda:
+            f.update(muda)
+            try: os.makedirs(pasta(id_), exist_ok=True); gravar(a, json.dumps(f, ensure_ascii=False).encode()); PENDENTE.pop(id_, None)
+            except OSError as e: PENDENTE.setdefault(id_, {}).update(muda); diga("  A ficha do pedido não foi gravada agora:", e)  # não derruba o cálculo
         return f
 def fotos(id_, nome="imagem"): return sorted((f for f in glob.glob(os.path.join(glob.escape(pasta(id_)), nome + "-*.jpg"))), key=lambda f: int(re.search(r"-(\d+)\.jpg$", f)[1]) if re.search(r"-\d+\.jpg$", f) else 0)
 def faxina():
@@ -205,12 +251,15 @@ def mudar_pasta(nova):
                 if shutil.disk_usage(nova).free < peso + 1e9: raise ValueError(f"Falta espaço em {nova}: as imagens guardadas ocupam {peso / 1e9:.1f} GB.")
                 try:
                     for d in l: shutil.copytree(d, os.path.join(nova, os.path.basename(d)), dirs_exist_ok=True)
-                    velho, novo = HIST, os.path.join(nova, "historico.jsonl"); linhas = {}
-                    for h in (novo, velho):
-                        if os.path.exists(h): linhas.update(dict.fromkeys(open(h, encoding="utf-8", errors="replace").read().splitlines()))
-                    gravar(novo, "".join(x + "\n" for x in linhas if x).encode())
+                    velhos = [os.path.join(PASTA, x) for x in (ANTIGO, NOME_HIST)]; novo = os.path.join(nova, NOME_HIST)
+                    outros = any(os.path.basename(x) != NOME_HIST for x in glob.glob(os.path.join(glob.escape(PASTA), "historico-*.jsonl"))) or any(ficha(os.path.basename(d)).get("maquina", MAQ) != MAQ for d in l)
+                    for v in velhos:
+                        linhas = {}; h2 = os.path.join(nova, os.path.basename(v))
+                        for h in (h2, v):
+                            if os.path.exists(h): linhas.update(dict.fromkeys(open(h, encoding="utf-8", errors="replace").read().splitlines()))
+                        if linhas: gravar(h2, "".join(x + "\n" for x in linhas if x).encode())
                 except (OSError, shutil.Error) as e: raise ValueError(f"Não consegui copiar as imagens; nada mudou. {str(e)[:200]}")
-                PASTA, HIST, SEM_PASTA = nova, novo, ""; HISTORICO.clear(); ler_historico(); HISTORICO.sort(key=lambda e: e.get("t", 0)); return [*l, velho]
+                PASTA, HIST, SEM_PASTA = nova, novo, ""; HISTORICO.clear(); ler_historico(); return [] if outros else [*l, *velhos]  # outro computador ainda usa a pasta antiga: nada é apagado dela
         finally: UMA.release()
     finally: MUDANDO.release()
 def baixar_cena(p, n):
@@ -287,7 +336,7 @@ def calcular(p, n):
     if not ficha(p["id"]).get("capturas"):
         try: assinar(p, fotos(p["id"], "previa"), "Captura de tela do modelo 3D"); capturas(p, fotos(p["id"], "previa")); ficha(p["id"], capturas=True)
         except Exception as e: diga("  As capturas não foram enviadas:", e)
-    [os.remove(f) for f in fotos(p["id"])]; ficha(p["id"], tempos={}); AGORA["etapa"] = "montando"; largura = largura_de(p); reuso = {int(x["n"]): (x["de"], int(x["m"])) for x in p.get("reuso") or [] if re.fullmatch(r"[0-9a-f]{32}", str(x["de"]))}
+    [insistir(lambda f=f: os.remove(f)) for f in fotos(p["id"])]; ficha(p["id"], tempos={}); AGORA["etapa"] = "montando"; largura = largura_de(p); reuso = {int(x["n"]): (x["de"], int(x["m"])) for x in p.get("reuso") or [] if re.fullmatch(r"[0-9a-f]{32}", str(x["de"]))}
     if reuso: aproveitar(p, n, reuso, largura)
     novas = [k for k in range(1, int(p["vistas"]) + 1) if k not in reuso]
     if novas: renderizar(p, cena, d, largura, novas if reuso else None)
@@ -353,8 +402,26 @@ def atender(n):
     try: fazer(n, p, t0)
     finally: AGORA = None; acordado(False)
     return True
+def devolver(n, id_, erro):
+    """Volta para a fila, ou desiste na terceira vez. Sem resposta do servidor, fica para o próximo soltar()."""
+    for v in range(4):
+        try: return n.rpc("terminar_imagens", p_id=id_, p_ok=False, p_erro=erro[:500])
+        except Exception as e: diga("  Avisando o servidor de novo:", e); time.sleep(5 * (v + 1))
+    return "fila"
+def soltar(n, primeira):
+    """Um pedido que consta como deste computador, sem ninguém cuidando dele, volta para a fila: o programa foi fechado ou algo falhou no meio."""
+    dizer(n)
+    if time.time() - COMPS["dupla"] < 120: return  # outro computador com a mesma conta: o pedido pode ser dele
+    if COMPS["velho"] and not primeira: return
+    for p in n.rpc("fila_imagens"):
+        if p["estado"] != "fazendo" or not p.get("meu"): continue
+        f = ficha(p["id"])
+        if f.get("estado") == "pronto": n.rpc("terminar_imagens", p_id=p["id"], p_ok=True); continue
+        if primeira: n.rpc("refazer_imagens", p_id=p["id"])  # fechar o programa não gasta tentativa
+        else: devolver(n, p["id"], f.get("erro") or "interrompido")
+        ficha(p["id"], estado="fila"); anotar("aviso", "Estava parado e voltou para a fila", p)
 def fazer(n, p, t0):
-    ficha(p["id"], **{**{k: v for k, v in p.items() if k != "arquivo"}, "estado": "fazendo", "inicio": t0, "erro": None}); acordado(True)
+    ficha(p["id"], **{**{k: v for k, v in p.items() if k != "arquivo"}, "estado": "fazendo", "maquina": MAQ, "inicio": t0, "erro": None}); acordado(True)
     anotar("inicio", f"Começou: {p['vistas']} imagem(ns) para {p['email']}" + (f", tentativa {p['tentativa']}" if p["tentativa"] > 1 else ""), p)
     try:
         l = calcular(p, n); AGORA["etapa"] = "enviando"
@@ -363,13 +430,13 @@ def fazer(n, p, t0):
     except Cancelado:
         ficha(p["id"], estado="falhou", erro="Cancelado no painel", fim=time.time()); anotar("cancelado", "Pedido cancelado", p)
     except Exception as e:
-        fim = n.rpc("terminar_imagens", p_id=p["id"], p_ok=False, p_erro=str(e)[:500]); ficha(p["id"], estado=fim or "falhou", erro=str(e)[:500], fim=time.time()); anotar("falha", f"Falhou: {e}", p, final=fim != "fila")
+        fim = devolver(n, p["id"], str(e)); ficha(p["id"], estado=fim or "falhou", erro=str(e)[:500], fim=time.time()); anotar("falha", f"Falhou: {e}", p, final=fim != "fila")
         if fim == "falhou" and CF["email"].get("avisar"):
             try:
                 m = EmailMessage(); m["Subject"] = "Um pedido de imagens falhou"; m["From"] = CF["email"]["remetente"]; m["To"] = CF["email"]["avisar"]; m.set_content(f"Pedido {p['id']} de {p['email']} ({p['titulo']}):\n\n{e}")
                 with correio() as s: s.send_message(m)
             except Exception as e2: diga("  E o aviso não foi enviado:", e2)
-        if fim == "fila": ACORDA.wait(min(900, 60 * p["tentativa"])); ACORDA.clear()  # um servidor fora do ar não gasta as três tentativas de uma vez
+        if fim == "fila": AGORA["etapa"] = "esperando"; ACORDA.wait(min(900, 60 * p["tentativa"])); ACORDA.clear()  # um servidor fora do ar não gasta as três tentativas de uma vez
     else:
         try: os.remove(os.path.join(pasta(p["id"]), "cena.gz"))
         except OSError: pass
@@ -390,32 +457,52 @@ def olhar_fila():
             try:
                 l = nuvem().rpc("fila_imagens"); LISTA.update(pedidos=l, visto=time.time(), erro="", velho=False)
                 for p in l:
-                    if p["estado"] == "fila" and not os.path.exists(os.path.join(pasta(p["id"]), "cena.gz")) and not os.path.exists(os.path.join(pasta(p["id"]), "pronto")) and shutil.disk_usage(PASTA).free > 5e9: baixar_cena(p, nuvem())
+                    try:
+                        if p["estado"] == "fila" and not os.path.exists(os.path.join(pasta(p["id"]), "cena.gz")) and not os.path.exists(os.path.join(pasta(p["id"]), "pronto")) and shutil.disk_usage(PASTA).free > 5e9: baixar_cena(p, nuvem())
+                    except Exception as e: diga(f"  A cena do pedido {p['id'][:6]} não foi baixada antes da hora:", e)  # tenta de novo na vez dele
             except Exception as e:
                 if getattr(e, "codigo", 0) == 404: LISTA.update(velho=True, erro="")
                 else: LISTA["erro"] = str(e)[:300]
         time.sleep(8)
+COMPS = {"lista": [], "visto": 0.0, "velho": False, "dupla": 0.0}
+def meu_andamento():
+    a = atual(contas(time.time() - 30 * 86400)["media"]); r = {"maquina": MAQ, "etapa": "livre", "pausa": PAUSA.is_set(), "placa": PLACA[:80]}
+    if a: r.update(etapa=a["etapa"], pedido=a["id"], imagem=a["imagem"], vistas=int(a["vistas"]), prontas=len(a["tempos"]), parte=round(a["parte"], 2), pct=round(a["pct"], 3), falta=round(a["falta"]) if a.get("falta") else None)
+    return r
+def dizer(n):
+    """Conta aos outros computadores o que este está fazendo e fica sabendo dos outros."""
+    try: r = n.rpc("informar_andamento", p=meu_andamento())
+    except RuntimeError as e:
+        if getattr(e, "codigo", 0) != 404: raise
+        COMPS.update(velho=True); return  # banco sem a base_14
+    COMPS.update(lista=r["computadores"], visto=time.time(), velho=False)
+    if r.get("antes") and r["antes"] != MAQ: COMPS["dupla"] = time.time()
+def contar():
+    while True:
+        if preenchido():
+            try: dizer(nuvem())
+            except Exception as e: diga("  Os outros computadores não foram avisados:", e)
+        time.sleep(10)
 def trabalhar():
-    avisou = False; largados = True
+    avisou = ""; largados = True; solto = 0.0; threading.Thread(target=contar, daemon=True).start()
     while True:
         fez = False
         try: aplicar_depois()
         except Exception as e: anotar("aviso", f"A configuração guardada não foi aplicada: {e}")
-        if preenchido() and not PAUSA.is_set():
+        if preenchido():
             try:
                 n = nuvem()
-                if largados and PAINEL:  # o programa foi fechado no meio: devolve à fila sem gastar tentativa
-                    for a in glob.glob(os.path.join(PASTA, "*", "pedido.json")):
-                        f = json.load(open(a, encoding="utf-8"))
-                        if f.get("estado") == "fazendo": n.rpc("refazer_imagens", p_id=f["id"]); ficha(f["id"], estado="fila")
+                if PAINEL and (largados or time.time() - solto > 60): soltar(n, largados); solto = time.time()
                 largados = False
-                informar(n)
-                with MUDANDO: fez = atender(n)
-                if avisou: avisou = False; anotar("aviso", "O servidor voltou a responder")
+                if not PAUSA.is_set():
+                    informar(n)
+                    with MUDANDO: fez = atender(n)
+                if avisou: avisou = ""; anotar("aviso", "Voltou ao normal")
             except KeyboardInterrupt: raise
             except Exception as e:
                 largados = largados and getattr(e, "codigo", 0) != 404
-                if not avisou: avisou = True; anotar("aviso", f"Sem resposta do servidor: {e}")
+                t = f"Sem resposta do servidor: {e}" if hasattr(e, "codigo") or isinstance(e, (urllib.error.URLError, TimeoutError, ConnectionError)) else f"Algo deu errado neste computador: {e}"
+                if t != avisou: avisou = t; anotar("aviso", t)
         if not fez:
             if "--uma-vez" in args: return
             try: faxina()
@@ -427,17 +514,31 @@ CHAVE = secrets.token_hex(16); PORTA = int(CF.get("porta_painel") or 8765)
 def contas(desde):
     t = [e["s"] for e in HISTORICO if e["tipo"] == "imagem" and e["t"] >= desde]; m = [e for e in HISTORICO if e["tipo"] == "email" and e["t"] >= desde and e.get("s")]
     return {"imagens": len(t), "pedidos": len(m), "media": sum(t) / len(t) if t else None, "menor": min(t, default=None), "maior": max(t, default=None), "pedido": sum(e["s"] for e in m) / len(m) if m else None, "falhas": sum(1 for e in HISTORICO if e["tipo"] == "falha" and e.get("final") and e["t"] >= desde)}
+FICHAS = {}
+def ficha_rapida(a):
+    """A janela olha todas a cada instante: só lê de novo a que mudou."""
+    s = os.stat(a); k = (s.st_mtime_ns, s.st_size)
+    if FICHAS.get(a, (0,))[0] != k: FICHAS[a] = (k, ler_json(a, 1))
+    return FICHAS[a][1]
+def atual(media):
+    a = AGORA
+    if not a: return None
+    at = {**a, "tempos": dict(a["tempos"])}; feitos = list(at["tempos"].values()); m = sum(feitos) / len(feitos) if feitos else media
+    if m and not at["parte"] and at.get("vez"): at["parte"] = round(min(.9, (time.time() - at["vez"]) / m), 2)  # enquanto o Cycles não conta: pelo tempo das outras
+    total = int(at["vistas"]); foi = max(0, at["imagem"] - 1) + at["parte"] if at["imagem"] else 0; at["pct"] = 1 if at["etapa"] == "enviando" else foi / total; at["falta"] = (total - foi) * m if m else None; at.pop("arquivo", None); return at
+def computadores():
+    ha = time.time() - COMPS["visto"]; return [{**c, "visto": c["visto"] + ha, "informou": None if c.get("informou") is None else c["informou"] + ha} for c in COMPS["lista"]] if COMPS["visto"] else []
 def estado():
     agora = time.time(); hoje = time.mktime((*time.localtime(agora)[:3], 0, 0, 0, 0, 0, -1)); por = {}
     for p in LISTA["pedidos"] or []: por[p["id"]] = {**p, "servidor": True}
     for a in glob.glob(os.path.join(PASTA, "*", "pedido.json")):
-        try: f = json.load(open(a, encoding="utf-8"))
-        except (OSError, ValueError): continue
+        try: f = ficha_rapida(a)
+        except (OSError, ValueError): f = FICHAS.get(a, (0, {}))[1]
         id_ = f.get("id")
         if not id_: continue
         q = por.get(id_); d = os.path.dirname(a); aqui = {"tempos": f.get("tempos", {}), "previas": [int(re.search(r"-(\d+)\.jpg$", x)[1]) for x in fotos(id_, "previa")], "imagens": [int(re.search(r"-(\d+)\.jpg$", x)[1]) for x in fotos(id_)], "cena": os.path.exists(os.path.join(d, "cena.gz")), "pronto": os.path.exists(os.path.join(d, "pronto"))}
         por[id_] = {**f, **(q or {}), **aqui, "inicio": f.get("inicio") or (q or {}).get("inicio")}
-    pedidos = sorted((p for p in por.values() if p.get("titulo")), key=lambda p: -(p.get("fim") or p.get("criado") or 0)); at = dict(AGORA) if AGORA else None; g = contas(agora - 30 * 86400); media = g["media"] or contas(0)["media"]
+    pedidos = sorted((p for p in por.values() if p.get("titulo")), key=lambda p: -(p.get("fim") or p.get("criado") or 0)); g = contas(agora - 30 * 86400); media = g["media"] or contas(0)["media"]; at = atual(media)
     with TRANCA:
         dias = [{"dia": hoje - k * 86400, "n": 0} for k in range(13, -1, -1)]
         for e in HISTORICO:
@@ -445,13 +546,9 @@ def estado():
                 k = 13 - int((hoje + 86400 - e["t"]) // 86400)
                 if 0 <= k <= 13: dias[k]["n"] += 1
         c = {"hoje": contas(hoje), "7": contas(agora - 7 * 86400), "30": g, "tudo": contas(0)}; hist = HISTORICO[-400:][::-1]
-    if at:
-        feitos = list(at["tempos"].values()); m = sum(feitos) / len(feitos) if feitos else media
-        if m and not at["parte"] and at.get("vez"): at["parte"] = round(min(.9, (agora - at["vez"]) / m), 2)  # enquanto o Cycles não conta: pelo tempo das outras
-        total = int(at["vistas"]); foi = max(0, at["imagem"] - 1) + at["parte"] if at["imagem"] else 0; at["pct"] = 1 if at["etapa"] == "enviando" else foi / total; at["falta"] = (total - foi) * m if m else None; at.pop("arquivo", None)
-    fila = [p for p in pedidos if p.get("estado") == "fila"]; livre = shutil.disk_usage(PASTA).free
+    fila = [p for p in pedidos if p.get("estado") == "fila"]; livre = shutil.disk_usage(PASTA).free; livre = livre if livre < 5e14 else None  # discos de nuvem dizem um tamanho sem sentido
     return {"agora": agora, "placa": PLACA, "pausa": PAUSA.is_set(), "atual": at, "pedidos": pedidos, "contas": c, "dias": dias, "atividade": hist, "espera": (sum(int(p["vistas"]) for p in fila) * media + (at["falta"] or 0 if at else 0)) if media else None,
-            "servidor": {"visto": LISTA["visto"], "erro": LISTA["erro"], "velho": LISTA["velho"]}, "configurado": preenchido(), "livre": livre, "guardar_dias": CF.get("guardar_dias", 30), "sem_pasta": SEM_PASTA, "depois": [*(CF.get("depois") or {})], "pasta_depois": (CF.get("depois") or {}).get("pasta"), "pasta": PASTA, "windows": os.name == "nt"}
+            "servidor": {"visto": LISTA["visto"], "erro": LISTA["erro"], "velho": LISTA["velho"]}, "computadores": computadores(), "sem_computadores": COMPS["velho"], "dupla": time.time() - COMPS["dupla"] < 120, "configurado": preenchido(), "livre": livre, "guardar_dias": CF.get("guardar_dias", 30), "sem_pasta": SEM_PASTA, "depois": [*(CF.get("depois") or {})], "pasta_depois": (CF.get("depois") or {}).get("pasta"), "pasta": PASTA, "windows": os.name == "nt"}
 CAMPOS = {"conta": ("email",), "email": ("servidor", "porta", "usuario", "remetente", "responder", "avisar", "capturas"), "": ("amostras", "clarear", "placa", "largura_maxima", "guardar_dias", "garantir_contratada")}
 def mostrar_config():
     r = {"conta": {k: CF["conta"].get(k, "") for k in CAMPOS["conta"]}, "email": {k: CF["email"].get(k, CF["conta"].get("email", "") if k == "capturas" else "") for k in CAMPOS["email"]}, **{k: CF.get(k, {"guardar_dias": 30, "largura_maxima": 3840, "placa": "auto", "garantir_contratada": True}.get(k, 0)) for k in CAMPOS[""]}}
