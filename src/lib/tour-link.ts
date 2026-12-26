@@ -14,13 +14,13 @@ export type FromVisit = { ifcTour: 1 } & ({ t: "inicio"; modelos: { n: number; l
   // Unreal Engine (Premium): `abrir` false = is it offered here?; true = the person wants it (the merger asks for the account and answers `pode`).
   | { t: "unreal"; abrir: boolean }
   // Pictures by e-mail (Premium). `ver`: is it offered?; `pedir`: account and permission; `enviar`: the scene with the chosen views.
-  | { t: "imagens"; passo: "ver" | "pedir" } | { t: "imagens"; passo: "enviar"; cena: Blob; vistas: number; titulo: string; /** where the views are, and which came without the model because their picture exists */ iguais?: SameViews }
+  | { t: "imagens"; passo: "ver" | "pedir" } | { t: "imagens"; passo: "enviar"; cena: Blob; vistas: number; titulo: string; /** where the views are, and which came without the model because their picture exists */ iguais?: SameViews; /** resolution chosen for each picture (width of the 16:9 picture; 5120 = SUPERWIDE) */ larguras?: number[] }
   // A link to this tour. `ver`: can it be shared?; `abrir`: opens the window of the merger; the tour opened by itself sends what goes in the link.
   | { t: "compartilhar"; passo: "ver" | "abrir"; pacote?: SharePack }
   // The account, for the tour opened by itself: there the merger is only a page with the account in it (conta.html).
   | { t: "conta"; passo: "entrar" | "sair" }
   // `casar`: which of these views does the server already have, asked for by somebody else of the same link?; `guardadas`: pictures not sent yet.
-  | { t: "imagens"; passo: "casar"; grupo: string; det: ViewKey[] } | { t: "imagens"; passo: "guardadas"; n: number } | { t: "imagens"; passo: "falhou"; erro: string } | { t: "imagens"; passo: "preparo"; /** of the scene, 0 to 100 */ pct: number });
+  | { t: "imagens"; passo: "casar"; grupo: string; det: ViewKey[]; larguras?: number[] } | { t: "imagens"; passo: "guardadas"; n: number } | { t: "imagens"; passo: "falhou"; erro: string } | { t: "imagens"; passo: "preparo"; /** of the scene, 0 to 100 */ pct: number });
 export type ToVisit = { ifcTour: 1 } & ({ t: "conta"; /** signed in as */ email: string | null; /** the page has something to show: it goes over the tour */ aberta: boolean } | { t: "seguir"; on: boolean } | { t: "estado"; s: unknown }
   | { t: "juntos"; /** opened by a link, with a server that joins people */ pode: boolean; ligado: boolean } | { t: "gente"; lista: Guest[] } | { t: "pose"; uid: string; p: GuestPose | null; c?: CarPose[] } | { t: "fala"; uid: string; nome: string; texto: string }
   | { t: "compartilhar"; mostra: boolean; /** this tour came by this link: it is the one to pass on */ link?: string }

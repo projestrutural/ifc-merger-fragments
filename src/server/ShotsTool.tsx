@@ -65,7 +65,7 @@ export default function ShotsTool({ viewer, models, section, site, title, projec
     if (!page) return;
     const hear = (e: MessageEvent) => {
       const m = e.data as FromVisit; if (!frame.current || e.source !== frame.current.contentWindow || e.origin !== location.origin || m?.ifcTour !== 1 || m.t !== "imagens") return;
-      if (m.passo === "casar") { void (parts.current > 1 || !alone.current ? Promise.resolve(null) : gate.match(m.grupo, m.det)).then((casadas) => frame.current?.contentWindow?.postMessage({ ifcTour: 1, t: "imagens", casadas } satisfies ToVisit, location.origin)); return; }
+      if (m.passo === "casar") { void (parts.current > 1 || !alone.current ? Promise.resolve(null) : gate.match(m.grupo, m.det, m.larguras)).then((casadas) => frame.current?.contentWindow?.postMessage({ ifcTour: 1, t: "imagens", casadas } satisfies ToVisit, location.origin)); return; }
       if (m.passo === "preparo") { const { k, n } = part.current; setSt((x) => (x.s === "scene" ? { s: "scene", pct: Math.max(x.pct, ((k + m.pct / 100) / n) * 100) } : x)); } else if (m.passo === "falhou") wait.current?.no(new Error(m.erro)); else if (m.passo === "enviar") wait.current?.ok(m);
     };
     window.addEventListener("message", hear); return () => window.removeEventListener("message", hear);
@@ -91,7 +91,7 @@ export default function ShotsTool({ viewer, models, section, site, title, projec
         await putTour({ ...base, state: "ready", models: l }); made.push({ m: await answer, vistas: set.map(({ i }) => i) }); setPage(null); part.current.k++; await dropOtherTours("").catch(() => undefined);
       }
       const one = made.length === 1 ? made[0]!.m : null, cena = one ? one.cena : await joinScenes(made.map(({ m, vistas }) => ({ cena: m.cena, vistas })), names.join(" + ").slice(0, 200));
-      setSt({ s: "sending", pct: 0 }); const email = await gate.send(cena, names.join(" + ").slice(0, 200), going.length, (pct) => setSt((x) => (x.s === "sending" ? { s: "sending", pct } : x)), one?.iguais, own);
+      setSt({ s: "sending", pct: 0 }); const email = await gate.send(cena, names.join(" + ").slice(0, 200), going.length, (pct) => setSt((x) => (x.s === "sending" ? { s: "sending", pct } : x)), one?.iguais, own, one?.larguras);
       gone.current.push(...going.map(({ view: { foto: _, ...v } }) => v)); setList((l) => l.filter((x) => x.id > until.current)); setPicking(false); void refresh(); say(`📷 Pedido de ${going.length} imagem(ns) recebido. Elas chegam em ${email}.`, "ok"); end({ s: "sent" });
     } catch (e) { end({ s: "failed", error: e instanceof Error ? e.message : String(e) }); }
   };

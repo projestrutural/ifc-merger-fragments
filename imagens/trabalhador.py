@@ -427,13 +427,16 @@ def largura_de(p):
     pedida = int(p.get("largura") or CF.get("largura") or 1920); aqui = int(CF.get("largura_maxima") or 3840)
     return pedida if INFORMADO or CF.get("garantir_contratada", True) is not False else min(pedida, aqui)
 RECURSOS = {}
-def sem_marca(p):
-    """Recurso Premium de quem pediu (aba Recursos Premium): imagens sem a marca d'água. Na dúvida, com marca."""
-    i = p["id"]
-    if i not in RECURSOS:
-        try: RECURSOS[i] = bool((nuvem().rpc("recursos_do_pedido", p_id=i) or {}).get("sem_marca"))
-        except Exception: return False  # banco sem a base_18 ou sem internet agora: pergunta de novo na próxima
-    return RECURSOS[i]
+def recursos(pid):
+    """Recursos Premium de quem pediu (aba Recursos Premium) e a resolução de cada imagem, escolhida no envio. Na dúvida: com marca, todas na do pedido."""
+    if pid not in RECURSOS:
+        try: r = nuvem().rpc("recursos_do_pedido", p_id=pid) or {}; RECURSOS[pid] = {"sem_marca": bool(r.get("sem_marca")), "larguras": [int(x) for x in (r.get("larguras") or []) if x]}
+        except Exception: return {"sem_marca": False, "larguras": []}  # banco sem a base_18/19 ou sem internet agora: pergunta de novo na próxima
+    return RECURSOS[pid]
+def sem_marca(p): return recursos(p["id"])["sem_marca"]
+def largura_vista(pid, k, base):
+    """A resolução da imagem k do pedido: a escolhida no envio, ou a do pedido."""
+    l = recursos(pid)["larguras"]; return l[k - 1] if 0 < k <= len(l) else base
 def calcular(p, n):
     global PROCESSO
     d = pasta(p["id"])
@@ -482,8 +485,8 @@ def aproveitar(p, n, reuso, largura):
             try: b = n.baixar(de + "/cena")
             except Exception as e: raise RuntimeError(f"a imagem aproveitada do pedido {de[:6]} não existe mais e o modelo dela também não: {e}")
             gravar(a, b)
-        diga(f"  Calculando {len(ms)} vista(s) do pedido {de[:6]}, que servem para este"); renderizar(p, a, pasta(de), max(largura, int(ficha(de).get("largura") or 0)), sorted(ms), {m: k for k, (x, m) in reuso.items() if x == de}); [os.remove(f) for m in ms for f in [os.path.join(pasta(de), f"imagem-{m}.jpg")] if os.path.exists(f)]
-    d = pasta(p["id"]); os.makedirs(d, exist_ok=True); lista = [{"n": k, "marca": not sem_marca(p), "base": achar(de, f"limpa-{m}.jpg"), "legenda": next((x for x in [os.path.join(d, f"legenda-{k}.png")] if os.path.exists(x)), None), "largura": largura, "destino": os.path.join(d, f"imagem-{k}.jpg"), "mini": os.path.join(d, f"mini-{k}.jpg")} for k, (de, m) in reuso.items()]
+        diga(f"  Calculando {len(ms)} vista(s) do pedido {de[:6]}, que servem para este"); base_de = max(largura, int(ficha(de).get("largura") or 0)); renderizar(p, a, pasta(de), base_de, sorted(ms), {m: k for k, (x, m) in reuso.items() if x == de}, larguras={m: largura_vista(de, m, base_de) for m in ms}); [os.remove(f) for m in ms for f in [os.path.join(pasta(de), f"imagem-{m}.jpg")] if os.path.exists(f)]
+    d = pasta(p["id"]); os.makedirs(d, exist_ok=True); lista = [{"n": k, "marca": not sem_marca(p), "base": achar(de, f"limpa-{m}.jpg"), "legenda": next((x for x in [os.path.join(d, f"legenda-{k}.png")] if os.path.exists(x)), None), "largura": largura_vista(p["id"], k, largura), "destino": os.path.join(d, f"imagem-{k}.jpg"), "mini": os.path.join(d, f"mini-{k}.jpg")} for k, (de, m) in reuso.items()]
     a = os.path.join(d, "aproveitar.json"); gravar(a, json.dumps(lista).encode()); r = subprocess.run(rodar("montar.py", a), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", timeout=900, env={**os.environ, "PYTHONIOENCODING": "utf-8"}, **({"creationflags": 0x00004000} if os.name == "nt" else {})); os.remove(a)
     if r.returncode or any(not os.path.exists(x["destino"]) for x in lista): raise RuntimeError("não consegui aproveitar as imagens já prontas: " + r.stdout[-300:])
     for x in lista: AGORA["tempos"][str(x["n"])] = 0.1
@@ -504,7 +507,7 @@ def copiar(de, para, k):
         a = os.path.join(de, x)
         if os.path.exists(a):
             with open(a, "rb") as f: gravar(os.path.join(para, x), f.read())
-def renderizar(p, cena, d, largura, so=None, nomes=None, perguntar=None, pronta=None, ambiente=None):
+def renderizar(p, cena, d, largura, so=None, nomes=None, perguntar=None, pronta=None, ambiente=None, larguras=None):
     """so: números das vistas a calcular; nomes: o número de cada uma neste pedido, quando a cena é de outro.
     perguntar(k): "sim", "nao" ou "fim" antes de cada imagem; com ele o Blender trabalha na pasta deste computador e cada imagem pronta vai para d. pronta(k): depois de copiada."""
     global PROCESSO
@@ -514,7 +517,7 @@ def renderizar(p, cena, d, largura, so=None, nomes=None, perguntar=None, pronta=
     if AGORA["parar"]: raise Cancelado()
     limite = time.time() + float(CF.get("limite_minutos", 330)) * 60; t = [time.time(), False]; ult = []
     with open(os.path.join(saida, "registro.txt"), "w", encoding="utf-8") as reg:
-        PROCESSO = q = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.PIPE if perguntar else None, text=True, encoding="utf-8", errors="replace", env={**os.environ, "PYTHONIOENCODING": "utf-8", **({"IMAGENS_PERGUNTAR": "1"} if perguntar else {}), **({"IMAGENS_SEM_MARCA": "1"} if sem_marca(p) else {}), **(ambiente or {})}, **({"creationflags": 0x00004000} if os.name == "nt" else {}))  # Windows: prioridade abaixo da normal; fecha junto com a janela do programa
+        PROCESSO = q = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.PIPE if perguntar else None, text=True, encoding="utf-8", errors="replace", env={**os.environ, "PYTHONIOENCODING": "utf-8", **({"IMAGENS_PERGUNTAR": "1"} if perguntar else {}), **({"IMAGENS_SEM_MARCA": "1"} if sem_marca(p) else {}), "IMAGENS_LARGURAS": json.dumps(larguras if larguras is not None else {k: w for k, w in enumerate(recursos(p["id"])["larguras"], 1)}), **(ambiente or {})}, **({"creationflags": 0x00004000} if os.name == "nt" else {}))  # Windows: prioridade abaixo da normal; fecha junto com a janela do programa
         relogio = threading.Timer(max(1, limite - time.time()), q.kill); relogio.daemon = True; relogio.start()
         try:
             for l in q.stdout:

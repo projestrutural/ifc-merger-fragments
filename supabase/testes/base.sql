@@ -323,6 +323,16 @@ do $$ declare r jsonb; begin perform teste.sou('pc@e');
   reset role; perform teste.ok(merger.largura_da_conta((select id from auth.users where email = 'conta@e')) = 5120, 'o computador não reduz o SUPERWIDE'); perform teste.sou('pc@e');
   perform public.premium_alterar('conta@e', '{"imagens_largura": null}');
   perform public.premium_alterar('conta@e', '{"sem_marca": false, "limite_links": 1}'); end $$;
+-- resolução de cada imagem (base_19)
+reset role; select teste.ok(merger.resolucao_permitida(1920, 1138) and merger.resolucao_permitida(1920, 1920) and not merger.resolucao_permitida(1920, 2560) and not merger.resolucao_permitida(3840, 5120)
+  and merger.resolucao_permitida(5120, 5120) and merger.resolucao_permitida(5120, 2560) and not merger.resolucao_permitida(5120, 3840), 'resoluções que cabem na da conta');
+set role authenticated; select teste.sou('outra@e');
+do $$ declare l int := public.minha_conta()->>'imagensLargura'; r jsonb; begin
+  r := public.pedir_imagens('Cada uma', 2, 1000, p_aceite => true, p_larguras => array[1138, l]);
+  reset role; perform teste.ok((select larguras from merger.pedidos where id = r->>'id') = array[1138, l], 'cada imagem com a sua resolução'); set role authenticated; perform teste.sou('outra@e');
+  perform teste.nega(format('select public.pedir_imagens(''t'', 1, 1000, p_aceite => true, p_larguras => array[%s])', l + 640), 'PT403', 'acima da resolução da conta é recusado');
+  perform teste.nega('select public.pedir_imagens(''t'', 2, 1000, p_aceite => true, p_larguras => array[1138])', 'PT400', 'uma resolução para cada imagem');
+  perform teste.sou('pc@e'); perform teste.ok(public.recursos_do_pedido(r->>'id')->'larguras' = to_jsonb(array[1138, l]), 'a Central recebe as resoluções'); end $$;
 reset role; delete from auth.users where email = 'pc2@e'; set role authenticated;
 select teste.sou('ana@e'); select teste.ok(public.minha_conta()->'imagensEnvios'->>'limite' is null, 'a equipe não tem limite'); select teste.nega('select merger.envios_de(auth.uid())', '42501', 'a contagem não é chamada direto');
 reset role; delete from merger.pedidos; delete from storage.objects where bucket_id = 'imagens'; set role authenticated;

@@ -59,5 +59,5 @@ export const randomId = () => [...crypto.getRandomValues(new Uint8Array(16))].ma
 export const inAudience = (room: string, session: string): Promise<boolean | null> => cloud?.inAudience(room, session) ?? Promise.resolve(null);
 /** How many people of this presentation also receive the pictures. */
 export const audience = (room: string): Promise<number> => cloud?.audience(room) ?? Promise.resolve(0);
-export const samePictures = (link: string, grupo: string, det: ViewKey[]): Promise<boolean[] | null> => cloud?.sameViews(link, grupo, det) ?? Promise.resolve(null);
-export const sendPictures = (scene: Blob, title: string, views: number, link: string | null, onPct: (pct: number) => void, same?: SameViews, room?: string): Promise<string> => cloud?.pictures(scene, title, views, link, onPct, same, room) ?? Promise.reject(new ApiError("Este servidor não envia imagens.", 404));
+export const samePictures = (link: string, grupo: string, det: ViewKey[], larguras?: number[]): Promise<boolean[] | null> => cloud?.sameViews(link, grupo, det, larguras) ?? Promise.resolve(null);
+export const sendPictures = (scene: Blob, title: string, views: number, link: string | null, onPct: (pct: number) => void, same?: SameViews, room?: string, larguras?: number[]): Promise<string> => cloud?.pictures(scene, title, views, link, onPct, same, room, larguras) ?? Promise.reject(new ApiError("Este servidor não envia imagens.", 404));

@@ -132,9 +132,12 @@ export class Cloud {
   async inAudience(room: string, session: string): Promise<boolean | null> { return this.rpc<boolean>("assistir_apresentacao", { p_sala: room, p_sessao: session }, this.team).catch(() => null); }
   async audience(room: string): Promise<number> { return this.rpc<number>("plateia_imagens", { p_sala: room }, this.team).catch(() => 0); }
   /** Which of these views somebody else of the same link already asked for. Null: this server does not tell. */
-  async sameViews(link: string, grupo: string, det: ViewKey[]): Promise<boolean[] | null> { return this.rpc<boolean[]>("casar_imagens", { p_link: link, p_grupo: grupo, p_vistas: det }, this.team).catch(() => null); }
-  async pictures(scene: Blob, title: string, views: number, link: string | null, onPct: (pct: number) => void, same?: SameViews, room?: string): Promise<string> {
-    const r = await this.rpc<{ id: string; arquivo: string; email: string }>("pedir_imagens", { p_titulo: title, p_vistas: views, p_tamanho: scene.size, p_link: link, p_aceite: true, ...(same && link ? { p_grupo: same.grupo, p_det: same.det, p_sem: same.sem } : {}), ...(room && await this.audience(room) ? { p_sala: room } : {}) }, this.team), token = await this.token(this.team);
+  async sameViews(link: string, grupo: string, det: ViewKey[], larguras?: number[]): Promise<boolean[] | null> { return this.rpc<boolean[]>("casar_imagens", { p_link: link, p_grupo: grupo, p_vistas: det, ...(larguras?.length ? { p_larguras: larguras } : {}) }, this.team).catch(() => null); }
+  async pictures(scene: Blob, title: string, views: number, link: string | null, onPct: (pct: number) => void, same?: SameViews, room?: string, larguras?: number[]): Promise<string> {
+    const args = { p_titulo: title, p_vistas: views, p_tamanho: scene.size, p_link: link, p_aceite: true, ...(same && link ? { p_grupo: same.grupo, p_det: same.det, p_sem: same.sem } : {}), ...(room && await this.audience(room) ? { p_sala: room } : {}) };
+    // The resolution of each picture needs the base_19 in the database: without it, they all go in the account's.
+    const r = await (larguras?.length === views ? this.rpc<{ id: string; arquivo: string; email: string }>("pedir_imagens", { ...args, p_larguras: larguras }, this.team).catch((e: unknown) => { if (/p_larguras|PGRST202|Could not find the function|respondeu 404/i.test(String((e as Error)?.message ?? e))) return this.rpc<{ id: string; arquivo: string; email: string }>("pedir_imagens", args, this.team); throw e; })
+      : this.rpc<{ id: string; arquivo: string; email: string }>("pedir_imagens", args, this.team)), token = await this.token(this.team);
     const st = await new Promise<number>((ok) => {
       const x = new XMLHttpRequest(); x.open("POST", `${this.c.url}/storage/v1/object/imagens/${r.arquivo}`);
       x.setRequestHeader("Authorization", `Bearer ${token}`); x.setRequestHeader("apikey", this.c.chave); x.setRequestHeader("Content-Type", "application/octet-stream");
