@@ -744,7 +744,8 @@ def data_da_minha():
     try:
         d = json.load(open(os.path.join(AQUI, "versao.json"), encoding="utf-8"))
         return str(d.get("data") or "") if d.get("versao") == VERSAO else ""
-    except (OSError, ValueError): return ""; ATUALIZAR = {"pedida": False, "erro": ""}
+    except (OSError, ValueError): return ""
+ATUALIZAR = {"pedida": False, "erro": ""}
 def atualizar():
     """Baixa a versão nova do site, confere que é a anunciada, troca os arquivos do programa (o config.json e o iniciar.bat ficam) e fecha.
     O iniciar.bat abre a Central de novo sozinho, em cerca de 30 segundos, sem abrir outra janela."""
@@ -779,17 +780,21 @@ def intervalo_versao():
     """Segundos entre uma consulta e outra: o que estiver nas Configurações ou, em "Automático", a cada 10 minutos até 05/01/2027 (15h41 em Brasília) e depois a cada hora."""
     m = float(CF.get("intervalo_atualizacao") or 0)
     return max(60, m * 60) if m > 0 else (600 if time.time() < 1799174460 else 3600)
+URL_VERSAO = lambda: CF.get("atualizacoes", "https://projestrutural.github.io/ifc-merger-fragments/central/versao.json")
+def consultar_versao():
+    """Uma consulta ao site. O ?t= passa por cima do cache do site, que guarda a resposta por alguns minutos."""
+    url = URL_VERSAO()
+    if not url: return
+    try:
+        with urllib.request.urlopen(urllib.request.Request(f"{url}{'&' if '?' in url else '?'}t={int(time.time())}", headers={"Cache-Control": "no-cache"}), timeout=30) as r: d = json.load(r)
+        NOVA.update(visto=time.time(), versao=str(d.get("versao", ""))[:40], data=str(d.get("data", ""))[:40], zip=urllib.parse.urljoin(url, str(d["zip"])) if d.get("zip") else "", erro="")
+        if CF.get("atualizar_sozinho") and NOVA["versao"] != VERSAO and NOVA["zip"] and not ATUALIZAR["pedida"] and NOVA["versao"] != ATUALIZAR.get("falhou"):  # sem perguntar: o laço de trabalho atualiza entre um pedido e outro
+            ATUALIZAR.update(pedida=True, erro=""); ACORDA.set(); anotar("aviso", f"Versão nova da Central ({NOVA['data'] or NOVA['versao']}): atualiza assim que estiver livre")
+    except Exception as e: NOVA.update(erro=str(e)[:200], visto=time.time())
 def procurar_versao():
-    """Vê no site se há uma Central mais nova (a cada 10 minutos até 05/01/2027, depois a cada hora). "atualizacoes": "" no config.json desliga."""
-    url = CF.get("atualizacoes", "https://projestrutural.github.io/ifc-merger-fragments/central/versao.json")
-    while url:
-        try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers={"Cache-Control": "no-cache"}), timeout=30) as r: d = json.load(r)
-            NOVA.update(visto=time.time(), versao=str(d.get("versao", ""))[:40], data=str(d.get("data", ""))[:40], zip=urllib.parse.urljoin(url, str(d["zip"])) if d.get("zip") else "", erro="")
-            if CF.get("atualizar_sozinho") and NOVA["versao"] != VERSAO and NOVA["zip"] and not ATUALIZAR["pedida"] and NOVA["versao"] != ATUALIZAR.get("falhou"):  # sem perguntar: o laço de trabalho atualiza entre um pedido e outro
-                ATUALIZAR.update(pedida=True, erro=""); ACORDA.set(); anotar("aviso", f"Versão nova da Central ({NOVA['data'] or NOVA['versao']}): atualiza assim que estiver livre")
-        except Exception as e: NOVA["erro"] = str(e)[:200]
-        t0 = time.time()
+    """Vê no site se há uma Central mais nova (a cada 10 minutos até 05/01/2027, depois a cada hora, ou o que estiver nas Configurações). "atualizacoes": "" no config.json desliga."""
+    while URL_VERSAO():
+        consultar_versao(); t0 = time.time()
         while time.time() - t0 < intervalo_versao():  # relido a cada segundo: mudar nas Configurações vale já
             time.sleep(1)
             if ATUALIZAR.get("olhar"): ATUALIZAR["olhar"] = False; break
@@ -821,7 +826,7 @@ def mostrar_config():
     r = {"conta": {k: CF["conta"].get(k, "") for k in CAMPOS["conta"]}, "email": {k: CF["email"].get(k, "") for k in CAMPOS["email"]}, **{k: CF.get(k, {"guardar_dias": 30, "largura_maxima": 3840, "placa": "auto", "garantir_contratada": True, "atualizar_sozinho": False, "intervalo_atualizacao": 0}.get(k, 0)) for k in CAMPOS[""]}}
     d = CF.get("depois") or {}
     if d.get("conta"): r["conta"] = {k: d["conta"].get(k, "") for k in CAMPOS["conta"]}
-    r["versao"] = {"instalada": VERSAO, "data": data_da_minha(), "ultima": NOVA["versao"], "data_ultima": NOVA["data"], "consultado": NOVA["visto"] or None, "agora": time.time(), "erro": NOVA["erro"] if not NOVA["versao"] else ""}
+    r["versao"] = {"instalada": VERSAO, "data": data_da_minha(), "ultima": NOVA["versao"], "data_ultima": NOVA["data"], "consultado": NOVA["visto"] or None, "agora": time.time(), "erro": NOVA["erro"], "pedida": ATUALIZAR["pedida"]}
     return {**r, "pasta": d.get("pasta", CF.get("pasta") or ""), "depois": [*d], "pasta_padrao": caminho(""), "tem": {"conta": bool(CF["conta"].get("senha")), "email": bool(CF["email"].get("senha"))}, "iniciar": os.path.exists(atalho()) if os.name == "nt" else False}
 def guardar_config(m):
     global NUVEM
@@ -910,6 +915,10 @@ def agir(m):
         if not nuvem().rpc("comandar_computador", p_id=pc, p_comando=cmd): raise ValueError("Esse computador não foi encontrado.")
         for c in COMPS["lista"]:
             if c.get("id") == pc: c["comando"] = cmd  # aparece já, antes da próxima leitura
+    elif a == "verificar":  # "Verificar atualização agora", nas Configurações
+        if not URL_VERSAO(): raise ValueError("A consulta está desligada (\"atualizacoes\": \"\" no config.json).")
+        consultar_versao()
+        if NOVA["erro"] and not NOVA["versao"]: raise ValueError(f"O site não respondeu: {NOVA['erro']}")
     elif a == "atualizar":  # agora, ou assim que o pedido em andamento terminar
         ATUALIZAR.update(pedida=True, erro=""); ACORDA.set()
         if not AGORA: threading.Thread(target=tentar_atualizar, daemon=True).start()
