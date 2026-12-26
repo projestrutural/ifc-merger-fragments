@@ -25,6 +25,8 @@ import { pictureOf, recipe } from "./server/texture-share";
 import { texColor } from "./lib/tex-sources";
 import { useGeo } from "./useGeo";
 import ViewNotices from "./Notices";
+import { downloadBlob } from "./lib/download";
+import { sizeText, UNIT_NAME, unitDoubt, withUnit } from "./lib/unit-check";
 import { HelpOverlay, LogBox, SideGrip, ToolDock, foldSide, ZenButton } from "./Panels";
 import GeoMenu from "./GeoMenu";
 import GeoFitPanel from "./GeoFitPanel";
@@ -233,7 +235,7 @@ export default function App() {
   // A view opened from a share link is not saved by itself: the link is the project ("Salvar cópia nos meus projetos").
   const saveNow = useRef<() => Promise<void>>(async () => {});
   const stored = useRef<(id: string, title: string, created: number) => StoredProject>(null!);
-  stored.current = (id, title, created) => ({ id, title, created, updated: Date.now(), models: modelsRef.current.filter((m) => m.frag).map((m) => ({ id: m.id, name: m.name, ifc: m.ifc, frag: m.frag!, placement: m.placement, hiddenCats: m.filters?.types ?? [], filters: m.filters ?? undefined, ghost: m.ghost, color: m.color, visible: m.visible, opacity: m.opacity, ...(m.light ? { light: true, skipTypes: m.skipTypes, meta: m.meta } : {}), ...(m.lean ? { lean: m.lean, size: m.size } : {}) })), section: section ?? undefined, sketches, groundLevel, reviews: cmp.reviews, geo: geoS.geo ?? undefined });
+  stored.current = (id, title, created) => ({ id, title, created, updated: Date.now(), models: modelsRef.current.filter((m) => m.frag).map((m) => ({ id: m.id, name: m.name, ifc: m.ifc, frag: m.frag!, placement: m.placement, hiddenCats: m.filters?.types ?? [], filters: m.filters ?? undefined, ghost: m.ghost, color: m.color, visible: m.visible, opacity: m.opacity, ...(m.light ? { light: true, skipTypes: m.skipTypes, meta: m.meta } : {}), ...(m.lean ? { lean: m.lean, size: m.size } : {}), ...(m.unitSet ? { unitSet: m.unitSet } : {}) })), section: section ?? undefined, sketches, groundLevel, reviews: cmp.reviews, geo: geoS.geo ?? undefined });
   useEffect(() => {
     if (inShare.current || !models.length || models.some((m) => !m.frag)) { saveNow.current = async () => {}; return; }
     const fromTour = tourMark();
@@ -286,6 +288,14 @@ export default function App() {
     say(`${m.name}: aberto em ${s(performance.now() - t0)} · ${meta.length.toLocaleString("pt-BR")} elementos com geometria.`, "ok");
   }, [applyFilters, patch, say, tint]);
 
+  /** Does the size make sense? True when the unit of the file is in doubt: a notice asks what to do. */
+  const checkUnit = useCallback(async (m: Model) => {
+    if (inShare.current || m.unitSet || m.lean || m.awaitIfc || !m.ifc.size) return false;
+    const x = viewer.current?.model(m.id), meta = modelsRef.current.find((y) => y.id === m.id)?.meta; if (!x || !meta?.length) return false;
+    const d = await unitDoubt(m.ifc, x, meta).catch(() => null); if (!d) return false;
+    patch(m.id, { unit: d }); say(`⚠️ ${m.name}: o arquivo diz que está em ${d.said}, mas assim o modelo mede ${sizeText(d.now)}. Parece estar em ${UNIT_NAME[d.to]} (${sizeText(d.then)}).`, "warn"); return true;
+  }, [patch, say]);
+
   const convert = useCallback((m: Model, skipTypes: string[] = []) => {
     queue.current = queue.current.then(() => new Promise<void>((done) => {
       const w = new Worker(new URL("./workers/convert.worker.ts", import.meta.url), { type: "module" });
@@ -303,7 +313,8 @@ export default function App() {
             const first = modelsRef.current.filter((x) => x.frag || x.id === m.id).length <= 1;
             await show({ ...m, frag }, r.frag, first);
             const cur = modelsRef.current.find((x) => x.id === m.id);
-            if (!first && cur && modelsRef.current[0]?.id !== m.id) await autoFitRef.current({ ...cur, frag });
+            const doubt = await checkUnit({ ...m, frag });
+            if (!doubt && !first && cur && modelsRef.current[0]?.id !== m.id) await autoFitRef.current({ ...cur, frag });
             viewer.current?.fit(); // in its place: everything in view again, as with "Enquadrar"
           } catch (e) { say(`${m.name}: não abriu — ${e instanceof Error ? e.message : e}`, "err"); }
           done();
@@ -311,7 +322,7 @@ export default function App() {
         w.postMessage({ id: m.id, bytes: new Uint8Array(buf), wasmPath: new URL("wasm/", base()).href, skipTypes } satisfies ConvertJob, [buf]);
       });
     }));
-  }, [patch, say, show]);
+  }, [patch, say, show, checkUnit]);
 
   // Light loading: the element list comes first (web-ifc, no geometry); the 3D waits for "Gerar 3D".
   const readMeta = useCallback((m: Model) => {
@@ -341,6 +352,16 @@ export default function App() {
     patch(m.id, { frag: undefined, skipTypes: skip, status: "Na fila" });
     say(`🧱 Gerando 3D de ${m.name}${skip.length ? ` sem ${skip.length} categoria(s) desligada(s)` : ""}…`);
     convert({ ...m, frag: undefined, skipTypes: skip }, skip);
+  }, [convert, patch, say]);
+
+  /** Declares the right unit in the copy of the file that is in the project, and opens it again. */
+  const fixUnit = useCallback(async (m: Model) => {
+    const d = m.unit; if (!d) return; patch(m.id, { unit: undefined, status: "Corrigindo a unidade" });
+    try {
+      const ifc = await withUnit(m.ifc, d.to), next: Partial<Model> = { ifc, size: ifc.size, frag: undefined, placement: { ...ZERO }, unit: undefined, unitSet: "fixed", justFixed: true, status: "Na fila" };
+      await viewer.current?.remove(m.id); patch(m.id, next); setMerged(null); say(`📏 ${m.name}: unidade corrigida de ${d.said} para ${UNIT_NAME[d.to]}. O arquivo no seu computador não muda.`, "ok");
+      convert({ ...m, ...next } as Model, m.skipTypes);
+    } catch (e) { patch(m.id, { unit: d, status: "" }); say(`${m.name}: não foi possível corrigir a unidade — ${e instanceof Error ? e.message : e}`, "err"); }
   }, [convert, patch, say]);
 
   const addFiles = useCallback(async (files: FileList | File[]) => {
@@ -383,6 +404,7 @@ export default function App() {
     setSel(ms[0]?.id ?? null);
     const t0 = performance.now();
     for (const [i, m] of ms.entries()) { const frag = new Uint8Array(await m.frag!.arrayBuffer()); await show(m, frag, i === 0); }
+    void (async () => { for (const m of ms) await checkUnit(m); })();
     setSection(p.section ?? null);
     setSketches(p.sketches ?? []);
     setOpening(false);
@@ -392,7 +414,7 @@ export default function App() {
     // The whole project in view: the camera of another visit may look at an empty place.
     viewer.current?.fit();
     say(`Projeto reaberto em ${s(performance.now() - t0)}, sem reconverter os IFC.`, "ok");
-  }, [show, say]);
+  }, [show, say, checkUnit]);
 
   const setOpacity = (m: Model, opacity: number) => {
     patch(m.id, { opacity });
@@ -978,7 +1000,7 @@ export default function App() {
 
         {measureOn && <MeasurePanel viewer={() => viewer.current} setPick={(f) => { geoPick.current = f; }} onClose={() => setMeasureOn(false)} onSave={(l) => { setSketches((x) => [...x, ...l.map((k) => ownSketch({ ...k, model: undefined }, k.model ?? null))]); say(`📏 ${l.length} medida(s) salva(s) como comentário.`); }} />}
         {!share.live && <LogBox log={log} open={logOpen} setOpen={setLogOpen} />}
-        <ViewNotices models={models} onGenerate={(m) => void generate3d(m)} onChoose={(m) => { setSel(m.id); setTab("elements"); tuck(true); }} />
+        <ViewNotices models={models} onUnit={(m, fix) => { if (fix) void fixUnit(m); else { patch(m.id, { unit: undefined, unitSet: "kept" }); say(`${m.name}: unidade mantida como está no arquivo.`); } }} onSaveIfc={(m) => downloadBlob(m.ifc, m.name.replace(/\.ifc$/i, "") + "_unidade-corrigida.ifc")} onGenerate={(m) => void generate3d(m)} onChoose={(m) => { setSel(m.id); setTab("elements"); tuck(true); }} />
         {help && <HelpOverlay onClose={() => setHelp(false)} />}
       </main>
       {sendLink && share.info && <SendLinkDialog info={share.info} file={sendLink} onCreate={(step) => share.createFileLink(sendLink.bytes, sendLink.name, step)} onClose={() => setSendLink(null)} />}

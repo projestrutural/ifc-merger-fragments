@@ -64,6 +64,9 @@ export const PART1: Chapter[] = [
         p("Revestimentos (pisos) ficam ligados. Para religar qualquer tipo, use a guia **Elementos**."),
         p("As aberturas (vãos de portas e janelas) não são desenhadas como peças, porque as paredes e lajes já aparecem com os vãos, mas continuam no arquivo final para que outros programas façam os recortes."),
       ),
+      sec("unidade", "Arquivo com a unidade errada",
+        p("Alguns programas gravam o IFC dizendo que está em milímetros com as medidas em metros, ou o contrário. O modelo abre mil vezes menor ou maior e parece vazio."),
+        p("Quando o tamanho não faz sentido, o aplicativo mostra um aviso com a medida atual e a que o modelo teria na unidade provável. **Corrigir** troca a unidade na cópia do projeto e abre o modelo de novo; **Manter como está** deixa o arquivo como veio. O arquivo no seu computador não muda: para guardar a correção, use **Baixar IFC corrigido**.")),
       sec("leve", "Arquivos grandes: carregamento leve",
         p("Arquivos acima de 80 MB abrem em **carregamento leve**: o aplicativo lê apenas a lista de elementos e espera você decidir o que desenhar."),
         steps(

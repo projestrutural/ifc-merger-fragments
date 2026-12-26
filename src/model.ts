@@ -2,6 +2,7 @@
 import type { LeanInfo } from "./lib/lean";
 import type { Placement } from "./lib/ifc-merge";
 import type { ElementFilters, ElementMeta } from "./lib/ifc-categories";
+import type { UnitDoubt } from "./lib/unit-check";
 
 export interface Model {
   id: string; name: string; size: number; ifc: Blob; frag?: Blob; placement: Placement; color: string; visible: boolean; opacity: number;
@@ -14,6 +15,12 @@ export interface Model {
   lean?: LeanInfo;
   /** Received with the 3D while the IFC of the link is still coming: the Tour virtual does not wait for it. */
   hints?: LeanInfo["hints"];
+  /** Opened far too small or too large: the length unit declared in the file is probably wrong. */
+  unit?: UnitDoubt;
+  /** The user decided about the unit: "kept" as it came or "fixed" here. */
+  unitSet?: "kept" | "fixed";
+  /** Corrected since the page opened: the corrected file is offered. */
+  justFixed?: boolean;
 }
 export const fmtN = (n: number) => (Math.round(n * 1000) / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 

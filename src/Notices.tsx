@@ -3,16 +3,36 @@
 import { useState } from "react";
 import type { Model } from "./model";
 import { WAIT3D } from "./model";
+import { sizeText, UNIT_NAME } from "./lib/unit-check";
 
 const mb = (n: number) => `${(n / 1e6).toFixed(1).replace(".", ",")} MB`; // as in the model card
 
-export default function ViewNotices({ models, onGenerate, onChoose }: { models: Model[]; onGenerate: (m: Model) => void; onChoose: (m: Model) => void }) {
+export default function ViewNotices({ models, onGenerate, onChoose, onUnit, onSaveIfc }: { models: Model[]; /** correct the unit of the file, or keep it */ onUnit: (m: Model, fix: boolean) => void; onSaveIfc: (m: Model) => void; onGenerate: (m: Model) => void; onChoose: (m: Model) => void }) {
   const [later, setLater] = useState<Set<string>>(new Set());
   const wait = models.filter((m) => m.status === WAIT3D && !later.has(m.id));
+  const [seen, setSeen] = useState<Set<string>>(new Set());
+  const unit = models.filter((m) => m.unit && !m.status), fixed = models.filter((m) => m.unitSet === "fixed" && !m.status && m.justFixed && !seen.has(m.id));
   const busy = models.filter((m) => m.status && m.status !== WAIT3D && m.status !== "Falhou");
-  if (!wait.length && !busy.length) return null;
+  if (!wait.length && !busy.length && !unit.length && !fixed.length) return null;
   return (
     <div className="view-notices" onClick={(e) => e.stopPropagation()}>
+      {unit.map((m) => (
+        <div key={m.id} className="card notice-light" role="alertdialog" aria-label={`Unidade de ${m.name}`}>
+          <b>📏 A unidade deste arquivo parece errada</b>
+          <div className="nl-name">{m.name}</div>
+          <p className="small">O arquivo diz que está em <b>{m.unit!.said}</b>, e assim o modelo mede <b>{sizeText(m.unit!.now)}</b>. Em <b>{UNIT_NAME[m.unit!.to]}</b> ele mediria <b>{sizeText(m.unit!.then)}</b>. A correção vale para este projeto e para o IFC gerado; o arquivo no seu computador não muda.</p>
+          <div className="row-btns">
+            <button className="primary sm" onClick={() => onUnit(m, true)}>Corrigir para {UNIT_NAME[m.unit!.to]}</button>
+            <button className="ghost-btn" onClick={() => onUnit(m, false)}>Manter como está</button>
+          </div>
+        </div>
+      ))}
+      {fixed.map((m) => (
+        <div key={m.id} className="card notice-busy" role="status">
+          <div className="nb-row"><span className="nl-name">Unidade corrigida</span><span className="row-btns"><button className="ghost-btn" onClick={() => onSaveIfc(m)}>Baixar IFC corrigido</button><button className="icon sm" aria-label="Fechar" onClick={() => setSeen((s) => new Set(s).add(m.id))}>✕</button></span></div>
+          <div className="muted small nl-file">{m.name}</div>
+        </div>
+      ))}
       {wait.map((m) => (
         <div key={m.id} className="card notice-light" role="alertdialog" aria-label={`Carregamento leve de ${m.name}`}>
           <b>🪶 Arquivo grande: carregamento leve</b>
