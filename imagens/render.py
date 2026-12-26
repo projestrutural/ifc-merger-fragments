@@ -79,8 +79,16 @@ def placas(claro, lado, junta):
         base = misturar(t, "MIX", misturar(t, "MULTIPLY", caixa(t, p, 3.1), tuple(x * 1.9 for x in claro)), claro, .6); return misturar(t, "MULTIPLY", base, k.outputs["Color"])
     return f
 def pintura(cor):
+    """Tinta sobre reboco: a textura do reboco aparece por baixo da cor, com manchas largas e leves, como numa parede de verdade."""
     p = baixar("texturas/beige_wall_001/cor.webp")
-    return lambda t: misturar(t, "MIX", misturar(t, "MULTIPLY", caixa(t, p, 2.0), tuple(min(1.0, c) * 2.6 for c in cor)), tuple(cor), .75)
+    def f(t):
+        bw = t.nodes.new("ShaderNodeRGBToBW"); t.links.new(caixa(t, p, 1.6), bw.inputs[0])  # só o relevo do reboco, sem a cor bege da foto
+        base = misturar(t, "MIX", misturar(t, "MULTIPLY", bw.outputs[0], tuple(min(1.0, c) * 2.6 for c in cor)), tuple(cor), .25)
+        def manchas(escala, de, ate):
+            n = t.nodes.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = escala; n.inputs["Detail"].default_value = 5; n.inputs["Roughness"].default_value = .6; t.links.new(coordenada(t, 1.0), n.inputs["Vector"])
+            g = t.nodes.new("ShaderNodeMapRange"); g.inputs[1].default_value = .3; g.inputs[2].default_value = .7; g.inputs[3].default_value = de; g.inputs[4].default_value = ate; t.links.new(n.outputs[0], g.inputs[0]); return g.outputs[0]
+        return misturar(t, "MULTIPLY", misturar(t, "MULTIPLY", base, manchas(.6, .9, 1.03)), manchas(7, .96, 1.02))
+    return f
 def rgb(h): return tuple(((x / 12.92) if x <= .04045 else ((x + .055) / 1.055) ** 2.4) for x in (int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)))
 
 PISO = {"porcelain": (placas, ((.62, .6, .565), .9, .55), .16, .04), "porcelainGrey": (placas, ((.27, .275, .28), .9, .6), .24, .04), "marble": (foto, ("floor_tiles_02", 2.0, (1, 1, 1), 1.0), .1, .03), "granite": (foto, ("granite_tile", 2.0), .16, .03),
@@ -185,6 +193,96 @@ if not any(m.get("tipo") == "site" for m in H["materiais"]) and juntas:  # sem t
     q = np.array([[*m["de"], *m["ate"]] for m in H["malhas"]], float); x0, y0, z0 = q[:, 0].min(), q[:, 1].min() - .02, q[:, 2].min(); x1, z1 = q[:, 3].max(), q[:, 5].max(); g = 400; P = eixos(np.array([[x0 - g, y0, z0 - g], [x0 - g, y0, z1 + g], [x1 + g, y0, z1 + g], [x1 + g, y0, z0 - g]]))
     malha("piso de fundo", P, np.array([0, 1, 2, 0, 2, 3]), [liso("fundo claro", (.2, .205, .21), .85)])
 aviso("triângulos", sum(int(m["i"]) for m in H["malhas"]) // 3)
+
+# ---- árvores em volta do prédio, no terreno, fora da frente das câmeras (as do modelo ficam como estão)
+def tubos(seg, lados=7):
+    """Galhos: um tronco de cone para cada trecho (início, fim, raio no início, raio no fim)."""
+    P, I = [], []
+    for a, b, ra, rb in seg:
+        d = (b - a); comp = d.length
+        if comp < 1e-4: continue
+        d /= comp; u = d.orthogonal().normalized(); v = d.cross(u); k = len(P)
+        for c, r in ((a, ra), (b, rb)):
+            for j in range(lados): ang = 2 * math.pi * j / lados; P.append(tuple(c + (u * math.cos(ang) + v * math.sin(ang)) * r))
+        for j in range(lados): j2 = (j + 1) % lados; I += [k + j, k + j2, k + lados + j2, k + j, k + lados + j2, k + lados + j]
+    return np.array(P, float).reshape(-1, 3), np.array(I, np.int64)
+def copa(rng, seg, pontas, base, altura):
+    """Folhas: pequenos cartões com o desenho da folha, em tufos em volta das pontas dos galhos."""
+    q, uv, cor = [], [], []
+    tufo = max(.45, altura * .085)
+    for pt in pontas:
+        for _ in range(110):
+            c = pt + Vector(np.clip(rng.normal(0, tufo, 3), -1.8 * tufo, 1.8 * tufo)) * Vector((1, 1, .75)); n = Vector(rng.normal(0, 1, 3)) + Vector((0, 0, .8)); n.normalize()
+            a = n.orthogonal().normalized(); a.rotate(Matrix.Rotation(rng.uniform(0, 6.283), 3, n)); b = n.cross(a); w, h = rng.uniform(.04, .06), rng.uniform(.08, .12)
+            q += [c - a * w - b * h, c + a * w - b * h, c + a * w + b * h, c - a * w + b * h]; uv += [(0, 0), (1, 0), (1, 1), (0, 1)]
+            g = rng.uniform(.75, 1.15); cor += [(13 * g + rng.uniform(-2, 4), 34 * g + rng.uniform(-3, 5), 9 * g)] * 4
+    P = np.array([tuple(x) for x in q], float); I = np.array([[k, k + 1, k + 2, k, k + 2, k + 3] for k in range(0, len(P), 4)], np.int64).ravel()
+    return P, I, np.array(uv, float), np.clip(np.array(cor, float), 0, 255)
+def arvore(rng, base, altura):
+    seg, pontas = [], []; tronco = altura * rng.uniform(.3, .4); rt = .08 + altura * .014
+    topo = base + Vector((rng.normal(0, .12), rng.normal(0, .12), tronco)); seg.append((base, topo, rt, rt * .8))
+    def galho(p, d, comp, r, nivel):
+        q = p + d * comp; seg.append((p, q, r, r * .62))
+        if nivel == 0: pontas.append(q); pontas.append(p.lerp(q, .5)); return
+        for _ in range(3 if nivel == 3 else 2):
+            nd = (d + Vector(rng.normal(0, .5, 3)) + Vector((0, 0, .3))).normalized(); galho(q, nd, comp * rng.uniform(.55, .72), r * .62, nivel - 1)
+    k = int(rng.integers(4, 7))
+    for i in range(k):
+        ang = 2 * math.pi * i / k + rng.uniform(-.4, .4); el = rng.uniform(.45, .95); d = Vector((math.cos(ang) * math.cos(el), math.sin(ang) * math.cos(el), math.sin(el)))
+        galho(topo - Vector((0, 0, rng.uniform(0, tronco * .2))), d, altura * rng.uniform(.2, .26), rt * .55, 3)
+    galho(topo, Vector((rng.normal(0, .1), rng.normal(0, .1), 1)).normalized(), altura * .24, rt * .6, 3)
+    return seg, pontas
+def casca():
+    m, t, b, N, K = novo("casca"); n = N("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = 18; n.inputs["Detail"].default_value = 8; c = N("ShaderNodeValToRGB"); c.color_ramp.elements[0].color = (.045, .033, .024, 1); c.color_ramp.elements[1].color = (.16, .125, .09, 1)
+    K(n.outputs[0], c.inputs[0]); K(c.outputs[0], b.inputs["Base Color"]); r = N("ShaderNodeBump"); r.inputs["Strength"].default_value = .6; K(n.outputs[0], r.inputs["Height"]); K(r.outputs[0], b.inputs["Normal"]); b.inputs["Roughness"].default_value = .9; return m
+def folha():
+    """O desenho da folha sai das coordenadas do cartão: fora dele, transparente. Passa um pouco de luz, como uma folha de verdade."""
+    m, t, b, N, K = novo("folha"); o = t.nodes["Material Output"]; a = N("ShaderNodeVertexColor"); a.layer_name = "Cor"; K(a.outputs[0], b.inputs["Base Color"]); b.inputs["Roughness"].default_value = .55
+    uv = N("ShaderNodeUVMap"); uv.uv_map = "UV"; s = N("ShaderNodeSeparateXYZ"); K(uv.outputs[0], s.inputs[0])
+    def op(nome, x, y):
+        n = N("ShaderNodeMath"); n.operation = nome
+        for i, v in enumerate((x, y)):
+            if isinstance(v, (int, float)): n.inputs[i].default_value = v
+            else: K(v, n.inputs[i])
+        return n.outputs[0]
+    x = op("ABSOLUTE", op("MULTIPLY", op("SUBTRACT", s.outputs[0], .5), 2), 0); y = op("MULTIPLY", op("SUBTRACT", s.outputs[1], .5), 2)
+    dentro = op("LESS_THAN", x, op("MULTIPLY", op("SUBTRACT", 1, op("MULTIPLY", y, y)), .95))
+    tr = N("ShaderNodeBsdfTranslucent"); K(a.outputs[0], tr.inputs[0]); mx = N("ShaderNodeMixShader"); mx.inputs[0].default_value = .3; K(b.outputs[0], mx.inputs[1]); K(tr.outputs[0], mx.inputs[2])
+    vz = N("ShaderNodeBsdfTransparent"); fim = N("ShaderNodeMixShader"); K(dentro, fim.inputs[0]); K(vz.outputs[0], fim.inputs[1]); K(mx.outputs[0], fim.inputs[2]); K(fim.outputs[0], o.inputs[0]); return m
+def plantar():
+    if CF.get("arvores") is False or not H["vistas"]: return 0
+    obra = [m for m in H["malhas"] if (H["materiais"][int(m["m"])].get("tipo") or "") != "site"]
+    if not obra: return 0
+    q = np.array([[*m["de"], *m["ate"]] for m in obra], float); x0, y0, z0 = q[:, :3].min(0); x1, y1, z1 = q[:, 3:].max(0)
+    if max(x1 - x0, z1 - z0) > 400: return 0  # um bairro inteiro: as árvores ficam com quem modelou
+    rng = np.random.default_rng(int.from_bytes(str(H.get("titulo") or "").encode()[:8].ljust(8, b"x"), "little") % (2 ** 32))
+    bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get(); R = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+    cams = []
+    for v in H["vistas"]:
+        mw = R @ Matrix.Translation(Vector(v["p"])) @ Euler((0, float(v["giro"]), 0)).to_matrix().to_4x4() @ Euler((max(-1.55, min(1.55, float(v["olhar"]))), 0, 0)).to_matrix().to_4x4()
+        c = mw.translation.copy(); f = (mw.to_3x3() @ Vector((0, 0, -1))).normalized(); ok, h, *_ = sc.ray_cast(dg, c, f, distance=500); cams.append((c, f, (h - c).length if ok else 500, math.tan(math.radians(max(15, min(80, float(v["campo"])))) / 2)))
+    lados = [((x0, z0), (x1, z0)), ((x1, z0), (x1, z1)), ((x1, z1), (x0, z1)), ((x0, z1), (x0, z0))]; cand = []
+    for (ax, az), (bx, bz) in lados:
+        comp = math.hypot(bx - ax, bz - az); nx, nz = (bz - az) / max(comp, 1e-6), -(bx - ax) / max(comp, 1e-6)  # para fora (o retângulo é percorrido no sentido certo)
+        for t in np.arange(rng.uniform(0, 4), comp + 6, rng.uniform(6.5, 9)):
+            d = rng.uniform(4.5, 10); px, pz = ax + (bx - ax) * min(1.0, t / max(comp, 1e-6)) + nx * d + rng.normal(0, 1), az + (bz - az) * min(1.0, t / max(comp, 1e-6)) + nz * d + rng.normal(0, 1)
+            cand.append(Vector(eixos(np.array([[px, y0, pz]]))[0]))
+    galhos, folhas_, n = [[], [], 0], [[], [], [], [], 0], 0
+    topo = eixos(np.array([[0, y1 + 50, 0]]))[0][2]
+    for p in cand:
+        if n >= 24: break
+        ok, h, nor, *_ = sc.ray_cast(dg, Vector((p.x, p.y, topo)), Vector((0, 0, -1)), distance=topo - p.z + 30)
+        if ok and (nor.z < .7 or h.z > p.z + 2.5): continue  # caiu em telhado, muro ou talude: ali não
+        base = Vector((p.x, p.y, h.z if ok else p.z))
+        if any((base - c).length < 7 or (lambda u, al: 0 < al < D + 3 and (u - f * al).length < al * tg * .55 + 2)(Vector((base.x, base.y, c.z)) - c, (Vector((base.x, base.y, c.z)) - c).dot(f)) for c, f, D, tg in cams): continue  # na frente do que a câmera mostra
+        alt = rng.uniform(5.5, 9.5); seg, pontas = arvore(rng, base, alt); P, I = tubos(seg); galhos[0].append(P); galhos[1].append(I + galhos[2]); galhos[2] += len(P)
+        P, I, U, C = copa(rng, seg, pontas, base, alt); folhas_[0].append(P); folhas_[1].append(I + folhas_[4]); folhas_[2].append(U); folhas_[3].append(C); folhas_[4] += len(P); n += 1
+    if not n: return 0
+    malha("árvores troncos", np.concatenate(galhos[0]), np.concatenate(galhos[1]), [casca()])
+    malha("árvores folhas", np.concatenate(folhas_[0]), np.concatenate(folhas_[1]), [folha()], np.concatenate(folhas_[3]), np.concatenate(folhas_[2]))
+    return n
+try: aviso("árvores:", plantar())
+except Exception as e: aviso("árvores: nenhuma,", e)  # elas não podem impedir a imagem
 
 # ---- luminárias: as do modelo acendem; onde não há nenhuma à vista, linhas de luz rentes ao teto, em volta dos pontos de vista.
 # Só iluminam para baixo: rentes ao teto e à parede, para os outros lados fariam manchas brancas.
@@ -347,6 +445,41 @@ bg = t.nodes["Background"]; hs = t.nodes.new("ShaderNodeHueSaturation"); hs.inpu
 ve = t.nodes.new("ShaderNodeBackground"); 
 # abaixo do horizonte, onde não há terreno, um cinza claro no lugar do escuro do céu
 tc = t.nodes.new("ShaderNodeTexCoord"); sx = t.nodes.new("ShaderNodeSeparateXYZ"); t.links.new(tc.outputs["Generated"], sx.inputs[0]); hz = t.nodes.new("ShaderNodeMapRange"); hz.inputs[1].default_value = -.02; hz.inputs[2].default_value = .01; t.links.new(sx.outputs[2], hz.inputs[0]); mc = t.nodes.new("ShaderNodeMix"); mc.data_type = "RGBA"; mc.clamp_result = False; t.links.new(hz.outputs[0], mc.inputs[0]); mc.inputs[6].default_value = (6, 6.2, 6.5, 1); t.links.new(ceu.outputs[0], mc.inputs[7]); t.links.new(mc.outputs[2], ve.inputs[0]); lp = t.nodes.new("ShaderNodeLightPath"); mx = t.nodes.new("ShaderNodeMixShader"); t.links.new(lp.outputs["Is Camera Ray"], mx.inputs[0]); t.links.new(bg.outputs[0], mx.inputs[1]); t.links.new(ve.outputs[0], mx.inputs[2]); t.links.new(mx.outputs[0], t.nodes["World Output"].inputs[0])
+# céu de foto (HDRI da Poly Haven, CC0, publicado junto com o aplicativo): nuvens, horizonte e reflexos de verdade. Sem ele, fica o céu calculado acima.
+def ceu_real():
+    if CF.get("ceu_arquivo"): return CF["ceu_arquivo"]  # para testar
+    if CF.get("ceu") is False: return None
+    app = str(CF.get("aplicativo") or "https://projestrutural.github.io/ifc-merger-fragments/").rstrip("/") + "/central/ceus/"
+    d = os.path.join(CACHE, "ceus"); os.makedirs(d, exist_ok=True); lista = os.path.join(d, "ceus.json")
+    try:
+        if not os.path.exists(lista) or time.time() - os.path.getmtime(lista) > 7 * 86400:
+            with urllib.request.urlopen(app + "ceus.json", timeout=30) as r: b = r.read()
+            json.loads(b); open(lista + ".tmp", "wb").write(b); os.replace(lista + ".tmp", lista)
+    except Exception as e: aviso("céu: lista não baixada,", e)
+    try: l = [x for x in json.load(open(lista, encoding="utf-8")) if re.fullmatch(r"[\w-]+\.hdr", str(x.get("arquivo")))]
+    except (OSError, ValueError): return None
+    c = next((x for x in l if x.get("id") == CF.get("ceu")), l[0] if l else None)
+    if not c: return None
+    p = os.path.join(d, c["arquivo"])
+    if not os.path.exists(p):
+        with urllib.request.urlopen(app + c["arquivo"], timeout=600) as r: b = r.read()
+        open(p + ".tmp", "wb").write(b); os.replace(p + ".tmp", p)
+    return p
+CEU = None
+try:
+    a_ = ceu_real()
+    if a_:
+        im = bpy.data.images.load(a_, check_existing=True); W_, H_ = im.size; px = np.empty(W_ * H_ * 4, np.float32); im.pixels.foreach_get(px); px = px.reshape(H_, W_, 4)[:, :, :3]
+        L = px @ np.array([.2126, .7152, .0722], np.float32); cima = L[H_ // 2:]; pesos = np.cos((np.arange(H_ // 2, H_) + .5) / H_ * math.pi - math.pi / 2)[:, None]
+        media = float((cima * pesos).sum() / (pesos.sum() * W_)); teto = float(np.percentile(cima, 99.3)); ys, xs = np.unravel_index(int(np.argmax(L)), L.shape)
+        mediac = float((np.minimum(cima, teto) * pesos).sum() / (pesos.sum() * W_))
+        CEU = {"az": math.pi - 2 * math.pi * (xs + .5) / W_, "teto": teto, "ganho": 5.5 / max(1e-6, mediac)}  # 5.5: o brilho médio do céu calculado, para a luz do sol e a do céu continuarem na mesma proporção
+        env = t.nodes.new("ShaderNodeTexEnvironment"); env.image = im; mp = t.nodes.new("ShaderNodeMapping"); t.links.new(tc.outputs["Generated"], mp.inputs[0]); t.links.new(mp.outputs[0], env.inputs[0])
+        cl = t.nodes.new("ShaderNodeVectorMath"); cl.operation = "MINIMUM"; cl.inputs[1].default_value = (teto, teto, teto); t.links.new(env.outputs[0], cl.inputs[0])  # o sol da foto sai: quem faz o sol e as sombras é a luz "sol"
+        gn = t.nodes.new("ShaderNodeVectorMath"); gn.operation = "SCALE"; gn.inputs["Scale"].default_value = CEU["ganho"]; t.links.new(cl.outputs[0], gn.inputs[0])
+        for l_ in list(ceu.outputs[0].links): t.links.new(gn.outputs[0], l_.to_socket)
+        hs.inputs["Saturation"].default_value = 1.0; CEU["mapa"] = mp; aviso("céu:", os.path.basename(a_))
+except Exception as e: CEU = None; aviso("céu: calculado,", e)
 sol = bpy.data.lights.new("sol", "SUN"); sol.angle = .009; sol.color = (1, .94, .86); so = bpy.data.objects.new("sol", sol); sc.collection.objects.link(so)
 co = bpy.data.cameras.new("camera"); cam = bpy.data.objects.new("camera", co); sc.collection.objects.link(cam); co.sensor_fit = "VERTICAL"; co.clip_start = .05; co.clip_end = 5000; sc.camera = cam
 r, cy = sc.render, sc.cycles; cortada = corte is not None or bool(raios); cy.max_bounces = 8; cy.diffuse_bounces = 5; cy.glossy_bounces = 4; cy.transparent_max_bounces = 128 if cortada else 16; cy.sample_clamp_indirect = 6; cy.caustics_reflective = cy.caustics_refractive = False; cy.use_adaptive_sampling = True
@@ -398,6 +531,7 @@ for n, v in (reversed if os.environ.get("IMAGENS_ORDEM") == "desc" else iter)(li
     gente = povo(v); s = Vector(eixos(np.array([v["sol"]], float))[0]); s = s.normalized() if s.length > .1 else Vector((.4, -.5, .7)); alto = max(.05, math.asin(max(-1, min(1, s.z)))); s = Vector((s.x, s.y, 0)).normalized() * math.cos(alto) + Vector((0, 0, math.sin(alto)))
     so.rotation_euler = s.to_track_quat("Z", "Y").to_euler(); sol.energy = 9 * min(1, alto / .35 + .15); ve.inputs[1].default_value = .22
     if hasattr(ceu, "sun_elevation"): ceu.sun_elevation = alto; ceu.sun_rotation = math.atan2(s.x, s.y)
+    if CEU: CEU["mapa"].inputs["Rotation"].default_value = (0, 0, CEU["az"] - math.atan2(s.y, s.x))  # o lado claro do céu da foto do lado do sol
     cam.matrix_world = R @ Matrix.Translation(Vector(v["p"])) @ Euler((0, float(v["giro"]), 0)).to_matrix().to_4x4() @ Euler((max(-1.55, min(1.55, float(v["olhar"]))), 0, 0)).to_matrix().to_4x4(); co.angle = math.radians(max(15, min(80, float(v["campo"]))))
     arrumar(v); raio(v)
     for i, l in telas.items():
