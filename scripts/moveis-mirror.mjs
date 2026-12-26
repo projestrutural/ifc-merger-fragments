@@ -20,7 +20,7 @@ const TIPOS = {
   criado: (t) => /\b(bedside|nightstand|night stand|side table|end table)\b/.test(t),
 };
 const OUTRO = /clock|lamp|vase|plant|book|cup|mug|bottle|candle|frame|pillow|cushion|blanket|rug|basket|box|tv|radio|phone|plate|bowl|toy/;
-const FORA = /gothic|medieval|broken|damaged|rust|ruin|old_|abandon|dirty|antique|ornate|chinese|victorian|baroque|throne|toy|miniature|doll/;
+const FORA = /plastic|monobloc|gothic|medieval|broken|damaged|rust|ruin|old_|abandon|dirty|antique|ornate|chinese|victorian|baroque|throne|toy|miniature|doll/;
 const todos = await (await fetch("https://api.polyhaven.com/assets?t=models")).json();
 const lista = [];
 for (const [tipo, casa] of Object.entries(TIPOS)) {

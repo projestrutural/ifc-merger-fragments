@@ -2,7 +2,7 @@
   blender --background --factory-startup --python render.py -- cena.gz pasta_de_saida config.json [largura]
 As linhas "IMAGENS …" dizem ao trabalhador.py em que ponto está; mude os dois juntos.
 Lê o arquivo feito por src/lib/visit/fotos.ts no repositório ifc-visita-3d; mude os dois juntos. Testado no Blender 5.3."""
-import json, math, os, re, sys, time, urllib.request, zlib
+import json, math, os, re, sys, time, urllib.parse, urllib.request, zlib
 import bpy, numpy as np
 from mathutils import Euler, Matrix, Vector
 
@@ -119,8 +119,8 @@ PAREDE_FOTO = {"brick": ("brick_wall_006", 2.0, .85, .6), "slats": ("oak_veneer_
 PORTA = {"veneer": ("oak_veneer_01", (1, 1, 1)), "oak": ("ash_veneer", (1, 1, 1)), "walnut": ("smoked_walnut_veneer", (1, 1, 1)), "slats": ("oak_veneer_03", (.9, .85, .8))}
 PORTA_COR = {"white": "#f1f0ed", "grey": "#a4a8ab", "graphite": "#3b3e42", "blue": "#3d5a78", "green": "#5f7d68", "wine": "#6d2c34"}
 
-def pontos(nome, aspereza, metal=0.0):
-    """Cor de cada ponto do IFC; o que tem cor de madeira ganha veios."""
+def pontos(nome, aspereza, metal=0.0, movel=False):
+    """Cor de cada ponto do IFC; o que tem cor de madeira ganha veios. Móvel: quinas arredondadas e, nas cores de estofado (vivas, que não são madeira), tecido."""
     p = baixar("texturas/oak_veneer_01/cor.webp"); m, t, b, N, K = novo(nome); a = N("ShaderNodeVertexColor"); a.layer_name = "Cor"; s = N("ShaderNodeSeparateColor"); K(a.outputs[0], s.inputs[0])
     def conta(op, x, y):
         n = N("ShaderNodeMath"); n.operation = op
@@ -131,7 +131,17 @@ def pontos(nome, aspereza, metal=0.0):
     r, g, bl = s.outputs[0], s.outputs[1], s.outputs[2]
     e = conta("MULTIPLY", conta("MULTIPLY", conta("GREATER_THAN", conta("DIVIDE", r, conta("ADD", bl, .004)), 2.2), conta("GREATER_THAN", r, .06)), conta("MULTIPLY", conta("LESS_THAN", r, .62), conta("LESS_THAN", conta("DIVIDE", r, conta("ADD", g, .004)), 2.6)))
     veio = N("ShaderNodeRGBToBW"); K(caixa(t, p, 1.0), veio.inputs[0]); w = N("ShaderNodeMapRange"); w.inputs[1].default_value = .1; w.inputs[2].default_value = .45; w.inputs[3].default_value = .6; w.inputs[4].default_value = 1.35; K(veio.outputs[0], w.inputs[0])
-    K(misturar(t, "MIX", a.outputs[0], misturar(t, "MULTIPLY", a.outputs[0], w.outputs[0]), e), b.inputs["Base Color"]); b.inputs["Roughness"].default_value = aspereza; b.inputs["Metallic"].default_value = metal; return m
+    K(misturar(t, "MIX", a.outputs[0], misturar(t, "MULTIPLY", a.outputs[0], w.outputs[0]), e), b.inputs["Base Color"]); b.inputs["Roughness"].default_value = aspereza; b.inputs["Metallic"].default_value = metal
+    if movel:
+        bv = N("ShaderNodeBevel"); bv.inputs["Radius"].default_value = .018; bv.samples = 6  # quina de móvel de verdade: pega um fio de luz
+        mx = conta("MAXIMUM", conta("MAXIMUM", r, g), bl); mn = conta("MINIMUM", conta("MINIMUM", r, g), bl)
+        tecido = conta("MULTIPLY", conta("GREATER_THAN", conta("DIVIDE", conta("SUBTRACT", mx, mn), conta("ADD", mx, .02)), .35), conta("SUBTRACT", 1, e))  # cor viva e não é madeira
+        tx = N("ShaderNodeTexNoise"); tx.inputs["Scale"].default_value = 900; tx.inputs["Detail"].default_value = 2; tr = N("ShaderNodeTexWave"); tr.inputs["Scale"].default_value = 450; tr.inputs["Distortion"].default_value = 2
+        h_ = conta("MULTIPLY", conta("ADD", tx.outputs[0], conta("MULTIPLY", tr.outputs[1], .5)), tecido); bp = N("ShaderNodeBump"); bp.inputs["Strength"].default_value = .25; bp.inputs["Distance"].default_value = .002; K(h_, bp.inputs["Height"]); K(bv.outputs[0], bp.inputs["Normal"]); K(bp.outputs[0], b.inputs["Normal"])
+        rg = N("ShaderNodeMapRange"); rg.inputs[3].default_value = aspereza; rg.inputs[4].default_value = .92; K(tecido, rg.inputs[0]); K(rg.outputs[0], b.inputs["Roughness"])
+        for k_ in ("Sheen Weight",):
+            if k_ in b.inputs: sw = N("ShaderNodeMath"); sw.operation = "MULTIPLY"; sw.inputs[1].default_value = .5; K(tecido, sw.inputs[0]); K(sw.outputs[0], b.inputs[k_])
+    return m
 def vidro():
     m, t, b, N, K = novo("vidro"); t.nodes.remove(b); o = t.nodes["Material Output"]; tr = N("ShaderNodeBsdfTransparent"); tr.inputs[0].default_value = (.93, .965, .955, 1); gl = N("ShaderNodeBsdfGlossy"); gl.inputs["Roughness"].default_value = .01
     lw = N("ShaderNodeLayerWeight"); lw.inputs[0].default_value = .5; pw = N("ShaderNodeMath"); pw.operation = "POWER"; pw.inputs[1].default_value = 4; K(lw.outputs["Facing"], pw.inputs[0]); f = N("ShaderNodeMath"); f.operation = "MULTIPLY_ADD"; f.inputs[1].default_value = .75; f.inputs[2].default_value = .045; K(pw.outputs[0], f.inputs[0])
@@ -162,7 +172,7 @@ def material(n, m):
     if tipo == "door": return liso(nome, rgb(PORTA_COR[ac]), .4) if ac in PORTA_COR else liso(nome, (.4, .43, .46), .3, 1.0) if ac == "steel" else vestir(nome, foto(PORTA.get(ac, PORTA["veneer"])[0], 1.0, PORTA.get(ac, PORTA["veneer"])[1]), .4, .08)
     if tipo in ("concrete", "steel") and m.get("pontos"): return pontos(nome, asp, met)  # estrutura nas cores vivas
     if tipo in ("concrete", "archConcrete"): return vestir(nome, foto("Concrete034", 3.0, (1, .98, .95), {"light": .95, "white": 1.2, "dark": .4}.get(ac, .62)), .65, .3)
-    if tipo in ("furniture", "generic", "mep"): return pontos(nome, {"furniture": .42, "generic": .5, "mep": .4}[tipo])
+    if tipo in ("furniture", "generic", "mep"): return pontos(nome, {"furniture": .42, "generic": .5, "mep": .4}[tipo], 0.0, tipo == "furniture")
     if tipo == "vizinhos": return pontos(nome, .85)
     if tipo == "site": return grama(nome)
     if tipo == "clay": return vestir(nome, foto("clay_roof_tiles_02", 2.0), .8, .4)
@@ -248,8 +258,146 @@ def achar_arvores():
         ARVORES_MODELO.append({"centro": (cx, (lo[1] + hi[1]) / 2, cz), "topo": hi[1], "base": base, "raio": raio, "objetos": []})
 try: achar_arvores()
 except Exception as e: ARV_TRI.clear(); ARVORES_MODELO.clear(); aviso("árvores do modelo: nenhuma,", e)
+# ---- móveis de verdade: a cena traz o nome e o tipo de cada móvel (sofá, poltrona, cadeira, banqueta, mesa, mesa de centro, cama, criado-mudo); os que
+# forem reconhecidos saem e dão lugar a um modelo 3D realista (Poly Haven, CC0, copiado para o site do aplicativo), girado para o mesmo lado e esticado
+# para a mesma caixa. Elementos com "árvore" no nome viram árvore de verdade mesmo dentro do prédio.
+MOV_TRI = {}  # malha -> triângulos que saem
+def _sem_acento(s):
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", s.lower()) if unicodedata.category(c) != "Mn")
+MOVEL_RE = [("sofa", r"\b(sofa|sofas|couch|settee|chaise|recamier|divan)\b"), ("poltrona", r"\b(poltronas?|armchairs?|arm chair|lounge chair|bergere)\b"),
+            ("centro", r"(mesa (de )?centro|coffee table)"), ("criado", r"(criado|cabeceira|nightstand|bedside|mesa lateral|mesa de apoio|side table|end table)"),
+            ("banqueta", r"\b(banquetas?|banco alto|stools?|puff|pufe|pouf)\b"), ("cadeira", r"\b(cadeiras?|chairs?)\b"), ("cama", r"\b(camas?|beds?)\b"),
+            ("mesa", r"\b(mesas?|tables?)\b")]
+MOVEL_FORA = r"(rodas|wheel|escritorio|escrivaninha|desk|bancada|sinuca|pingue|bilhar|maca|hospital|berco|crib|trocador|cozinha|kitchen|bwc|banheiro|sanit|lavat|pia|sink|cuba)"
+MEDIDAS = {"sofa": (1.1, 4.6, .45, 1.3), "poltrona": (.5, 1.4, .5, 1.4), "cadeira": (.3, .95, .6, 1.3), "banqueta": (.25, .75, .35, 1.15), "mesa": (.5, 4.5, .6, 1.0),
+           "centro": (.35, 2.2, .2, .6), "cama": (1.7, 2.8, .2, 1.7), "criado": (.25, .8, .3, .85)}  # maior lado e altura, em metros
+def tipo_movel(nome, fam):
+    t = _sem_acento(f"{nome} {fam}").replace("_", " ").replace("-", " ")
+    if re.search(MOVEL_FORA, t): return None
+    for k_, r_ in MOVEL_RE:
+        if re.search(r_, t): return k_
+    return None
+def caixa_xy(V):
+    """Caixa de menor área na planta: centro, ângulo do lado maior, comprimento, largura, z de baixo e de cima."""
+    q = V[:, :2]
+    if len(q) > 4000: q = q[np.random.default_rng(0).choice(len(q), 4000, replace=False)]
+    melhor = None
+    for g in range(90):
+        a = math.radians(g); u = np.array([math.cos(a), math.sin(a)]); v = np.array([-u[1], u[0]]); pu, pv = q @ u, q @ v; ar = (pu.max() - pu.min()) * (pv.max() - pv.min())
+        if melhor is None or ar < melhor[0] - 1e-9: melhor = (ar, a, pu.min(), pu.max(), pv.min(), pv.max())
+    _, a, u0, u1, v0, v1 = melhor
+    if v1 - v0 > u1 - u0: a += math.pi / 2; u0, u1, v0, v1 = v0, v1, -u1, -u0
+    u = np.array([math.cos(a), math.sin(a)]); v = np.array([-u[1], u[0]]); c = u * (u0 + u1) / 2 + v * (v0 + v1) / 2
+    return c, a, u1 - u0, v1 - v0, float(V[:, 2].min()), float(V[:, 2].max())
+def costas(V, c, a, L, W, z0, z1, tipo):
+    """Para que lado fica o encosto (ou a cabeceira): o lado em que está a parte mais alta, olhando só a faixa do meio (os braços do sofá não contam). Devolve o ângulo dele, ou None."""
+    u = np.array([math.cos(a), math.sin(a)]); v = np.array([-u[1], u[0]]); d = V[:, :2] - c; pu, pv = d @ u, d @ v; alto = V[:, 2] > z0 + .62 * (z1 - z0); r = []
+    for eixo, meio, lado, outro in ((0, pu, L, np.abs(pv) < W * .3), (1, pv, W, np.abs(pu) < L * .3)):
+        if (tipo == "sofa" and eixo == 0) or (tipo == "cama" and eixo == 1): continue
+        q = alto & outro
+        if q.sum() < 3: continue
+        r.append((abs(float(meio[q].mean())) / max(.05, lado / 2), float(meio[q].mean()), eixo))
+    if not r: return None
+    f, m_, eixo = max(r)
+    if f < .12: return None
+    return a + (0 if m_ > 0 else math.pi) if eixo == 0 else a + (math.pi / 2 if m_ > 0 else -math.pi / 2)
+MOLDES = {}
+def molde(m):
+    """Importa um móvel (uma vez) e guarda as malhas, já na posição dele, fora da cena."""
+    if m["id"] in MOLDES: return MOLDES[m["id"]]
+    app = str(CF.get("aplicativo") or "https://projestrutural.github.io/ifc-merger-fragments/").rstrip("/") + "/central/moveis/"
+    d = os.path.join(CACHE, "moveis", m["id"])
+    for a_ in m["arquivos"]:
+        p = os.path.join(d, *a_.split("/"))
+        if not os.path.exists(p):
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with urllib.request.urlopen(app + m["id"] + "/" + "/".join(urllib.parse.quote(x) for x in a_.split("/")), timeout=300) as r: b = r.read()
+            open(p + ".tmp", "wb").write(b); os.replace(p + ".tmp", p)
+    antes = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=os.path.join(d, m["arquivos"][0])); bpy.context.view_layer.update()
+    novos = [o for o in bpy.data.objects if o not in antes]; mal = []
+    for o in novos:
+        if o.type == "MESH" and len(o.data.vertices): me = o.data.copy(); me.transform(o.matrix_world); mal.append(me)
+    for o in novos: bpy.data.objects.remove(o, do_unlink=True)
+    if not mal: MOLDES[m["id"]] = None; return None
+    V = np.concatenate([(lambda me: (lambda a: (me.vertices.foreach_get("co", a), a.reshape(-1, 3))[1])(np.empty(len(me.vertices) * 3, np.float32)))(me) for me in mal]).astype(float)
+    if len(V) > 20000: V = V[np.random.default_rng(1).choice(len(V), 20000, replace=False)]
+    MOLDES[m["id"]] = (mal, V); return MOLDES[m["id"]]
+def encaixe(V, tipo, alvo):
+    """Matriz que leva os pontos V (um móvel) para a caixa alvo (c, ângulo das costas, largura, fundo, z0, z1). None se a forma não combina."""
+    c, a, L, W, z0, z1 = caixa_xy(V); tras = costas(V, c, a, L, W, z0, z1, tipo)
+    if tras is None: tras = a + math.pi / 2  # mesa, banqueta: o lado maior fica de frente, como no móvel do modelo
+    R = Matrix.Rotation(math.pi / 2 - tras, 4, "Z"); Vr = np.asarray(V @ np.array(R.to_3x3()).T)
+    lo, hi = Vr.min(0), Vr.max(0); ec, ea, eW, eD, ez0, ez1 = alvo
+    s = np.array([eW / max(1e-3, hi[0] - lo[0]), eD / max(1e-3, hi[1] - lo[1]), (ez1 - ez0) / max(1e-3, hi[2] - lo[2])])
+    if s.max() / s.min() > (1.35 if tipo == "cama" else 1.8): return None, s.max() / s.min()  # cama esticada demais vira outra coisa
+    M = Matrix.Translation((ec[0], ec[1], ez0)) @ Matrix.Rotation(ea - math.pi / 2, 4, "Z") @ Matrix.Diagonal((*s, 1)) @ Matrix.Translation((-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2])) @ R
+    return M, s.max() / s.min()
+def preparar_moveis():
+    if CF.get("moveis") is False: return 0
+    grupos = {}
+    for k, m in enumerate(H["malhas"]):
+        for it in m.get("itens") or []:
+            eid, nome, ifc, fam, t0, t1 = it; t0, t1 = int(t0), int(t1)
+            if t1 <= t0: continue
+            g = grupos.setdefault(int(eid), {"nome": str(nome), "fam": str(fam), "ifc": str(ifc), "partes": []}); g["partes"].append((k, t0, t1))
+    if not grupos: return 0
+    # árvores com nome de árvore: viram árvore de verdade mesmo dentro do prédio
+    for g in grupos.values():
+        if not re.search(r"\b(arvores?|trees?|palmeiras?|palm)\b", _sem_acento(f"{g['nome']} {g['fam']}")) or CF.get("arvores_do_modelo") is False: continue
+        if any(k in ARV_TRI and (ARV_TRI[k][t0:t1] >= 0).any() for k, t0, t1 in g["partes"]): continue
+        V = np.concatenate([LIDAS[k][0][np.unique(LIDAS[k][1][t0 * 3:t1 * 3])] for k, t0, t1 in g["partes"]]); lo, hi = V.min(0), V.max(0)
+        if hi[1] - lo[1] < .8: continue
+        i_ = len(ARVORES_MODELO)
+        for k, t0, t1 in g["partes"]: ARV_TRI.setdefault(k, np.full(len(LIDAS[k][1]) // 3, -1))[t0:t1] = i_
+        ARVORES_MODELO.append({"centro": ((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2), "topo": hi[1], "base": lo[1], "raio": max(hi[0] - lo[0], hi[2] - lo[2]) / 2, "objetos": [], "nome": True})
+    lista = None
+    app = str(CF.get("aplicativo") or "https://projestrutural.github.io/ifc-merger-fragments/").rstrip("/") + "/central/moveis/"
+    d = os.path.join(CACHE, "moveis"); os.makedirs(d, exist_ok=True); arq = os.path.join(d, "moveis.json")
+    try:
+        if not os.path.exists(arq) or time.time() - os.path.getmtime(arq) > 86400:
+            with urllib.request.urlopen(app + "moveis.json", timeout=30) as r: b = r.read()
+            json.loads(b); open(arq + ".tmp", "wb").write(b); os.replace(arq + ".tmp", arq)
+    except Exception as e: aviso("móveis: lista não baixada,", e)
+    try: lista = [x for x in json.load(open(arq, encoding="utf-8")) if re.fullmatch(r"\w+", str(x.get("id"))) and x.get("arquivos") and all(re.fullmatch(r"[\w][\w./-]*", a_) and ".." not in a_ for a_ in x["arquivos"])]
+    except (OSError, ValueError): lista = []
+    if not lista: return 0
+    col = bpy.data.collections.new("móveis"); sc.collection.children.link(col); feitos = 0; usado = {}
+    for g in grupos.values():
+        tipo = tipo_movel(g["nome"], g["fam"])
+        if not tipo: continue
+        V = eixos(np.concatenate([LIDAS[k][0][np.unique(LIDAS[k][1][t0 * 3:t1 * 3])] for k, t0, t1 in g["partes"]])).astype(float)
+        if len(V) < 4: continue
+        c, a, L, W, z0, z1 = caixa_xy(V); h = z1 - z0
+        if tipo == "mesa" and h < .55: tipo = "centro" if L > .8 else "criado"
+        lo_, hi_, hl, hh = MEDIDAS[tipo]
+        if not (lo_ <= L <= hi_ and hl <= h <= hh): continue
+        tras = costas(V, c, a, L, W, z0, z1, tipo) if tipo not in ("mesa", "centro", "banqueta", "criado") else None
+        if tras is None: tras = a + math.pi / 2  # sem encosto achado: o lado maior fica de frente
+        larg = abs(L * math.sin(tras - a)) + abs(W * math.cos(tras - a)); fundo = abs(L * math.cos(tras - a)) + abs(W * math.sin(tras - a))
+        alvo = (c, tras, larg, fundo, z0, z1); melhor = None
+        cands = [x for x in lista if x.get("tipo") == tipo]; cands.sort(key=lambda x: x["id"] != usado.get(tipo))  # o mesmo modelo para os iguais, se servir
+        for m_ in cands:
+            try: mo = molde(m_)
+            except Exception as e: aviso("móvel", m_["id"], "não carregou,", e); MOLDES[m_["id"]] = None; continue
+            if not mo: continue
+            M, r_ = encaixe(mo[1], tipo, alvo)
+            if M is not None and (melhor is None or r_ < melhor[2] - .15): melhor = (m_, M, r_)
+            if melhor and melhor[2] < 1.25: break
+        if not melhor: continue
+        m_, M, _ = melhor; usado[tipo] = m_["id"]
+        for j_, me in enumerate(MOLDES[m_["id"]][0]): o = bpy.data.objects.new(f"móvel {tipo} {m_['id']} {j_}", me); o.matrix_world = M; col.objects.link(o)
+        for k, t0, t1 in g["partes"]: MOV_TRI.setdefault(k, np.zeros(len(LIDAS[k][1]) // 3, bool))[t0:t1] = True
+        feitos += 1
+    return feitos
+try: aviso("móveis trocados:", preparar_moveis())
+except Exception as e: MOV_TRI.clear(); aviso("móveis: nenhum trocado,", e)
 for k, m in enumerate(H["malhas"]):
     P, I, C = LIDAS[k]; n = len(P)
+    if k in MOV_TRI:  # móveis trocados por um de verdade: os triângulos do original saem
+        fica = ~MOV_TRI[k]; T = I.reshape(-1, 3)
+        if k in ARV_TRI: ARV_TRI[k] = ARV_TRI[k][fica]
+        I = T[fica].ravel()
     if k in ARV_TRI:  # as árvores achadas ficam num objeto só delas (o resto da malha não muda: as cores por vértice continuam valendo)
         x = ARV_TRI[k]; T = I.reshape(-1, 3)
         for a_ in np.unique(x[x >= 0]): arv = juntas.setdefault((int(m["m"]), "arvore", -2 - int(a_)), [[], [], [], 0, []]); arv[0].append(P); arv[1].append(T[x == a_].ravel() + arv[3]); arv[2].append(C); arv[3] += n
@@ -331,7 +479,7 @@ def trocar_arvores(dg):
             if not ok: break
             if not o.name.startswith("arvore "): coberta = True; break
             p = h + Vector((0, 0, .01))
-        if coberta or not a["objetos"]: continue
+        if (coberta and not a.get("nome")) or not a["objetos"]: continue
         for o in a["objetos"]: bpy.data.objects.remove(o, do_unlink=True)
         l.append(a)
     bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get(); r = []
