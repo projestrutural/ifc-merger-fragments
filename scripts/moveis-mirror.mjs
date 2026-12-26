@@ -12,18 +12,20 @@ mkdirSync(OUT, { recursive: true });
 const TIPOS = {
   sofa: (t) => /\b(sofa|couch|settee)\b/.test(t),
   poltrona: (t) => /\b(arm ?chair|lounge chair|easy chair)\b/.test(t),
-  cadeira: (t) => /\bchairs?\b/.test(t) && !/arm ?chair|lounge|easy chair|stool|office|wheel|rocking|high ?chair|baby|deck|camp|folding|beach/.test(t),
+  cadeira: (t) => /\bchairs?\b/.test(t) && !/arm ?chair|lounge|easy chair|stool|sofa|couch|office|wheel|rocking|high ?chair|baby|deck|camp|folding|beach|garden|outdoor/.test(t),
   banqueta: (t) => /\b(stool|bar stool)s?\b/.test(t) && !/step|foot/.test(t),
   mesa: (t) => /\btables?\b/.test(t) && !/coffee|side|bedside|night|end table|desk|work|billiard|pool|picnic|garden|outdoor|operating|ping|tennis|dressing|console|bench/.test(t),
   centro: (t) => /\bcoffee table\b/.test(t),
   cama: (t) => /\bbeds?\b/.test(t) && !/bedside|flower|sea ?bed|river|hospital|bunk|dog|cat|pet/.test(t),
   criado: (t) => /\b(bedside|nightstand|night stand|side table|end table)\b/.test(t),
 };
+const OUTRO = /clock|lamp|vase|plant|book|cup|mug|bottle|candle|frame|pillow|cushion|blanket|rug|basket|box|tv|radio|phone|plate|bowl|toy/;
 const FORA = /gothic|medieval|broken|damaged|rust|ruin|old_|abandon|dirty|antique|ornate|chinese|victorian|baroque|throne|toy|miniature|doll/;
 const todos = await (await fetch("https://api.polyhaven.com/assets?t=models")).json();
 const lista = [];
 for (const [tipo, casa] of Object.entries(TIPOS)) {
-  const ids = Object.entries(todos).filter(([id, a]) => { const t = `${id.replace(/_/g, " ")} ${a.name ?? ""} ${(a.tags ?? []).join(" ")}`.toLowerCase(); return casa(t) && !FORA.test(`${id} ${a.name ?? ""}`.toLowerCase()); })
+  // pelo nome do modelo (as etiquetas misturam: um sofá tem "chair", um despertador tem "bedside")
+  const ids = Object.entries(todos).filter(([id, a]) => { const t = `${id.replace(/_/g, " ")} ${a.name ?? ""}`.toLowerCase(); return casa(t) && !FORA.test(t) && !OUTRO.test(t); })
     .sort((a, b) => (/modern/i.test(`${b[0]} ${b[1].name}`) - /modern/i.test(`${a[0]} ${a[1].name}`)) || (b[1].download_count ?? 0) - (a[1].download_count ?? 0)).slice(0, POR_TIPO);
   for (const [id, a] of ids) {
     try {
