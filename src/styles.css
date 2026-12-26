@@ -661,3 +661,8 @@ label.chip { cursor: pointer; }
 /* What the account may still send (about-photos.tsx, both apps) */
 .pic-limits { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; margin: 8px 0 6px; font-size: 13px; line-height: 1.4; } .pic-limits b { font-weight: 600; } .pic-limits span { font-variant-numeric: tabular-nums; opacity: .85; } .pic-limits small { grid-column: 1 / -1; font-size: 12px; opacity: .8; } .pic-limits .max { font-weight: 600; opacity: 1; }
 .pic-limits > i { grid-column: 1 / -1; height: 4px; border-radius: 99px; overflow: hidden; background: color-mix(in srgb, currentColor 18%, transparent); } .pic-limits > i > i { display: block; height: 100%; background: #2f6bff; }
+
+/* Sending of the pictures (about-photos.tsx, both apps) */
+.pic-progress { display: grid; gap: 6px; margin: 10px 0; font-size: 13px; line-height: 1.4; } .pic-progress > div { display: flex; justify-content: space-between; gap: 10px; font-weight: 600; } .pic-progress b { font-variant-numeric: tabular-nums; } .pic-progress small { font-size: 12px; opacity: .8; }
+.pic-progress > i { display: block; height: 8px; border-radius: 99px; overflow: hidden; background: color-mix(in srgb, currentColor 18%, transparent); } .pic-progress > i > i { display: block; height: 100%; border-radius: inherit; background: #2f6bff; transition: width .3s; }
+.pic-progress > i.wait > i { animation: pic-wait 1.4s ease-in-out infinite; } .pic-progress > i.wait > i[style*="width: 0%"] { width: 35% !important; } @keyframes pic-wait { 50% { opacity: .45; } } @media (prefers-reduced-motion: reduce) { .pic-progress i { animation: none !important; transition: none !important; } }

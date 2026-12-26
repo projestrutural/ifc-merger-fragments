@@ -18,7 +18,7 @@ export type FromVisit = { ifcTour: 1 } & ({ t: "inicio"; modelos: { n: number; l
   // The account, for the tour opened by itself: there the merger is only a page with the account in it (conta.html).
   | { t: "conta"; passo: "entrar" | "sair" }
   // `casar`: which of these views does the server already have, asked for by somebody else of the same link?; `guardadas`: pictures not sent yet.
-  | { t: "imagens"; passo: "casar"; grupo: string; det: ViewKey[] } | { t: "imagens"; passo: "guardadas"; n: number } | { t: "imagens"; passo: "falhou"; erro: string });
+  | { t: "imagens"; passo: "casar"; grupo: string; det: ViewKey[] } | { t: "imagens"; passo: "guardadas"; n: number } | { t: "imagens"; passo: "falhou"; erro: string } | { t: "imagens"; passo: "preparo"; /** of the scene, 0 to 100 */ pct: number });
 export type ToVisit = { ifcTour: 1 } & ({ t: "conta"; /** signed in as */ email: string | null; /** the page has something to show: it goes over the tour */ aberta: boolean } | { t: "seguir"; on: boolean } | { t: "estado"; s: unknown }
   | { t: "juntos"; /** opened by a link, with a server that joins people */ pode: boolean; ligado: boolean } | { t: "gente"; lista: Guest[] } | { t: "pose"; uid: string; p: GuestPose | null } | { t: "fala"; uid: string; nome: string; texto: string }
   | { t: "unreal"; mostra: boolean; /** address of the engine, when it is installed */ motor: string | null; /** only in the answer to `abrir` */ pode?: boolean }

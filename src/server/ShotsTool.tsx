@@ -14,13 +14,13 @@ import type { PhotoGate } from "./useTour";
 import { joinScenes } from "../lib/join-scenes";
 import { unsent } from "./unsent";
 import { halfSpaces } from "../lib/section-geom";
-import { About, Agree, AskExtras, auto, AutoKey, setAuto, extras, caught, agreed, Chooser, Count, Limits, Policy, room, SEND, setAgreed, spent, Watching, Where } from "./about-photos";
+import { About, Agree, AskExtras, auto, AutoKey, setAuto, extras, caught, agreed, Chooser, Count, Limits, Policy, Progress, room, SEND, setAgreed, spent, Watching, Where } from "./about-photos";
 
 /** Kept by themselves (which ones go is chosen later); and, besides those, taken by hand with the camera. */
 const KEPT = 60, EXTRA = SEND.mine;
 interface Shot { id: number; mine: boolean; chosen: boolean; thumb: string; view: PhotoView; dist: number; /** models on the screen, with what was switched off in each */ on: { id: string; filters: Model["filters"] }[] }
 type Ready = Extract<FromVisit, { passo: "enviar" }>;
-type State = { s: "idle" | "asking" | "scene" | "sent" | "denied" } | { s: "confirm"; email: string; largura?: number; servico?: string; publico?: number } | { s: "sending"; pct: number } | { s: "failed"; error: string };
+type State = { s: "idle" | "asking" | "sent" | "denied" } | { s: "scene"; pct: number } | { s: "confirm"; email: string; largura?: number; servico?: string; publico?: number } | { s: "sending"; pct: number } | { s: "failed"; error: string };
 interface Props { viewer: MutableRefObject<Viewer | null>; models: Model[]; section: SectionState | null; site: () => Tour["site"]; title: string; url?: string; gate: PhotoGate; offered: boolean; /** something else has the screen */ paused: boolean; say: (t: string, k?: "ok" | "warn" | "err") => void }
 
 const sub = (a: readonly number[], b: readonly number[]) => [a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!], len = (a: readonly number[]) => Math.hypot(a[0]!, a[1]!, a[2]!);
@@ -35,7 +35,7 @@ export function alike(a: PhotoView, b: PhotoView): boolean {
 const Retro = () => <svg className="retro" viewBox="0 0 48 40" aria-hidden="true"><path d="M9 6h7v4H9z" fill="#aab0b8" /><path d="M17 3h14l2 7H15z" fill="#aab0b8" /><rect x="20" y="5" width="8" height="4" rx="1" fill="#2b3038" /><rect x="2" y="9" width="44" height="28" rx="4" fill="#c3c8ce" /><path d="M2 16h44v14H2z" fill="#3a2a22" /><circle cx="24" cy="23" r="11" fill="#c9ccd1" /><circle cx="24" cy="23" r="8.5" fill="#14181f" /><circle cx="24" cy="23" r="5" fill="#35506e" /><circle cx="22" cy="21" r="1.6" fill="#e8f1fa" /><rect x="35" y="11" width="7" height="3.4" rx="1" fill="#f7e6a8" /><circle cx="9" cy="12.7" r="1.7" fill="#d1433a" /></svg>;
 export default function ShotsTool({ viewer, models, section, site, title, url, gate, offered, paused, say }: Props) {
   const [open, setOpen] = useState(false), [list, setList] = useState<Shot[]>([]), [st, setSt] = useState<State>({ s: "idle" }), [page, setPage] = useState<{ id: string; src: string } | null>(null);
-  const cur = useRef({ models, section, open, list, st }), n = useRef(0), frame = useRef<HTMLIFrameElement>(null), btn = useRef<HTMLButtonElement>(null), dropped = useRef(0), user = gate.user(), [, again] = useState(0), ok = agreed(user), watching = gate.watching(), self = auto(user) && !watching, [policy, setPolicy] = useState(ok), [how, setHow] = useState(false), [picking, setPicking] = useState(false), [agree, setAgree] = useState(false), [flash, setFlash] = useState(0), [quota, setQuota] = useState<Quota>(), /** on their way, and the last one there was */ sending = useRef<Shot[]>([]), until = useRef(0), /** already sent: the same view is not kept again by itself */ gone = useRef<PhotoView[]>([]), /** scenes of this request, and the answer of the one being built */ parts = useRef(1), wait = useRef<{ ok: (m: Ready) => void; no: (e: Error) => void } | null>(null); cur.current = { models, section, open, list, st };
+  const cur = useRef({ models, section, open, list, st }), n = useRef(0), frame = useRef<HTMLIFrameElement>(null), btn = useRef<HTMLButtonElement>(null), dropped = useRef(0), user = gate.user(), [, again] = useState(0), ok = agreed(user), watching = gate.watching(), self = auto(user) && !watching, [policy, setPolicy] = useState(ok), [how, setHow] = useState(false), [picking, setPicking] = useState(false), [agree, setAgree] = useState(false), [flash, setFlash] = useState(0), [quota, setQuota] = useState<Quota>(), /** on their way, and the last one there was */ sending = useRef<Shot[]>([]), until = useRef(0), /** already sent: the same view is not kept again by itself */ gone = useRef<PhotoView[]>([]), /** scenes of this request, and the answer of the one being built */ parts = useRef(1), part = useRef({ k: 0, n: 1 }), wait = useRef<{ ok: (m: Ready) => void; no: (e: Error) => void } | null>(null); cur.current = { models, section, open, list, st };
   const shown = models.filter((m) => m.visible && m.frag), ready = shown.length > 0 && models.every((m) => !m.status || !!m.frag);
   const lit = () => cur.current.models.filter((m) => m.visible && m.frag);
   const look = (): PhotoView | null => {
@@ -70,7 +70,7 @@ export default function ShotsTool({ viewer, models, section, site, title, url, g
     const hear = (e: MessageEvent) => {
       const m = e.data as FromVisit; if (!frame.current || e.source !== frame.current.contentWindow || e.origin !== location.origin || m?.ifcTour !== 1 || m.t !== "imagens") return;
       if (m.passo === "casar") { void (parts.current > 1 ? Promise.resolve(null) : gate.match(m.grupo, m.det)).then((casadas) => frame.current?.contentWindow?.postMessage({ ifcTour: 1, t: "imagens", casadas } satisfies ToVisit, location.origin)); return; }
-      if (m.passo === "falhou") wait.current?.no(new Error(m.erro)); else if (m.passo === "enviar") wait.current?.ok(m);
+      if (m.passo === "preparo") { const { k, n } = part.current; setSt((x) => (x.s === "scene" ? { s: "scene", pct: Math.max(x.pct, ((k + m.pct / 100) / n) * 100) } : x)); } else if (m.passo === "falhou") wait.current?.no(new Error(m.erro)); else if (m.passo === "enviar") wait.current?.ok(m);
     };
     window.addEventListener("message", hear); return () => window.removeEventListener("message", hear);
   }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -83,14 +83,14 @@ export default function ShotsTool({ viewer, models, section, site, title, url, g
   const send = async () => {
     // Each picture shows only what was on the screen when it was taken: one scene for each set of models, all in one request.
     const sets = new Map<string, { x: Shot; i: number }[]>(); going.forEach((x, i) => sets.set(x.view.vis ?? "", [...(sets.get(x.view.vis ?? "") ?? []), { x, i }]));
-    sending.current = going; until.current = n.current; parts.current = sets.size; setSt({ s: "scene" }); const made: { m: Ready; vistas: number[] }[] = [];
+    sending.current = going; until.current = n.current; parts.current = sets.size; part.current = { k: 0, n: sets.size }; setSt({ s: "scene", pct: 0 }); const made: { m: Ready; vistas: number[] }[] = [];
     try {
       for (const set of sets.values()) {
         const id = `fotos${Date.now().toString(36)}`, base: Omit<Tour, "models" | "state"> = { v: TOUR_VERSION, id, made: Date.now(), title, back: location.href, theme: "light", site: site(), auto: { following: false }, photos: set.map(({ x }) => x.view), legenda: { ...extras(), mapa: false }, partes: sets.size };
         const answer = new Promise<Ready>((ok, no) => { wait.current = { ok, no }; }); void answer.catch(() => undefined);
         await putTour({ ...base, state: "preparing", models: [] }); setPage({ id, src: new URL(`${url ?? "ifc-visita-3d/"}?tour=${id}&dentro=1`, new URL(".", document.baseURI)).href });
         const l = []; for (const q of set[0]!.x.on) { const m = cur.current.models.find((x) => x.id === q.id); if (!m?.frag) throw new Error("um dos modelos das imagens não está mais aberto"); l.push({ key: m.id, name: m.name, size: m.size, frag: m.frag, placement: m.placement, filters: q.filters ?? (m.meta ? defaultFilters(m.meta).filters : EMPTY_FILTERS), hints: await hintsOf(m) }); }
-        await putTour({ ...base, state: "ready", models: l }); made.push({ m: await answer, vistas: set.map(({ i }) => i) }); setPage(null); await dropOtherTours("").catch(() => undefined);
+        await putTour({ ...base, state: "ready", models: l }); made.push({ m: await answer, vistas: set.map(({ i }) => i) }); setPage(null); part.current.k++; await dropOtherTours("").catch(() => undefined);
       }
       const one = made.length === 1 ? made[0]!.m : null, cena = one ? one.cena : await joinScenes(made.map(({ m, vistas }) => ({ cena: m.cena, vistas })));
       setSt({ s: "sending", pct: 0 }); const email = await gate.send(cena, title, going.length, (pct) => setSt((x) => (x.s === "sending" ? { s: "sending", pct } : x)), one?.iguais);
@@ -124,7 +124,7 @@ export default function ShotsTool({ viewer, models, section, site, title, url, g
         {st.s === "confirm" && <p className="small"><Where n={going.length} to={st.servico} email={st.email} width={st.largura} others={st.publico} /></p>}
         {st.s === "confirm" && <AskExtras map={false} />}
         {st.s === "confirm" && <Agree on={agree} set={setAgree} />}
-        {busy && <p className="small" role="status">{st.s === "asking" ? "Conferindo a sua conta…" : st.s === "scene" ? "Preparando a cena. Em modelos grandes, pode levar um minuto…" : `Enviando… ${st.s === "sending" ? st.pct : 0}%`}</p>}
+        {st.s === "asking" && <p className="small" role="status">Conferindo a sua conta…</p>}{(st.s === "scene" || st.s === "sending") && <Progress step={st.s} pct={st.pct} />}
         {st.s === "denied" && <p className="small">Sua conta ainda não tem este recurso.</p>}{st.s === "failed" && <p className="err-text small" role="alert">Não foi possível enviar: {st.error}</p>}
         <div className="row-btns">{st.s === "confirm" ? <><button className="primary sm" disabled={!going.length || !agree} onClick={() => { setAgree(false); void send(); }}>Enviar pedido</button><button className="ghost-btn" onClick={() => { setAgree(false); setSt({ s: "idle" }); }}>Cancelar</button></>
           : <><button className="primary sm" disabled={busy || !going.length || spent(quota)} onClick={() => void ask()}>{busy ? "Aguarde…" : `Enviar ${one ? "esta imagem" : going.length ? `estas ${going.length} imagens` : "imagens"}…`}</button></>}</div></>}

@@ -55,6 +55,13 @@ export function Limits({ q }: { q?: Quota }) {
     {q && q.limite !== null && <small className={full ? "max" : ""}>{back ? <>O limite será restaurado em <b>{back}</b>, com {q.limite} novos envios.</> : "Os 30 dias começam a contar no primeiro envio."}</small>}
     {q?.andamento ? <small>{q.andamento === 1 ? "1 pedido está" : `${q.andamento} pedidos estão`} em andamento.{full ? "" : " Você pode enviar outro sem esperar."}</small> : null}</div>;
 }
+/** How far the sending is: first the scene is put together here, then it goes to the server. Without `pct`, only that it goes on. */
+export function Progress({ step, pct, text }: { step: "scene" | "sending"; pct?: number; text?: string }) {
+  const n = pct === undefined ? undefined : Math.max(0, Math.min(100, Math.round(pct))), last = step === "sending" && (n ?? 0) >= 99;
+  return <div className="pic-progress"><div><span role="status">{text ?? (step === "scene" ? "Etapa 1 de 2: preparando a cena" : last ? "Etapa 2 de 2: confirmando o pedido" : "Etapa 2 de 2: enviando")}</span>{n !== undefined && <b>{n}%</b>}</div>
+    <i role="progressbar" aria-label="Envio das imagens" aria-valuemin={0} aria-valuemax={100} {...(n === undefined ? {} : { "aria-valuenow": n })} className={n === undefined || last ? "wait" : ""}><i style={{ width: `${n ?? 0}%` }} /></i>
+    <small>{step === "scene" ? "Em modelos grandes, pode levar um minuto. Deixe esta página aberta." : "Deixe esta página aberta até terminar."}</small></div>;
+}
 /** Beside the button that starts the captures. */
 export const Policy = ({ on, set }: { on: boolean; set: (on: boolean) => void }) => <label className="agree policy"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} /><span>Concordo com a política do aplicativo sobre as capturas, envio e uso das imagens.</span></label>;
 /** How many go in one request: kept by themselves, and taken by hand. */
