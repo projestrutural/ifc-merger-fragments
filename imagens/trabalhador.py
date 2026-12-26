@@ -115,12 +115,12 @@ def enviar_plateia(p, fotos):
     if feitos or faltam: anotar("aviso", f"Imagens enviadas também para {len(feitos)} participante(s) da apresentação" + (f"; {len(faltam)} não receberam: {', '.join(faltam)}" if faltam else ""), p)
 def capturas(p, fotos):
     """As imagens como foram capturadas, para a caixa do serviço (é o que a pessoa lê antes de enviar)."""
-    c = CF["email"]; para = c.get("capturas", CF["conta"].get("email", "")).strip()
+    c = CF["email"]; para = str(c.get("capturas") or "").strip()  # vazio: não envia
     if not para or not fotos: return
     l = partes(fotos)
     with correio() as s:
         for k, q in enumerate(l):
-            m = EmailMessage(); m["Subject"] = " ".join(f"Capturas de {p['email']}: {p['titulo']}, {nome(p, 1)}".split()) + (f" ({k + 1} de {len(l)})" if len(l) > 1 else ""); m["From"] = c["remetente"]; m["To"] = para; m["Reply-To"] = p["email"]
+            m = EmailMessage(); m["Subject"] = " ".join(f"Prints da tela (antes do cálculo) de {p['email']}: {p['titulo']}, {nome(p, 1)}".split()) + (f" ({k + 1} de {len(l)})" if len(l) > 1 else ""); m["From"] = c["remetente"]; m["To"] = para; m["Reply-To"] = p["email"]
             m.set_content(f"Pedido {p['id']}\nDe: {p['email']}\nProjeto: {p['titulo']}\nImagens: {p['vistas']}, como foram capturadas. As renderizadas vão para quem pediu.\n")
             for f in q: m.add_attachment(open(f, "rb").read(), "image", "jpeg", filename=nome(p, int(re.search(r"(\d+)\.jpg$", f)[1])) + "-captura.jpg")
             s.send_message(m)
@@ -807,7 +807,7 @@ def estado():
             "servidor": {"visto": LISTA["visto"], "erro": LISTA["erro"], "velho": LISTA["velho"]}, "computadores": computadores(), "versao": VERSAO, "ultima": NOVA["versao"] or VERSAO, "nova": dict(NOVA) if NOVA["versao"] and NOVA["versao"] != VERSAO else None, "atualizar": dict(ATUALIZAR), "sem_computadores": COMPS["velho"], "dupla": time.time() - COMPS["dupla"] < 120, "configurado": preenchido(), "livre": livre, "guardar_dias": CF.get("guardar_dias", 30), "sem_pasta": SEM_PASTA, "depois": [*(CF.get("depois") or {})], "pasta_depois": (CF.get("depois") or {}).get("pasta"), "pasta": PASTA, "windows": os.name == "nt"}
 CAMPOS = {"conta": ("email",), "email": ("servidor", "porta", "usuario", "remetente", "responder", "avisar", "capturas"), "": ("amostras", "clarear", "placa", "largura_maxima", "guardar_dias", "garantir_contratada", "atualizar_sozinho")}
 def mostrar_config():
-    r = {"conta": {k: CF["conta"].get(k, "") for k in CAMPOS["conta"]}, "email": {k: CF["email"].get(k, CF["conta"].get("email", "") if k == "capturas" else "") for k in CAMPOS["email"]}, **{k: CF.get(k, {"guardar_dias": 30, "largura_maxima": 3840, "placa": "auto", "garantir_contratada": True, "atualizar_sozinho": False}.get(k, 0)) for k in CAMPOS[""]}}
+    r = {"conta": {k: CF["conta"].get(k, "") for k in CAMPOS["conta"]}, "email": {k: CF["email"].get(k, "") for k in CAMPOS["email"]}, **{k: CF.get(k, {"guardar_dias": 30, "largura_maxima": 3840, "placa": "auto", "garantir_contratada": True, "atualizar_sozinho": False}.get(k, 0)) for k in CAMPOS[""]}}
     d = CF.get("depois") or {}
     if d.get("conta"): r["conta"] = {k: d["conta"].get(k, "") for k in CAMPOS["conta"]}
     return {**r, "pasta": d.get("pasta", CF.get("pasta") or ""), "depois": [*d], "pasta_padrao": caminho(""), "tem": {"conta": bool(CF["conta"].get("senha")), "email": bool(CF["email"].get("senha"))}, "iniciar": os.path.exists(atalho()) if os.name == "nt" else False}
