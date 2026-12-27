@@ -1,6 +1,6 @@
--- base_20: a Central de imagens no celular (central/celular.html no site), só para a equipe: os computadores, a fila, os números e a galeria.
+-- base_20: a Central de imagens no celular (celular/ no site), só para a equipe: os computadores, a fila, os números e a galeria.
 -- A galeria fica no bucket privado "galeria": cada Central guarda nele a miniatura, a imagem e a foto de antes de cada imagem que calculou,
--- em <pedido>/mini-N.jpg, imagem-N.jpg e previa-N.jpg, e apaga junto com a pasta compartilhada (guardar_dias, 30 por padrão).
+-- em <pedido>/mini-N.jpg, imagem-N.jpg e previa-N.jpg, e apaga depois de galeria_dias (Configurações da Central, 30 por padrão).
 insert into storage.buckets (id, name, public, file_size_limit) values ('galeria', 'galeria', false, 20971520) on conflict (id) do nothing;
 create policy "merger: computador guarda na galeria" on storage.objects for insert to authenticated with check (bucket_id = 'galeria' and merger.eh_computador());
 create policy "merger: computador troca na galeria" on storage.objects for update to authenticated using (bucket_id = 'galeria' and merger.eh_computador());
