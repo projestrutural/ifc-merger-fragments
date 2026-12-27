@@ -78,6 +78,7 @@ export const PART4: Chapter[] = [
     sections: [
       sec("ia-filtros", "Ajuda da IA nos filtros",
         steps("Na guia **Elementos**, abra **Ajuda da IA** e escreva o objetivo, ou escolha um dos prontos.", "Clique em **Sugerir** e leia o que a IA propõe desligar e por quê.", "Clique em **Aplicar sugestão** ou em **Descartar**. Nada muda antes disso."),
+        p("Se a IA estiver sobrecarregada, o aplicativo tenta de novo sozinho, até 4 vezes; o botão fica em espera nesse tempo."),
         p("Vai para a IA só um resumo do modelo (tipos, pavimentos, famílias e quantidades). O arquivo IFC não é enviado a ela."),
       ),
       sec("ia-materiais", "Classificar com IA",

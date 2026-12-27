@@ -88,11 +88,15 @@ export class Cloud {
     if (p[0] === "apresentacoes" && p[2] === "arquivos") return this.keep(await this.rpc<T & { envio: string }>("sala_anexar", { p_sala: p[1], p_sessao: body.sessao, p_arquivos: body.arquivos }), this.visitor);
     if (path === "classificacoes") return method === "GET" ? this.rpc<T>("classificacoes", {}, t) : this.rpc<T>("salvar_classificacao", { p_nome: body.nome, p_itens: method === "DELETE" ? null : body.itens }, t);
     if (p[0] === "ia") {
-      let r: Response; const token = await this.token(t);
-      try { r = await fetch(`${this.c.url}/functions/v1/ia/${p[1]}`, { method: "POST", headers: { Authorization: `Bearer ${token}`, apikey: this.c.chave, "Content-Type": "application/json" }, body: JSON.stringify(body) }); } catch { throw new ApiError("Não foi possível falar com a IA. Confira a rede e se a função “ia” foi publicada no Supabase.", 0); }
+      // The function itself repeats when the AI is overloaded. Here: the network dropped, or Supabase answered in place of the function (no `erro`).
+      for (let k = 0; ; k++) {
+      let r: Response; const token = await this.token(t), at = Date.now(), again = () => k < 2 && Date.now() - at < 30_000, wait = () => new Promise((d) => setTimeout(d, 2000 * (k + 1)));
+      try { r = await fetch(`${this.c.url}/functions/v1/ia/${p[1]}`, { method: "POST", headers: { Authorization: `Bearer ${token}`, apikey: this.c.chave, "Content-Type": "application/json" }, body: JSON.stringify(body) }); } catch { if (again()) { await wait(); continue; } throw new ApiError("Não foi possível falar com a IA. Confira a rede e se a função “ia” foi publicada no Supabase.", 0); }
       const v = await r.json().catch(() => null) as (T & { erro?: string }) | null;
+      if (!v?.erro && r.status >= 500 && again()) { await wait(); continue; }
       if (!r.ok || !v) throw new ApiError(v?.erro ?? (r.status === 404 ? "A função “ia” ainda não foi publicada no Supabase." : `O servidor respondeu ${r.status}.`), r.status, r.status === 401);
       return v;
+      }
     }
     throw new ApiError("Recurso não encontrado.", 404);
   }

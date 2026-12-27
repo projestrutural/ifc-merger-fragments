@@ -9,6 +9,7 @@
     "build": "npm run assets && node scripts/acg-mirror.mjs && node scripts/ceus-mirror.mjs && node scripts/moveis-mirror.mjs && tsc --noEmit && vite build && node scripts/manual-pdf.mjs",
     "preview": "vite preview --port 4173",
     "manual-pdf": "node scripts/manual-pdf.mjs",
+    "teste-ia": "node scripts/teste-ia.mjs",
     "teste-supabase": "bash scripts/teste-supabase.sh"
   },
   "dependencies": {
