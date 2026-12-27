@@ -15,7 +15,7 @@ O banco, o espaço dos arquivos e a função `ia` já estão criados, e `public/
    select merger.incluir_na_equipe('pessoa@empresa.com.br', 'Nome');
    ```
    A equipe cria links sem limite, usa a IA e salva classificações.
-4. **IA (opcional).** Em **Edge Functions → Secrets**, crie `IA_PROVEDOR` (`claude`, `openai`, `gemini` ou `compativel`), `IA_CHAVE` e `IA_MODELO` (dispensável com `claude`).
+4. **IA (opcional).** Em **Edge Functions → Secrets**, crie `IA_PROVEDOR` (`claude`, `openai`, `gemini` ou `compativel`), `IA_CHAVE` e `IA_MODELO` (dispensável com `claude`). Para a pintura do micro-ônibus do Tour virtual, publique a função `onibus` e crie `IA_IMAGEM_PROVEDOR` (`gemini` ou `openai`) e `IA_IMAGEM_CHAVE`; `IA_IMAGEM_MODELO` é opcional. Cada desenho é cobrado pelo provedor; os limites estão em `merger.config` (`onibus_por_mes`, por conta, e `onibus_por_dia_total`).
 5. **Endereço do aplicativo.** Em **Authentication → URL Configuration**, ponha `https://projestrutural.github.io/ifc-merger-fragments/` em **Site URL** e também em **Redirect URLs**. É para onde levam os links dos e-mails.
 6. **Envio de e-mails.** Em **Authentication → Emails → SMTP Settings**, ligue **Enable Custom SMTP** e preencha servidor, porta, usuário, senha e remetente de um e-mail da empresa. Sem isso, o Supabase só envia para quem faz parte da organização no painel, e outras pessoas não conseguem confirmar a conta. Mantenha **Confirm email** ligado.
 

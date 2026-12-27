@@ -41,7 +41,7 @@ export interface SameViews { grupo: string; det: ViewKey[]; sem: boolean[] }
 export interface Guest { uid: string; nome: string; who: string }
 /** Feet in metres in IFC axes, where the view points and, when seated, the height of the seat. */
 export type GuestPose = [x: number, y: number, z: number, yaw: number, seat?: number];
-/** A car, told apart by where the model has it (plan, metres in IFC axes): where it is now, where it points, and whether this person is at the wheel (1) or in it as a passenger (2 = beside the driver, 3 and on = behind). */
+/** A car, told apart by where the model has it (plan, metres in IFC axes): where it is now, where it points, and whether this person is at the wheel (1, or 1.5 while blowing the horn) or in it as a passenger (2 = beside the driver, 3 and on = behind). */
 export type CarPose = [homeX: number, homeY: number, x: number, y: number, z: number, yaw: number, inside: number, /** address of the image that covers it */ arte?: string];
 
 /** Raised when a package can no longer be read by an older visit. New optional fields do not raise it. */
