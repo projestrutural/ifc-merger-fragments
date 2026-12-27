@@ -3,3 +3,10 @@ Texturas de fachada usadas pela Central de imagens nos prédios vizinhos e no fu
 Tiradas de "Super Low-poly Background Buildings", de Jungle Jim
 https://sketchfab.com/3d-models/super-low-poly-background-buildings-6525f2a9d4a84ab6817e78e50b7b21e5
 Licença CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/). Reduzidas para 1024 px (a cobertura, 512 px), sem outras mudanças.
+
+Prédios de fundo (cenario/predios), reduzidos (texturas de no máximo 512 px), separados prédio a prédio e postos em metros. Todos com licença CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/):
+- "Buildings" e "buildings", de Elbolillo — https://sketchfab.com/Elbolilloduro
+- "European Buildings Asset Pack 2", de EddyNL — https://sketchfab.com/EddyNL
+- "lowpoly buildings", de compost the second — https://sketchfab.com/compostthesecond
+- "Rural Buildings Set - Low Poly models", de Daniel Zhabotinsky — https://sketchfab.com/DanielZhabotinsky
+- "Mobile Buildings", de Azusa — https://sketchfab.com/azusanyan1992

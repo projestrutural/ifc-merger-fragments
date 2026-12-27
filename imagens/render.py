@@ -417,11 +417,11 @@ aviso("triângulos", sum(int(m["i"]) for m in H["malhas"]) // 3)
 # ---- cenário: os prédios vizinhos (OpenStreetMap, brancos) ganham fachadas de verdade, e onde não há nada em volta, prédios de fundo, longe do modelo.
 # Fachadas: "Super Low-poly Background Buildings", de Jungle Jim (Sketchfab), CC BY 4.0 — publicadas junto com o aplicativo em cenario/fachadas.
 CEN = {"fachadas": [], "cobertura": None}
-def baixar_cenario(nome):
-    if not re.fullmatch(r"[a-z]+\.(jpg|json)", nome): raise ValueError(nome)
-    d = os.path.join(CACHE, "cenario"); os.makedirs(d, exist_ok=True); p = os.path.join(d, nome)
+def baixar_cenario(nome, pasta="fachadas"):
+    if not re.fullmatch(r"[a-z]+\.(jpg|json|glb)", nome) or pasta not in ("fachadas", "predios"): raise ValueError(nome)
+    d = os.path.join(CACHE, "cenario", pasta); os.makedirs(d, exist_ok=True); p = os.path.join(d, nome)
     if not os.path.exists(p) or (nome.endswith(".json") and time.time() - os.path.getmtime(p) > 86400):
-        app = str(CF.get("aplicativo") or "https://projestrutural.github.io/ifc-merger-fragments/").rstrip("/") + "/cenario/fachadas/"
+        app = str(CF.get("aplicativo") or "https://projestrutural.github.io/ifc-merger-fragments/").rstrip("/") + f"/cenario/{pasta}/"
         with urllib.request.urlopen(app + nome, timeout=60) as r: b = r.read()
         with open(p + ".tmp", "wb") as f: f.write(b)
         os.replace(p + ".tmp", p)
@@ -439,6 +439,25 @@ def preparar_cenario():
         c = d["cobertura"]; CEN["cobertura"] = fachada("cobertura", baixar_cenario(c["id"] + ".jpg"), float(c["largura"]), float(c["altura"]), .8, .9)
         return bool(CEN["fachadas"])
     except Exception as e: aviso("cenário sem fachadas:", e); return False
+MODELOS = []  # prédios de verdade para o fundo (cenario/predios, CC BY 4.0): {"me", "largura", "fundo", "altura"}
+def preparar_predios():
+    if CF.get("predios_modelos") is False: return 0
+    try: d = json.load(open(baixar_cenario("predios.json", "predios"), encoding="utf-8"))
+    except Exception as e: aviso("sem prédios de fundo de verdade:", e); return 0
+    for pac in d.get("pacotes") or []:
+        try:
+            antes = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=baixar_cenario(pac["arquivo"], "predios")); bpy.context.view_layer.update()
+            novos = [o for o in bpy.data.objects if o not in antes]; por = {x["id"]: x for x in pac["predios"]}
+            for o in novos:
+                x = por.get(o.name.split(".")[0])
+                if o.type == "MESH" and x: me = o.data.copy(); me.transform(Matrix.Translation(-o.matrix_world.translation) @ o.matrix_world); MODELOS.append({**x, "me": me})
+            for o in novos: bpy.data.objects.remove(o, do_unlink=True)
+        except Exception as e: aviso(f"pacote {pac.get('id')} de prédios não entrou:", e)
+    return len(MODELOS)
+def modelo_para(h, rng, maior):
+    """Um prédio de verdade com altura perto de h (de 0,6 a 1,6 vez) e planta que cabe; None se nenhum serve."""
+    l = [m for m in MODELOS if .6 * h <= m["altura"] <= 1.6 * h and max(m["largura"], m["fundo"]) <= maior]
+    return l[int(rng.integers(0, len(l)))] if l else None
 def faixa_de(h):
     return "baixo" if h < 12 else "medio" if h < 36 else "alto"
 def escolher(h, chave):
@@ -482,26 +501,34 @@ def predios_de_fundo():
     for x, y, b_, h in VIZ["partes"]:
         d = math.hypot(x - cx, y - cy)
         if d > raio_mod + 40 and h > 4: cheio[int(((math.atan2(y - cy, x - cx) + math.pi) / (2 * math.pi)) * setores) % setores] = True
-    rng = np.random.default_rng(int(abs(cx * 13 + cy * 7)) % 100000); P, I, M, U = [], [], [], []; feitos_ = []; ca, sa = math.cos(RUMO), math.sin(RUMO)
+    rng = np.random.default_rng(int(abs(cx * 13 + cy * 7)) % 100000); P, I, M, U = [], [], [], []; feitos_ = []; ca, sa = math.cos(RUMO), math.sin(RUMO); n_mod = [0]
     for s_ in range(setores):
         if cheio[s_]: continue
         for _ in range(3):
             ang = (s_ + rng.uniform(.1, .9)) / setores * 2 * math.pi - math.pi; d = rng.uniform(r0, r1); x, y = cx + d * math.cos(ang), cy + d * math.sin(ang)
             w, l_ = rng.uniform(14, 34), rng.uniform(14, 30); h = rng.choice([rng.uniform(7, 12), rng.uniform(12, 36), rng.uniform(36, 70)], p=[.35, .45, .2]) * (.7 + .5 * (d - r0) / max(1, r1 - r0))
+            mod = modelo_para(h, rng, 60) if MODELOS and h < 32 and rng.random() < .8 else None
+            if mod: w = max(mod["largura"], mod["fundo"])
             if any(math.hypot(x - a, y - b) < (w + c) / 1.6 for a, b, c in feitos_): continue
-            feitos_.append((x, y, w)); f = escolher(h, rng.integers(0, 1000)); k = len(P) * 0; base = chao - .3
+            feitos_.append((x, y, w))
+            if mod:  # um prédio de verdade, com um dos lados virado para o modelo
+                o = bpy.data.objects.new(f"fundo {mod['id']}", mod["me"]); sc.collection.objects.link(o); o.location = (x, y, chao - .15)
+                o.rotation_euler = (0, 0, math.atan2(cy - y, cx - x) - math.pi / 2 + int(rng.integers(0, 4)) * math.pi / 2); n_mod[0] += 1; continue
+            f = escolher(h, rng.integers(0, 1000)); k = len(P) * 0; base = chao - .3
             cant = [(-w / 2, -l_ / 2), (w / 2, -l_ / 2), (w / 2, l_ / 2), (-w / 2, l_ / 2)]; cant = [(x + a * ca - b * sa, y + a * sa + b * ca) for a, b in cant]
             for j in range(4):
                 (x0, y0), (x1, y1) = cant[j], cant[(j + 1) % 4]; L = math.hypot(x1 - x0, y1 - y0); o_ = rng.uniform(0, 20)
                 P.append([[x0, y0, base], [x1, y1, base], [x1, y1, base + h], [x0, y0, base + h]]); U.append([[o_, 0], [o_ + L, 0], [o_ + L, h], [o_, h]]); M.append(f["mat"])
             P.append([[*c, base + h] for c in cant]); U.append([list(c) for c in cant]); M.append(CEN["cobertura"])
-    if not P: return 0
+    if n_mod[0]: aviso("prédios de fundo de verdade:", n_mod[0])
+    if not P: return n_mod[0]
     mats = list(dict.fromkeys(M)); Pa = np.array(P, float).reshape(-1, 3); Ua = np.array(U, float).reshape(-1, 2)
     I = np.array([[q * 4 + 0, q * 4 + 1, q * 4 + 2, q * 4 + 0, q * 4 + 2, q * 4 + 3] for q in range(len(P))]).ravel(); mi = np.repeat([mats.index(m) for m in M], 2)
-    malha("prédios de fundo", Pa, I, mats, uv=Ua, mi=mi); return len(P) // 5
+    malha("prédios de fundo", Pa, I, mats, uv=Ua, mi=mi); return len(P) // 5 + n_mod[0]
 if preparar_cenario():
     try: aviso("prédios vizinhos com fachada:", vestir_vizinhos())
     except Exception as e: aviso("vizinhos sem fachada:", e)
+    if CF.get("predios_de_fundo") is not False: aviso("modelos de prédios:", preparar_predios())
     try: aviso("prédios de fundo:", predios_de_fundo())
     except Exception as e: aviso("sem prédios de fundo:", e)
 
