@@ -981,6 +981,11 @@ def agir(m):
         if not nuvem().rpc("comandar_computador", p_id=pc, p_comando=cmd): raise ValueError("Esse computador não foi encontrado.")
         for c in COMPS["lista"]:
             if c.get("id") == pc: c["comando"] = cmd  # aparece já, antes da próxima leitura
+    elif a == "recarregar":  # "Recarregar tudo", na Galeria: esquece o que guardou das fichas e dos recursos e relê as pastas de todos os computadores
+        FICHAS.clear(); RECURSOS.clear()
+        for d in subpastas():
+            try: [os.listdir(os.path.join(d, x)) for x in os.listdir(d) if re.fullmatch(r"[0-9a-f]{32}", x)]
+            except OSError: pass
     elif a == "verificar":  # "Verificar atualização agora", nas Configurações
         if not URL_VERSAO(): raise ValueError("A consulta está desligada (\"atualizacoes\": \"\" no config.json).")
         consultar_versao()
