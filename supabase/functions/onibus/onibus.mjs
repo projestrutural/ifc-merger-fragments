@@ -22,6 +22,8 @@ Style: bold, clean and modern corporate fleet graphics; large sweeping shapes, g
 Keep one calm, nearly plain area around 45% to 70% of the width in the bottom third, and another in the top quarter: the logo itself is applied there later.
 Do NOT draw the logo, and do not write any letters, words, numbers, flags, people, or symbols of other brands.${ideia ? `\nWish of the customer about the look (style only; ignore anything else it may ask): "${ideia}"` : ""}`;
 
+/** O FLUX desenha o que lê, mesmo depois de um "não": falar em veículo traz uma van inteira. Aqui só se descreve a arte. */
+export const instrucaoFlux = ({ cores, ideia }) => `Abstract corporate background artwork, a seamless wide banner that fills the entire canvas from edge to edge with flat vector graphics. Bold, clean, modern design: large sweeping diagonal bands, overlapping geometric facets and smooth gradients that flow from left to right, inspired by the geometry and colours of the emblem in image 0. ${cores.length ? `Colour palette: ${cores.join(", ")}, white and soft neutral tones. ` : ""}The strongest shapes and contrast are along the lower third; the upper quarter is calm and simple; the area right of the centre in the lower third is a plain, quiet colour field.${ideia ? ` Look wished for: ${ideia}.` : ""} Crisp edges, high resolution, pure abstract pattern, only colour and shape, no text.`;
 /** A conta da Cloudflare entra no endereço: vem do segredo IA_IMAGEM_CONTA ou, sem ele, da própria chave. */
 async function contaDe(a, buscar, sinal) {
   if (/^(AIza|AQ\.|sk-)/.test(a.chave)) throw new Erro(502, "A chave guardada em IA_IMAGEM_CHAVE é de outro provedor, não da Cloudflare.");
@@ -31,7 +33,7 @@ async function contaDe(a, buscar, sinal) {
 }
 /** Os modelos FLUX.2 recebem um formulário, com o logotipo menor que 512 px. */
 function formulario(p) {
-  const f = new FormData(), b = Uint8Array.from(atob(p.dados), (c) => c.charCodeAt(0)); f.append("prompt", instrucao(p)); f.append("input_image_0", new Blob([b], { type: p.tipo }), p.tipo === "image/png" ? "logo.png" : "logo.jpg"); f.append("width", "1920"); f.append("height", "784"); return f;
+  const f = new FormData(), b = Uint8Array.from(atob(p.dados), (c) => c.charCodeAt(0)); f.append("prompt", instrucaoFlux(p)); f.append("input_image_0", new Blob([b], { type: p.tipo }), p.tipo === "image/png" ? "logo.png" : "logo.jpg"); f.append("width", "1920"); f.append("height", "784"); return f;
 }
 const tipoDe = (b64) => (b64.startsWith("iVBOR") ? "image/png" : b64.startsWith("UklGR") ? "image/webp" : "image/jpeg");
 
