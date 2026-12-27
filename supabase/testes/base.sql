@@ -336,6 +336,21 @@ do $$ declare l int := public.minha_conta()->>'imagensLargura'; r jsonb; begin
 -- painel no celular (base_20)
 select teste.sou('outra@e'); select teste.nega('select public.central_celular()', 'PT403', 'só a equipe vê o painel do celular');
 select teste.sou('ana@e'); select teste.ok((select r ? 'computadores' and r ? 'fila' and r ? 'recentes' and jsonb_array_length(r->'computadores') >= 1 from (select public.central_celular() r) x), 'a equipe vê computadores, fila e pedidos');
+-- validade do link (base_21)
+select teste.sou('pc@e');
+do $$ declare r jsonb; begin
+  r := public.premium_alterar('outra@e', '{"dias_link": 7}'); perform teste.ok(r->>'dias_link' = '7', 'validade do link por conta');
+  perform teste.nega('select public.premium_alterar(''outra@e'', ''{"dias_link": 0}'')', 'PT400', 'validade fora da faixa é recusada');
+  perform teste.ok((public.premium_padrao('{"dias_link": 45}'))->>'dias_link' = '45', 'validade padrão muda na linha Padrão');
+  perform teste.nega('select public.premium_padrao(''{"dias_link": 4000}'')', 'PT400', 'validade padrão fora da faixa é recusada'); end $$;
+select teste.sou('outra@e'); select teste.ok((public.minha_conta()->>'diasLink')::int = 7, 'a conta vê a sua validade');
+do $$ declare r jsonb; begin
+  reset role; update merger.contas set limite_links = limite_links + 1, limite_mb = null where email = 'outra@e'; set role authenticated; perform teste.sou('outra@e');
+  r := public.criar_link('Validade', teste.lista('v.ifc', 'v.frag'), teste.cena('v'));
+  perform teste.ok((r->>'expira')::timestamptz between now() + interval '7 days' - interval '1 minute' and now() + interval '7 days' + interval '1 minute', 'link novo vale os dias da conta'); end $$;
+select teste.sou('pc@e'); select public.premium_alterar('outra@e', '{"dias_link": null}');
+select teste.sou('outra@e'); select teste.ok((public.minha_conta()->>'diasLink')::int = 45, 'sem validade própria, vale o padrão');
+select teste.sou('pc@e'); select public.premium_padrao('{"dias_link": 30}');
 reset role; delete from auth.users where email = 'pc2@e'; set role authenticated;
 select teste.sou('ana@e'); select teste.ok(public.minha_conta()->'imagensEnvios'->>'limite' is null, 'a equipe não tem limite'); select teste.nega('select merger.envios_de(auth.uid())', '42501', 'a contagem não é chamada direto');
 reset role; delete from merger.pedidos; delete from storage.objects where bucket_id = 'imagens'; set role authenticated;
