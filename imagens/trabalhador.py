@@ -46,13 +46,56 @@ def insistir(f, vezes=8):
 def escrever(a, dados):
     with open(a, "wb") as f: f.write(dados)
 def gravar(caminho, dados):
-    """Troca o arquivo de uma vez. O provisório tem o código do computador: dois podem gravar na mesma pasta."""
-    t = f"{caminho}.{MAQ}-{threading.get_ident()}.tmp"
-    try: insistir(lambda: escrever(t, dados)); insistir(lambda: os.replace(t, caminho))
-    except OSError:
-        insistir(lambda: escrever(caminho, dados), 3)  # há pastas de rede que não trocam um arquivo por outro
-        try: os.remove(t)
+    """Troca o arquivo de uma vez. O provisório tem o código do computador: dois podem gravar na mesma pasta.
+    Imagens vão direto, sem provisório: cada uma tem um só autor, e trocar um arquivo por outro numa unidade do Google Drive montada pelo rclone
+    chegou a deixar imagens com 0 bytes. Depois de gravar, confere o tamanho e, se não bateu, grava de novo direto."""
+    if caminho.lower().endswith((".jpg", ".png")): insistir(lambda: escrever(caminho, dados), 3)
+    else:
+        t = f"{caminho}.{MAQ}-{threading.get_ident()}.tmp"
+        try: insistir(lambda: escrever(t, dados)); insistir(lambda: os.replace(t, caminho))
+        except OSError:
+            insistir(lambda: escrever(caminho, dados), 3)  # há pastas de rede que não trocam um arquivo por outro
+            try: os.remove(t)
+            except OSError: pass
+    try: ok = os.path.getsize(caminho) == len(dados)
+    except OSError: ok = False
+    if not ok:
+        insistir(lambda: escrever(caminho, dados), 3)
+        if os.path.getsize(caminho) != len(dados): raise OSError(f"{caminho} ficou com {os.path.getsize(caminho)} de {len(dados)} bytes")
+def jpeg_inteiro(b): return b[:2] == b"\xff\xd8" and b.rstrip(b"\0")[-2:] == b"\xff\xd9"
+def ler_imagem(a):
+    """A imagem pronta, inteira: a da pasta compartilhada ou, se ela veio vazia ou cortada, a cópia que ficou no trabalho deste computador."""
+    try: b = open(a, "rb").read()
+    except OSError: b = b""
+    if jpeg_inteiro(b): return b
+    m = re.search(r"([0-9a-f]{32})[\\/]([\w.-]+)$", a)
+    if m:
+        try:
+            c = open(os.path.join(local(m[1], False), m[2]), "rb").read()
+            if jpeg_inteiro(c): return c
         except OSError: pass
+    return b
+def reparar():
+    """As imagens deste computador que ficaram vazias ou cortadas na pasta compartilhada voltam da cópia do trabalho local, enquanto ela existir."""
+    n = 0; base = os.path.join(PASTA, SUB)
+    try: ids = [x for x in os.listdir(base) if re.fullmatch(r"[0-9a-f]{32}", x)]
+    except OSError: return 0
+    for i in ids:
+        d = os.path.join(base, i)
+        try: nomes = [x for x in os.listdir(d) if re.fullmatch(r"(imagem|mini|limpa)-\d{1,2}\.jpg", x)]
+        except OSError: continue
+        for x in nomes:
+            a = os.path.join(d, x)
+            try: b = open(a, "rb").read()
+            except OSError: b = b""
+            if jpeg_inteiro(b): continue
+            try: c = open(os.path.join(local(i, False), x), "rb").read()
+            except OSError: continue
+            if jpeg_inteiro(c):
+                try: gravar(a, c); n += 1
+                except OSError as e: diga("  Não consegui refazer", a, e)
+    if n: anotar("aviso", f"{n} imagem(ns) que estavam vazias ou cortadas na pasta compartilhada foram refeitas a partir da cópia deste computador")
+    return n
 def ler_json(a, vezes=4):
     def ler():
         with open(a, encoding="utf-8") as f: return json.load(f)
@@ -157,7 +200,7 @@ def carta(p, fotos, total, parte="", modo=None):
     m.set_content(f"Olá!\n\n{frase} {quais}\n" + (f"\n{porque}\n" if porque else "") + (f"\nVoltar ao Tour virtual: {link}\n" if link else "") + "\nImagens calculadas a partir do modelo 3D. Móveis, pessoas, luminárias e texturas são ilustrativos.\n")
     ids = [make_msgid() for _ in fotos]; E = html.escape
     m.add_alternative(f"""<div style="font:16px/1.5 system-ui,Segoe UI,Arial,sans-serif;color:#1c232b;max-width:720px;margin:auto"><p>Olá!</p><p>{E(frase)}{' ' + E(quais) if parte else ''}</p>{f'<p>{E(porque)}</p>' if porque else ''}{''.join(f'<p style="margin:0 0 14px"><img src="cid:{i[1:-1]}" alt="{nome(p, num[k])}" style="width:100%;border-radius:10px;display:block"></p>' for k, i in enumerate(ids))}{f'<p><a href="{E(link)}" style="display:inline-block;background:#2f6bff;color:#fff;padding:11px 18px;border-radius:9px;text-decoration:none;font-weight:600">Voltar ao Tour virtual</a></p>' if link else ''}<p style="color:#667;font-size:13px">Imagens calculadas a partir do modelo 3D. Móveis, pessoas, luminárias e texturas são ilustrativos.</p></div>""", subtype="html")
-    for k, (f, i) in enumerate(zip(fotos, ids)): m.get_payload()[1].add_related(open(f, "rb").read(), "image", "jpeg", cid=i, filename=nome(p, num[k]) + ".jpg", disposition="inline")
+    for k, (f, i) in enumerate(zip(fotos, ids)): m.get_payload()[1].add_related(ler_imagem(f), "image", "jpeg", cid=i, filename=nome(p, num[k]) + ".jpg", disposition="inline")
     return m
 
 # ---------------------------------------------------------------- metadados das imagens (Exif)
@@ -302,11 +345,16 @@ def faxina_local():
     except OSError: return
     for d in l:
         a = os.path.join(LOCAL, d)
-        if re.fullmatch(r"[0-9a-f]{32}", d) and os.path.isdir(a) and not (AGORA and AGORA["id"] == d) and (os.path.getmtime(a) < time.time() - 2 * 86400 or tem_pronto(d)):
-            shutil.rmtree(a, ignore_errors=True)
+        if not (re.fullmatch(r"[0-9a-f]{32}", d) and os.path.isdir(a)) or (AGORA and AGORA["id"] == d): continue
+        if os.path.getmtime(a) < time.time() - 7 * 86400: shutil.rmtree(a, ignore_errors=True)
+        elif tem_pronto(d):  # pronto: a cena e o cálculo saem; as imagens ficam 7 dias, para refazer as que a pasta compartilhada estragar (reparar)
+            for x in os.listdir(a):
+                if not re.fullmatch(r"(imagem|mini|limpa)-\d{1,2}\.jpg", x):
+                    p_ = os.path.join(a, x)
+                    shutil.rmtree(p_, ignore_errors=True) if os.path.isdir(p_) else (os.remove(p_) if os.path.exists(p_) else None)
 def faxina():
     """guardar_dias: quanto tempo as imagens ficam aqui depois de enviadas; 0 = para sempre."""
-    faxina_local(); dias = 0 if CF.get("guardar") is True else float(CF.get("guardar_dias", 30))
+    faxina_local(); reparar(); dias = 0 if CF.get("guardar") is True else float(CF.get("guardar_dias", 30))
     if not dias: return
     for b in (os.path.join(PASTA, SUB), PASTA):  # só o que este computador gravou, e o das versões antigas
       try: ls = os.listdir(b)
@@ -982,7 +1030,7 @@ def agir(m):
         for c in COMPS["lista"]:
             if c.get("id") == pc: c["comando"] = cmd  # aparece já, antes da próxima leitura
     elif a == "recarregar":  # "Recarregar tudo", na Galeria: esquece o que guardou das fichas e dos recursos e relê as pastas de todos os computadores
-        FICHAS.clear(); RECURSOS.clear()
+        FICHAS.clear(); RECURSOS.clear(); reparar()
         for d in subpastas():
             try: [os.listdir(os.path.join(d, x)) for x in os.listdir(d) if re.fullmatch(r"[0-9a-f]{32}", x)]
             except OSError: pass
@@ -1021,7 +1069,7 @@ class Pagina(BaseHTTPRequestHandler):
                 if not os.path.exists(a): continue
                 try: b = open(a, "rb").read()
                 except OSError as e: motivo = f"não consegui ler {a}: {e}"; continue
-                if b[:2] == b"\xff\xd8" and b.rstrip(b"\0")[-2:] == b"\xff\xd9": return s.mandar(b, "image/jpeg", guarda=True)
+                if jpeg_inteiro(b): return s.mandar(b, "image/jpeg", guarda=True)
                 motivo = f"{a} ainda está incompleta ({len(b)} bytes): a pasta compartilhada não terminou de trazer"  # nunca guardar no navegador uma imagem cortada
             return s.mandar({"erro": motivo}, cod=404)
         if c == "/api/estado": return s.mandar(estado())
