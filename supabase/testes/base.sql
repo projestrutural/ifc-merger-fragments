@@ -351,6 +351,15 @@ do $$ declare r jsonb; begin
 select teste.nega('select public.links_compartilhados()', 'PT403', 'só a equipe vê a lista de links');
 select teste.sou('pc@e'); select teste.ok(exists (select 1 from jsonb_array_elements(public.premium_contas()->'links') x where x->>'titulo' = 'Validade' and x->>'email' = 'outra@e'), 'a Central vê os links e de quem são');
 select teste.sou('ana@e'); select teste.ok(exists (select 1 from jsonb_array_elements(public.links_compartilhados()) x where x->>'titulo' = 'Validade' and (x->>'expira')::timestamptz > now() + interval '6 days'), 'a equipe vê os links com a validade');
+-- estender o link (base_22)
+select teste.sou('pc@e');
+do $$ declare c text; antes timestamptz; r jsonb; begin
+  select x->>'codigo', (x->>'expira')::timestamptz into c, antes from jsonb_array_elements(public.links_compartilhados()) x where x->>'titulo' = 'Validade';
+  perform teste.sou('outra@e'); perform teste.nega(format('select public.estender_link(%L, 5)', c), 'PT403', 'quem não é da equipe não estende'); perform teste.sou('pc@e');
+  r := public.estender_link(c, 10); perform teste.ok((r->>'expira')::timestamptz = antes + interval '10 days', 'estender soma os dias à data de vencimento');
+  perform teste.nega(format('select public.estender_link(%L, 0)', c), 'PT400', 'estender fora da faixa é recusado');
+  perform teste.nega('select public.estender_link(''nao-existe'', 5)', 'PT404', 'link que não existe');
+  perform teste.ok(exists (select 1 from jsonb_array_elements(public.premium_historico('outra@e')) h where h->'mudanca' ? 'estender_link'), 'estender fica no histórico da conta'); end $$;
 select teste.sou('pc@e'); select public.premium_alterar('outra@e', '{"dias_link": null}');
 select teste.sou('outra@e'); select teste.ok((public.minha_conta()->>'diasLink')::int = 45, 'sem validade própria, vale o padrão');
 select teste.sou('pc@e'); select public.premium_padrao('{"dias_link": 30}');
