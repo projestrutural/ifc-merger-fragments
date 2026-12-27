@@ -711,6 +711,7 @@ def esperar_ajuda(p, n, cena, d, largura):
         if ATUALIZAR["pedida"]: raise ParaAtualizar()
         try: partes = {int(x["n"]): x for x in n.rpc("partes_imagens", p_id=p["id"])}; falhas = 0
         except Exception as e:
+            if getattr(e, "codigo", 0) == 409: raise Cancelado()  # base_24: o pedido foi cancelado fora deste computador
             if getattr(e, "codigo", 0) == 404: partes = {}  # banco sem a base_16: ninguém ajudou
             else:
                 falhas += 1
@@ -866,12 +867,19 @@ NUVEM = None; LISTA = {"pedidos": None, "visto": 0.0, "erro": "", "velho": False
 def nuvem():
     global NUVEM
     NUVEM = NUVEM or Nuvem(); return NUVEM
+def parar_se_cancelado(l):
+    """O pedido em cálculo foi cancelado em outro lugar (outro computador ou o banco): para o Blender já, em vez de calcular o que ninguém espera."""
+    a = AGORA; p = next((x for x in l if a and x["id"] == a["id"]), None)
+    if not p or a.get("parar") or a.get("etapa") == "enviando" or p["estado"] != "falhou" or not str(p.get("erro") or "").startswith("Cancelado"): return False
+    a["parar"] = True; anotar("aviso", "O pedido foi cancelado: parando a imagem em cálculo", a); q = PROCESSO
+    if q: q.kill()
+    ACORDA.set(); return True
 def olhar_fila():
     """Para o painel: a fila inteira, com a cena de cada pedido já baixada."""
     while True:
         if preenchido():
             try:
-                l = nuvem().rpc("fila_imagens"); LISTA.update(pedidos=l, visto=time.time(), erro="", velho=False)
+                l = nuvem().rpc("fila_imagens"); LISTA.update(pedidos=l, visto=time.time(), erro="", velho=False); parar_se_cancelado(l)
                 for p in l:
                     try:
                         if p["estado"] == "fila" and not os.path.exists(os.path.join(local(p["id"], False), "cena.gz")) and not tem_pronto(p["id"]) and shutil.disk_usage(PASTA).free > 5e9: baixar_cena(p, nuvem())

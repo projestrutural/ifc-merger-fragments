@@ -105,6 +105,8 @@ Cada conta pode fazer 10 pedidos a cada 30 dias (o período começa no primeiro 
 
 ## Se algo der errado
 
+- **O mesmo pedido enviado mais de uma vez** (mesma conta, mesma cena, mesmas resoluções), com o primeiro ainda na fila ou em cálculo, vira um só (base_24). Um pedido cancelado, no painel ou no banco, para o cálculo no computador que o fazia em alguns segundos.
+
 Um pedido que falha volta para a fila e é tentado até 3 vezes. Se falhar as 3 vezes e houver outro computador ligado que ainda não tentou, ele passa para esse computador, com as tentativas zeradas (base_15); só falha de vez quando todos os computadores ligados já desistiram. **Tentar de novo** no painel libera o pedido para todos os computadores de novo. O registro do Blender fica em `trabalhos/<pedido>/registro.txt`. Para ver a fila: `select id, email, estado, tentativas, erro from merger.pedidos order by criado desc;`
 
 `painel.html` segue o desenho "Central de imagens · Painel", no Subframe.

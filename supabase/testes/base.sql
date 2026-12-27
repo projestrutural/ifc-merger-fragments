@@ -351,6 +351,23 @@ do $$ declare r jsonb; begin
 select teste.nega('select public.links_compartilhados()', 'PT403', 'só a equipe vê a lista de links');
 select teste.sou('pc@e'); select teste.ok(exists (select 1 from jsonb_array_elements(public.premium_contas()->'links') x where x->>'titulo' = 'Validade' and x->>'email' = 'outra@e'), 'a Central vê os links e de quem são');
 select teste.sou('ana@e'); select teste.ok(exists (select 1 from jsonb_array_elements(public.links_compartilhados()) x where x->>'titulo' = 'Validade' and (x->>'expira')::timestamptz > now() + interval '6 days'), 'a equipe vê os links com a validade');
+-- pedido repetido e cancelamento (base_24)
+reset role; create function teste.manda(k text, marca text, larg int[] default null) returns void language plpgsql as $$ declare r jsonb := public.pedir_imagens('Rep', 2, 1000, p_aceite => true, p_larguras => larg); begin perform teste.s(k, r->>'id');
+  insert into storage.objects (bucket_id, name, metadata) values ('imagens', r->>'arquivo', jsonb_build_object('size', 1000, 'eTag', marca)); perform public.confirmar_imagens(r->>'id'); end $$;
+grant execute on function teste.manda(text, text, int[]) to authenticated;
+reset role; delete from merger.pedidos; delete from storage.objects where bucket_id = 'imagens'; set role authenticated;
+select teste.sou('ana@e'); select teste.manda('r1', '"aa"'); select teste.manda('r2', '"aa"'); select teste.manda('r3', '"bb"'); select teste.manda('r4', '"aa"', array[1138, 1138]);
+reset role; select teste.ok(exists (select 1 from merger.pedidos where id = teste.g('r1') and estado = 'fila') and not exists (select 1 from merger.pedidos where id = teste.g('r2')), 'o mesmo pedido enviado de novo não entra na fila');
+select teste.ok((select count(*) from merger.pedidos where id in (teste.g('r3'), teste.g('r4')) and estado = 'fila') = 2, 'outra cena ou outra resolução é outro pedido');
+update merger.pedidos set estado = 'pronto', fim = now() where id = teste.g('r1'); set role authenticated; select teste.sou('ana@e'); select teste.manda('r5', '"aa"');
+reset role; select teste.ok(exists (select 1 from merger.pedidos where id = teste.g('r5') and estado = 'fila'), 'depois de pronto, pode pedir de novo');
+update merger.pedidos set estado = 'fazendo', inicio = now(), computador = (select id from auth.users where email = 'pc@e') where id = teste.g('r5'); set role authenticated; select teste.sou('pc@e');
+select teste.ok(public.partes_imagens(teste.g('r5')) = '[]', 'pedido em cálculo: ninguém ajudando ainda');
+reset role; update merger.pedidos set estado = 'falhou', erro = 'Cancelado: repetido' where id = teste.g('r5'); update merger.computadores set andamento = jsonb_build_object('pedido', teste.g('r5')), andamento_em = now() where uid = (select id from auth.users where email = 'pc@e'); set role authenticated; select teste.sou('pc@e');
+select teste.nega(format('select public.partes_imagens(%L)', teste.g('r5')), 'PT409', 'pedido cancelado avisa o computador');
+select teste.ok(not public.refazer_imagens(teste.g('r5')), 'quem ainda o calculava não o devolve à fila');
+reset role; update merger.computadores set andamento = '{}' where uid = (select id from auth.users where email = 'pc@e'); set role authenticated; select teste.sou('pc@e');
+select teste.ok(public.refazer_imagens(teste.g('r5')), 'Tentar de novo, no painel, continua valendo');
 -- equipe pelo domínio (base_23)
 reset role; insert into auth.users (email) values ('novo@projestrutural.com.br'), ('fora@outro.com.br');
 select teste.ok(not exists (select 1 from merger.equipe e join auth.users u on u.id = e.uid where u.email = 'novo@projestrutural.com.br'), 'sem confirmar o e-mail, não entra na equipe');
