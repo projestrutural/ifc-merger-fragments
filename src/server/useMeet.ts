@@ -25,7 +25,7 @@ export function useMeet(tour: TourHook, code: string | null | undefined) {
     else if (m.t === "juntos") { me.current = { nome: String(m.nome).slice(0, 40), who: String(m.who).slice(0, 40) }; enter(); }
     else if (m.t === "pose") room.current?.m.pose(m.p, m.c);
     else if (m.t === "fala") room.current?.m.say(m.texto);
-    else if (m.t === "voz") room.current?.m.voice(m.mic);
+    else if (m.t === "voz") room.current?.m.voice(m.mic, m.cam ? 1 : 0);
     else if (m.t === "sinal") room.current?.m.signal(m.para, m.d);
     else if (m.t === "som") room.current?.m.sound(m.para, m.b);
     else if (m.t === "ponte") room.current?.m.bridge(m.com);

@@ -98,7 +98,7 @@ export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => T
     };
     window.addEventListener("message", hear); return () => window.removeEventListener("message", hear);
   }, [close]);
-  const view = run && <iframe key={run.id} ref={frame} className="tour-frame" title="Tour virtual" allow="fullscreen; microphone; autoplay" src={new URL(`${ar.current.url ?? "ifc-visita-3d/"}?tour=${run.id}&dentro=1`, new URL(".", document.baseURI)).href}
+  const view = run && <iframe key={run.id} ref={frame} className="tour-frame" title="Tour virtual" allow="fullscreen; microphone; camera; autoplay" src={new URL(`${ar.current.url ?? "ifc-visita-3d/"}?tour=${run.id}&dentro=1`, new URL(".", document.baseURI)).href}
     onLoad={(e) => { e.currentTarget.focus(); if (run.start) post({ ifcTour: 1, t: "seguir", on: follow.current }); }} />;
   return { run, cur, last, view, openMine, openShared, openDirect, rebind, part, show, setFollowing, close, quit, onLeft, onMeet, post };
 }

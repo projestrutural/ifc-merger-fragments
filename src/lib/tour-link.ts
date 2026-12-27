@@ -12,7 +12,7 @@ export type FromVisit = { ifcTour: 1 } & ({ t: "inicio"; modelos: { n: number; l
   // Together: the people of the same share link see each other and talk. `oi` = the visit is listening.
   | { t: "oi" } | { t: "juntos"; nome: string; who: string } | { t: "pose"; p: GuestPose | null; /** cars this person was the last to drive */ c?: CarPose[] } | { t: "fala"; texto: string }
   // Voice (lib/visit/voice.ts): the microphone of this visitor (0 off, 1 near, 2 everybody), what two browsers say to call each other, and sound for those out of reach of a call.
-  | { t: "voz"; mic: 0 | 1 | 2 } | { t: "sinal"; para: string; d: string } | { t: "som"; para: string[]; b: Uint8Array }
+  | { t: "voz"; mic: 0 | 1 | 2; /** camera */ cam?: 0 | 1 } | { t: "sinal"; para: string; d: string } | { t: "som"; para: string[]; b: Uint8Array }
   // No direct call: `ponte` asks an image center to pass the packets on; `furo` tells it the addresses of this side.
   | { t: "ponte"; com: string } | { t: "furo"; id: string; lado: "a" | "b"; e: string[] }
   // Unreal Engine (Premium): `abrir` false = is it offered here?; true = the person wants it (the merger asks for the account and answers `pode`).
@@ -42,7 +42,7 @@ export interface ViewKey { p: [number, number, number]; giro: number; olhar: num
 /** `grupo`: the finishes in use; `sem`: views sent without the model. */
 export interface SameViews { grupo: string; det: ViewKey[]; sem: boolean[] }
 /** Somebody else in the same visit; `who` = the person chosen to appear as. */
-export interface Guest { uid: string; nome: string; who: string; /** microphone; absent = an older version, without voice */ voz?: 0 | 1 | 2 }
+export interface Guest { uid: string; nome: string; who: string; /** microphone; absent = an older version, without voice */ voz?: 0 | 1 | 2; /** camera; absent = a version without it */ cam?: 0 | 1 }
 /** Feet in metres in IFC axes, where the view points and, when seated, the height of the seat. */
 export type GuestPose = [x: number, y: number, z: number, yaw: number, seat?: number];
 /** A car, told apart by where the model has it (plan, metres in IFC axes): where it is now, where it points, and whether this person is at the wheel (1, or 1.5 while blowing the horn) or in it as a passenger (2 = beside the driver, 3 and on = behind). */
