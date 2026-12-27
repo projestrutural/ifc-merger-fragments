@@ -121,3 +121,13 @@ Várias pessoas de um mesmo link pedem as mesmas vistas. Cada uma é calculada u
 
 **Imagens que somem da pasta compartilhada.** As imagens vão direto para o arquivo final (sem provisório, que numa unidade do Google Drive montada pelo rclone deixou imagens com 0 bytes) e o tamanho é conferido. O computador que calculou guarda a cena e as imagens do pedido por 7 dias no trabalho local: uma imagem vazia ou cortada na pasta compartilhada volta dessa cópia ("Recarregar tudo" e a limpeza automática); se não houver cópia, a imagem volta para a fila desse computador e é calculada de novo quando ele não tem pedido (de 10 em 10 minutos ele confere; "Recarregar tudo" confere na hora). Sem novo e-mail: "Reenviar" manda as imagens de novo, se for preciso.
 
+
+## Painel no celular
+
+https://projestrutural.github.io/ifc-merger-fragments/celular/ mostra, só para a conta da equipe, os computadores da Central (ligado, o que estão calculando, quanto falta), a fila, os números dos últimos dias e a galeria das imagens de todos os computadores, com "Antes" e "Depois".
+
+- Entre com o e-mail e a senha da equipe (no mesmo aparelho em que já entrou no IFC Merger, já entra direto).
+- No iPhone: Safari › Compartilhar › "Adicionar à Tela de Início". No Android: Chrome › menu ⋮ › "Adicionar à tela inicial". Abre como um aplicativo.
+- Cada Central envia para o Supabase (bucket "galeria") as imagens que calculou, a cada minuto. Saem de lá quando saem da pasta compartilhada (guardar_dias).
+- `"galeria_celular": false` no config.json desliga o envio naquele computador.
+- Precisa da base_20 aplicada no Supabase.

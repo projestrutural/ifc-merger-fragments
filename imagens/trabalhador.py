@@ -96,6 +96,46 @@ def faltantes():
         if falta: r.append((i, falta))
     return r
 REFAZ = {"proximo": 0.0, "agora": False}
+GALERIA = {"falhou": ""}
+def galeria_nuvem():
+    """O painel do celular (site/celular/) mostra as imagens que cada Central guarda no Supabase (bucket "galeria", base_20):
+    a miniatura, a imagem e a foto de antes de cada imagem que este computador calculou. Some de lá junto com a pasta compartilhada.
+    "galeria_celular": false no config.json desliga."""
+    while True:
+        try:
+            if CF.get("galeria_celular", True) is not False and preenchido(): subir_galeria(nuvem())
+        except Exception as e:
+            t = str(e)
+            if t != GALERIA["falhou"]: GALERIA["falhou"] = t; diga("  Galeria do celular:", t if getattr(e, "codigo", 0) != 404 else "falta a base_20 no Supabase")
+        time.sleep(60)
+def subir_galeria(n):
+    reg = os.path.join(LOCAL, "galeria-celular.json")
+    try: feito = json.load(open(reg, encoding="utf-8"))
+    except (OSError, ValueError): feito = {}
+    base = os.path.join(PASTA, SUB); dias = float(CF.get("guardar_dias", 30) or 30); limite = time.time() - max(1, dias) * 86400; mudou = False; vez = 0
+    try: ids = [x for x in os.listdir(base) if re.fullmatch(r"[0-9a-f]{32}", x)]
+    except OSError: ids = []
+    for i in ids:
+        d = os.path.join(base, i)
+        try:
+            if os.path.getmtime(d) < limite: continue
+            nomes = sorted(x for x in os.listdir(d) if re.fullmatch(r"(imagem|mini|previa)-\d{1,2}\.jpg", x))
+        except OSError: continue
+        for x in nomes:
+            a = os.path.join(d, x)
+            try: st = os.stat(a)
+            except OSError: continue
+            marca = f"{st.st_size}:{int(st.st_mtime)}"
+            if feito.get(i, {}).get(x) == marca or not jpeg_ok(a): continue
+            with open(a, "rb") as f: n.subir("galeria", f"{i}/{x}", f.read())
+            feito.setdefault(i, {})[x] = marca; mudou = True; vez += 1
+            if vez >= 60: break  # aos poucos: a próxima volta continua
+        if vez >= 60: break
+    # o que saiu da pasta compartilhada (ou passou dos dias) sai também da galeria
+    for i in [i for i in feito if i not in ids or not os.path.isdir(os.path.join(base, i)) or os.path.getmtime(os.path.join(base, i)) < limite]:
+        n.apagar_de("galeria", [f"{i}/{x}" for x in feito[i]]); del feito[i]; mudou = True
+    if mudou: gravar(reg, json.dumps(feito).encode())
+    GALERIA["falhou"] = ""
 def refazer(n):
     """Imagem que não pode ser encontrada volta para a fila deste computador, que a calculou: quando não há pedido, ele a calcula de novo, com a cena que guardou.
     Sem novo e-mail (as imagens já foram enviadas); "Reenviar" no painel manda de novo, se for preciso."""
@@ -168,6 +208,17 @@ class Nuvem:
         r = s.pedir("POST", "/auth/v1/token?grant_type=password", {"email": CF["conta"]["email"], "password": CF["conta"]["senha"]}, entra=False); s.token, s.ate = r["access_token"], time.time() + int(r.get("expires_in", 3600)) - 300
     def rpc(s, nome, **a): return s.pedir("POST", f"/rest/v1/rpc/{nome}", a)
     def baixar(s, nome): return s.pedir("GET", "/storage/v1/object/authenticated/imagens/" + urllib.parse.quote(nome), cru=True)
+    def subir(s, balde, nome, dados, tipo="image/jpeg"):
+        """Guarda um arquivo no armazenamento do Supabase (troca o que houver)."""
+        with s.tranca:
+            if time.time() > s.ate: s.entrar()
+        q = urllib.request.Request(s.url + f"/storage/v1/object/{balde}/" + urllib.parse.quote(nome), method="POST", data=dados, headers={"apikey": s.chave, "Authorization": "Bearer " + s.token, "Content-Type": tipo, "x-upsert": "true", "Cache-Control": "max-age=86400"})
+        try:
+            with urllib.request.urlopen(q, timeout=180) as r: r.read()
+        except urllib.error.HTTPError as e:
+            x = RuntimeError(f"{e.code}: {e.read().decode('utf-8', 'replace')[:300]}"); x.codigo = e.code; raise x from None
+    def apagar_de(s, balde, nomes):
+        for i in range(0, len(nomes), 100): s.pedir("DELETE", f"/storage/v1/object/{balde}", {"prefixes": nomes[i:i + 100]})
     def apagar(s, nomes):
         for i in range(0, len(nomes), 100): s.pedir("DELETE", "/storage/v1/object/imagens", {"prefixes": nomes[i:i + 100]})
 
@@ -1162,7 +1213,7 @@ def painel():
         except Exception: ja = False
         if not ja: raise SystemExit(f"A porta {PORTA} está em uso. Mude \"porta_painel\" no config.json.")
         diga("A Central de imagens já está aberta."); abrir_janela(); sys.stdout.flush(); os._exit(3)
-    ler_historico(); anotar("ligou", "Central de imagens ligada"); threading.Thread(target=v.serve_forever, daemon=True).start(); threading.Thread(target=olhar_fila, daemon=True).start(); threading.Thread(target=procurar_versao, daemon=True).start(); diga(f"Painel em http://127.0.0.1:{PORTA}. Feche esta janela para desligar."); abrir_janela(); trabalhar()
+    ler_historico(); anotar("ligou", "Central de imagens ligada"); threading.Thread(target=v.serve_forever, daemon=True).start(); threading.Thread(target=olhar_fila, daemon=True).start(); threading.Thread(target=galeria_nuvem, daemon=True).start(); threading.Thread(target=procurar_versao, daemon=True).start(); diga(f"Painel em http://127.0.0.1:{PORTA}. Feche esta janela para desligar."); abrir_janela(); trabalhar()
 
 def principal():
     if "--teste" in args:

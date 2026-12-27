@@ -333,6 +333,9 @@ do $$ declare l int := public.minha_conta()->>'imagensLargura'; r jsonb; begin
   perform teste.nega(format('select public.pedir_imagens(''t'', 1, 1000, p_aceite => true, p_larguras => array[%s])', l + 640), 'PT403', 'acima da resolução da conta é recusado');
   perform teste.nega('select public.pedir_imagens(''t'', 2, 1000, p_aceite => true, p_larguras => array[1138])', 'PT400', 'uma resolução para cada imagem');
   perform teste.sou('pc@e'); perform teste.ok(public.recursos_do_pedido(r->>'id')->'larguras' = to_jsonb(array[1138, l]), 'a Central recebe as resoluções'); end $$;
+-- painel no celular (base_20)
+select teste.sou('outra@e'); select teste.nega('select public.central_celular()', 'PT403', 'só a equipe vê o painel do celular');
+select teste.sou('ana@e'); select teste.ok((select r ? 'computadores' and r ? 'fila' and r ? 'recentes' and jsonb_array_length(r->'computadores') >= 1 from (select public.central_celular() r) x), 'a equipe vê computadores, fila e pedidos');
 reset role; delete from auth.users where email = 'pc2@e'; set role authenticated;
 select teste.sou('ana@e'); select teste.ok(public.minha_conta()->'imagensEnvios'->>'limite' is null, 'a equipe não tem limite'); select teste.nega('select merger.envios_de(auth.uid())', '42501', 'a contagem não é chamada direto');
 reset role; delete from merger.pedidos; delete from storage.objects where bucket_id = 'imagens'; set role authenticated;

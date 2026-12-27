@@ -8,3 +8,4 @@ public/fragments-worker.mjs
 preview.log
 public/acg
 public/central
+public/celular/supabase.mjs
