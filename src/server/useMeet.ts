@@ -16,7 +16,7 @@ export function useMeet(tour: TourHook, code: string | null | undefined) {
     const m = openMeet(k, who, {
       ligado: (on) => { r.on = on; if (mine()) state(); }, gente: (lista) => { r.list = lista; if (mine()) post({ ifcTour: 1, t: "gente", lista }); },
       pose: (uid, p, c) => { if (mine()) post({ ifcTour: 1, t: "pose", uid, p, ...(c ? { c } : {}) }); }, fala: (uid, nome, texto) => { if (mine()) post({ ifcTour: 1, t: "fala", uid, nome, texto }); },
-      sinal: (uid, d) => { if (mine()) post({ ifcTour: 1, t: "sinal", uid, d }); }, som: (uid, para, b) => { if (mine()) post({ ifcTour: 1, t: "som", uid, para, b }); },
+      sinal: (uid, d) => { if (mine()) post({ ifcTour: 1, t: "sinal", uid, d }); }, som: (uid, para, b) => { if (mine()) post({ ifcTour: 1, t: "som", uid, para, b }); }, ponte: (uid, id, lado, e) => { if (mine()) post({ ifcTour: 1, t: "ponte", uid, id, lado, e }); },
     });
     if (m) { r.m = m; room.current = r; }
   };
@@ -28,6 +28,8 @@ export function useMeet(tour: TourHook, code: string | null | undefined) {
     else if (m.t === "voz") room.current?.m.voice(m.mic);
     else if (m.t === "sinal") room.current?.m.signal(m.para, m.d);
     else if (m.t === "som") room.current?.m.sound(m.para, m.b);
+    else if (m.t === "ponte") room.current?.m.bridge(m.com);
+    else if (m.t === "furo") room.current?.m.punch(m.id, m.lado, m.e);
   };
   // Another tour, or none; a link that began (presentation started here) or ended.
   useEffect(() => { me.current = null; return leave; }, [run]);

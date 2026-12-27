@@ -405,6 +405,22 @@ do $$ declare c text; antes timestamptz; r jsonb; begin
 select teste.sou('pc@e'); select public.premium_alterar('outra@e', '{"dias_link": null}');
 select teste.sou('outra@e'); select teste.ok((public.minha_conta()->>'diasLink')::int = 45, 'sem validade própria, vale o padrão');
 select teste.sou('pc@e'); select public.premium_padrao('{"dias_link": 30}');
+-- ponte de voz (base_26)
+reset role; update merger.links set pronto = true where titulo = 'Validade'; set role authenticated;
+do $$ declare c text; r text; j jsonb; begin
+  perform teste.sou('pc@e'); select x->>'codigo' into c from jsonb_array_elements(public.links_compartilhados()) x where x->>'titulo' = 'Validade';
+  perform teste.sou('v1'); perform teste.nega(format('select public.pedir_ponte(%L, ''aaaa1'', ''bbbb1'')', c), 'PT403', 'quem não abriu o link não pede ponte'); perform public.abrir_link(c);
+  perform teste.ok(public.pedir_ponte(c, 'aaaa1', 'bbbb1') is null, 'sem Central que sirva, não há ponte');
+  perform teste.sou('pc@e'); perform teste.ok((public.informar_andamento('{"maquina":"A","voz":{"serve":true}}')->>'voz')::boolean is false, 'nenhuma ponte esperando');
+  perform teste.sou('v1'); r := public.pedir_ponte(c, 'aaaa1', 'bbbb1'); perform teste.ok(r ~ '^[0-9a-f]{32}$', 'ponte pedida');
+  perform teste.nega(format('select public.pedir_ponte(%L, ''a;b'', ''bbbb1'')', c), 'PT400', 'nome inválido'); perform teste.nega('select public.pontes_de_voz(null, true)', 'PT403', 'visitante não atende pontes'); perform teste.nega('select * from merger.pontes', '42501', 'nem vê a tabela');
+  perform public.furar_ponte(r, 'a', '["200.1.2.3:5000"]'); perform teste.nega(format('select public.furar_ponte(%L, ''a'', ''["x.com:80"]'')', r), 'PT400', 'só endereços IP'); 
+  perform teste.sou('ana@e'); perform teste.nega(format('select public.furar_ponte(%L, ''b'', ''[]'')', r), 'PT404', 'quem não está no tour não mexe na ponte');
+  perform teste.sou('pc@e'); perform teste.ok((public.informar_andamento('{"maquina":"A","voz":{"serve":true}}')->>'voz')::boolean, 'a Central fica sabendo');
+  j := public.pontes_de_voz(null, true); perform teste.ok(j->0->>'id' = r and j->0->'a'->>0 = '200.1.2.3:5000', 'e recebe a ponte com os endereços');
+  perform teste.sou('pc2@e'); perform teste.ok(public.pontes_de_voz(jsonb_build_array(jsonb_build_object('id', r, 'a', '[]'::jsonb, 'b', '[]'::jsonb)), true) = '[]', 'outra Central não pega a mesma');
+  perform teste.sou('pc@e'); perform public.pontes_de_voz(jsonb_build_array(jsonb_build_object('id', r, 'a', '["1.1.1.1:1000"]'::jsonb, 'b', '["1.1.1.1:1001"]'::jsonb)), false); end $$;
+reset role; select teste.ok((select count(*) from realtime.messages where event = 'r' and topic like 'tour:%' and payload->'eb'->>0 = '1.1.1.1:1001') = 1, 'os dois lados recebem os endereços, uma vez'); set role authenticated;
 reset role; delete from auth.users where email = 'pc2@e'; set role authenticated;
 select teste.sou('ana@e'); select teste.ok(public.minha_conta()->'imagensEnvios'->>'limite' is null, 'a equipe não tem limite'); select teste.nega('select merger.envios_de(auth.uid())', '42501', 'a contagem não é chamada direto');
 reset role; delete from merger.pedidos; delete from storage.objects where bucket_id = 'imagens'; set role authenticated;

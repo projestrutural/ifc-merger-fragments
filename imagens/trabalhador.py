@@ -3,7 +3,7 @@ Só precisa do Blender: usa o Python que vem nele.
   blender --background --factory-startup --python trabalhador.py -- config.json --painel  (com a janela para acompanhar: painel.html)
   blender --background --factory-startup --python trabalhador.py -- config.json           (sem janela, para a nuvem)
   blender --background --factory-startup --python trabalhador.py -- config.json --teste   (confere conta e e-mail e sai)"""
-import glob, hashlib, html, json, math, os, re, secrets, shutil, smtplib, socket, ssl, struct, subprocess, sys, threading, time, traceback, unicodedata, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
+import glob, hashlib, html, ipaddress, json, math, os, re, secrets, select, shutil, smtplib, socket, ssl, struct, subprocess, sys, threading, time, traceback, unicodedata, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
 from email.message import EmailMessage
 from email.utils import make_msgid, parseaddr
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -890,7 +890,7 @@ def olhar_fila():
         time.sleep(8)
 COMPS = {"lista": [], "visto": 0.0, "velho": False, "dupla": 0.0}
 def meu_andamento():
-    a = atual(contas(time.time() - 30 * 86400)["media"]); r = {"maquina": MAQ, "etapa": "livre", "pausa": PAUSA.is_set(), "placa": PLACA[:80], "versao": VERSAO, "ajuda": True}  # ajuda: este aceita ajuda (base_16)
+    a = atual(contas(time.time() - 30 * 86400)["media"]); r = {"maquina": MAQ, "etapa": "livre", "pausa": PAUSA.is_set(), "placa": PLACA[:80], "versao": VERSAO, "ajuda": True, "voz": {"serve": VOZ["serve"] and CF.get("retransmitir_voz", True) is not False}}  # ajuda: este aceita ajuda (base_16)
     if a: r.update(ajudando=bool(a.get("ajuda")), dono=a.get("dono"), qualidade=a.get("qualidade"), aguarda=a.get("aguarda") if a["etapa"] == "aguardando" else None)
     if a: r.update(etapa=a["etapa"], pedido=a["id"], imagem=a["imagem"], vistas=int(a["vistas"]), prontas=len(a["tempos"]), parte=round(a["parte"], 2), pct=round(a["pct"], 3), falta=round(a["falta"]) if a.get("falta") else None)
     return r
@@ -901,6 +901,7 @@ def dizer(n):
         if getattr(e, "codigo", 0) != 404: raise
         COMPS.update(velho=True); return  # banco sem a base_14
     COMPS.update(lista=r["computadores"], visto=time.time(), velho=False)
+    if r.get("voz") and VOZ["serve"] and CF.get("retransmitir_voz", True) is not False: VOZ["chamou"].set()  # base_26: alguém no Tour virtual precisa de uma ponte
     c = r.get("comando") or {}  # base_17: outra Central pediu para pausar ou continuar este computador
     if c.get("acao") == "pausar" and not PAUSA.is_set(): PAUSA.set(); anotar("aviso", f"Pausado a pedido de {c.get('de') or 'outro computador'}: o pedido em andamento termina e os outros esperam")
     elif c.get("acao") == "continuar" and PAUSA.is_set(): PAUSA.clear(); ACORDA.set(); anotar("aviso", f"Voltou a atender a fila a pedido de {c.get('de') or 'outro computador'}")
@@ -912,7 +913,7 @@ def contar():
             except Exception as e: diga("  Os outros computadores não foram avisados:", e)
         time.sleep(10)
 def trabalhar():
-    avisou = ""; largados = True; solto = 0.0; threading.Thread(target=contar, daemon=True).start()
+    avisou = ""; largados = True; solto = 0.0; threading.Thread(target=contar, daemon=True).start(); threading.Thread(target=voz, daemon=True).start()
     while True:
         fez = False
         try: aplicar_depois()
@@ -943,6 +944,155 @@ def trabalhar():
             try: faxina()
             except OSError: pass
             ACORDA.wait(max(5, float(CF.get("intervalo_segundos", 60)) if not PAINEL else min(20, float(CF.get("intervalo_segundos", 20))))); ACORDA.clear()
+
+# ---------------------------------------------------------------- ponte de voz do Tour virtual (base_26)
+# Quando dois participantes não conseguem se ligar diretamente, este computador encaminha os pacotes de um para o outro. Só liga para fora:
+# nenhuma porta é aberta no roteador. Os pacotes passam como vieram, cifrados de um navegador ao outro; daqui não dá para ouvir.
+STUN = [("stun.cloudflare.com", 3478), ("stun.l.google.com", 19302), ("stun1.l.google.com", 19302)]
+VOZ = {"serve": False, "motivo": "", "visto": 0.0, "testando": False, "pontes": {}, "chamou": threading.Event(), "total": 0, "bytes": 0, "velho": False}
+def servidores_stun(): return [tuple(x) for x in CF.get("stun") or STUN]
+def eh_stun(b): return len(b) >= 20 and b[0] < 4 and b[4:8] == b"\x21\x12\xa4\x42"
+def endereco_stun(b, tid):
+    """O endereço com que este computador aparece na internet, na resposta de um servidor STUN (RFC 8489)."""
+    if not eh_stun(b) or b[:2] != b"\x01\x01" or b[8:20] != tid: return None
+    i = 20
+    while i + 4 <= len(b):
+        t, n = struct.unpack("!HH", b[i:i + 4]); v = b[i + 4:i + 4 + n]
+        if t == 0x0020 and n >= 8 and v[1] == 1: return ".".join(str(x ^ y) for x, y in zip(v[4:8], b"\x21\x12\xa4\x42")), struct.unpack("!H", v[2:4])[0] ^ 0x2112
+        i += 4 + n + (-n % 4)
+    return None
+def perguntar_stun(s, servidores, prazo=2.5):
+    """[(ip, porta), …] na ordem em que respondem: um por servidor."""
+    espera, r, fim, vez = {}, [], time.time() + prazo, 0.0
+    for h, p in servidores:
+        try: espera[secrets.token_bytes(12)] = (socket.gethostbyname(h), p)
+        except OSError: pass
+    while espera and time.time() < fim:
+        if time.time() > vez:  # um pacote pode se perder: repete
+            vez = time.time() + .6
+            for tid, a in espera.items():
+                try: s.sendto(b"\x00\x01\x00\x00\x21\x12\xa4\x42" + tid, a)
+                except OSError: pass
+        s.settimeout(.2)
+        try: b, _ = s.recvfrom(2048)
+        except (TimeoutError, OSError): continue
+        for tid in [*espera]:
+            e = endereco_stun(b, tid)
+            if e: r.append(e); espera.pop(tid)
+    return r
+def porta_udp(): s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(("0.0.0.0", 0)); return s
+def ip_local():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try: s.connect(("192.0.2.1", 9)); return s.getsockname()[0]  # não manda nada: só diz por qual placa sairia
+    except OSError: return ""
+    finally: s.close()
+def testar_ponte():
+    """Este computador serve de ponte? Serve se o roteador mantém a mesma porta para destinos diferentes."""
+    VOZ["testando"] = True
+    try:
+        s = porta_udp()
+        try: r = perguntar_stun(s, servidores_stun())
+        finally: s.close()
+        if not r: ok, t = False, "A internet daqui não deixa passar este tipo de ligação (UDP). O roteador, o antivírus ou o provedor bloqueia."
+        elif len(r) < 2: ok, t = False, "Só um servidor de teste respondeu; não deu para concluir. Tente de novo em alguns minutos."
+        elif len(set(r)) > 1: ok, t = False, "O roteador ou o provedor troca a porta a cada destino, e as pessoas não conseguiriam chegar até aqui. O bate-papo e a voz pelo servidor continuam funcionando."
+        else: ok, t = True, "Este computador pode retransmitir a voz."
+        VOZ.update(serve=ok, motivo=t, visto=time.time())
+    except OSError as e: VOZ.update(serve=False, motivo=f"O teste não pôde ser feito: {e}", visto=time.time())
+    finally: VOZ["testando"] = False
+    return {"serve": VOZ["serve"], "motivo": VOZ["motivo"]}
+def publico(ip):
+    try: a = ipaddress.ip_address(ip)
+    except ValueError: return False
+    return a.is_global and not a.is_multicast
+class Ponte:
+    """Duas portas: por uma fala o lado A, pela outra o lado B. O que chega numa sai pela outra, para quem falou por último ali."""
+    def __init__(s, id_): s.id, s.t0, s.vivo, s.s, s.quem, s.furos, s.pronta, s.soma, s.seg = id_, time.time(), time.time(), [porta_udp(), porta_udp()], [None, None], [[], []], None, 0, 0
+    def abrir(s):
+        l = ip_local(); r = []
+        for x in s.s:
+            e = perguntar_stun(x, servidores_stun()[:2], 1.5); x.setblocking(False)
+            r.append([f"{i}:{p}" for i, p in dict.fromkeys(e)][:1] + ([f"{l}:{x.getsockname()[1]}"] if l else []))
+        s.pronta = {"id": s.id, "a": r[0], "b": r[1]}; return s
+    def furar(s, a, b):
+        for k, l in enumerate((a, b)):
+            for e in (l or [])[:6]:
+                ip, _, p = str(e).rpartition(":")
+                if (publico(ip) or CF.get("stun_local")) and 1023 < int(p) < 65536 and (ip, int(p)) not in s.furos[k]: s.furos[k].append((ip, int(p)))
+    def bater(s):
+        """Um pacote para fora faz o roteador aceitar a resposta daquele endereço."""
+        for k in (0, 1):
+            if s.quem[k]: continue
+            for a in s.furos[k][:6]:
+                try: s.s[k].sendto(b"\x00", a)
+                except OSError: pass
+    def chegou(s, k):
+        for _ in range(64):
+            try: b, de = s.s[k].recvfrom(2048)
+            except (BlockingIOError, InterruptedError): return
+            except OSError: continue  # no Windows, aviso de que o outro lado fechou a porta
+            if de != s.quem[k]:
+                if not eh_stun(b): continue  # só quem começa uma ligação pode tomar o lugar
+                if any(de == a for a in s.furos[k]) or s.quem[k] is None or b[:2] == b"\x00\x01": s.quem[k] = de
+            agora = int(time.time()); s.vivo = time.time()
+            if agora != s.seg: s.seg, s.soma = agora, 0
+            s.soma += len(b)
+            if s.soma > 60_000: continue  # uma voz usa uns 7 kB por segundo
+            if s.quem[1 - k]:
+                try: s.s[1 - k].sendto(b, s.quem[1 - k]); VOZ["bytes"] += len(b)
+                except OSError: pass
+    def morta(s): return time.time() - s.vivo > (40 if all(s.quem) else 60) or time.time() - s.t0 > 6 * 3600
+    def fechar(s):
+        for x in s.s: x.close()
+def prioridade():
+    """As imagens ocupam o processador todo; a voz não pode esperar por elas. O Blender que calcula é outro processo e fica como está."""
+    if os.name == "nt":
+        try:
+            import ctypes
+            k = ctypes.windll.kernel32; k.GetCurrentProcess.restype = ctypes.c_void_p; k.SetPriorityClass(ctypes.c_void_p(k.GetCurrentProcess()), 0x8000)
+        except Exception as e: diga("  Prioridade da voz:", e)
+def atender_voz():
+    """Uma conversa curta com o servidor por segundo, só enquanto uma ponte está sendo aberta; fora disso, nenhuma."""
+    ps, olhar = VOZ["pontes"], 0.0; prioridade()
+    def servidor():
+        nonlocal olhar
+        n = nuvem(); prontas = [p.pronta for p in [*ps.values()] if p.pronta and not getattr(p, "avisada", False)]
+        r = n.rpc("pontes_de_voz", p_prontas=prontas, p_novas=len(ps) < 12)
+        for p in [*ps.values()]:
+            if p.pronta in prontas: p.avisada = True
+        for x in r:
+            if x["id"] not in ps and x["id"] not in VISTAS and len(ps) < 14:
+                VISTAS.add(x["id"]); p = Ponte(x["id"])
+                try: p.abrir()
+                except OSError as e: diga("  Ponte de voz:", e); p.fechar(); continue
+                ps[x["id"]] = p; VOZ["total"] += 1; olhar = 0
+            if x["id"] in ps: ps[x["id"]].furar(x["a"], x["b"])
+    VISTAS = set(); novo = threading.Lock(); bate = 0.0
+    def conversar():
+        try: servidor()
+        except Exception as e: diga("  Ponte de voz:", e)
+        finally: novo.release()
+    while VOZ["chamou"].is_set() or ps:
+        abrindo = VOZ["chamou"].is_set() or any(time.time() - p.t0 < 40 and not all(p.quem) for p in [*ps.values()])
+        if abrindo and time.time() > olhar and novo.acquire(blocking=False): VOZ["chamou"].clear(); olhar = time.time() + 1; threading.Thread(target=conversar, daemon=True).start()
+        if time.time() > bate:
+            bate = time.time() + .4
+            for i, p in [*ps.items()]:
+                p.bater()
+                if p.morta(): p.fechar(); ps.pop(i, None)
+        m = {x: (p, k) for p in [*ps.values()] for k, x in enumerate(p.s)}
+        if not m: time.sleep(.1); continue
+        try: l, _, _ = select.select([*m], [], [], .2)
+        except (OSError, ValueError): continue
+        for x in l: m[x][0].chegou(m[x][1])
+def voz():
+    """Confere a internet ao abrir e a cada meia hora (o roteador ou o provedor pode mudar) e espera ser chamado."""
+    while True:
+        if CF.get("retransmitir_voz", True) is not False and time.time() - VOZ["visto"] > 1800: testar_ponte()
+        if VOZ["chamou"].wait(20):
+            try: atender_voz()
+            except Exception as e: diga("  Ponte de voz:", e); time.sleep(2)
+def voz_agora(): return {"ligada": CF.get("retransmitir_voz", True) is not False, "serve": VOZ["serve"], "motivo": VOZ["motivo"], "visto": VOZ["visto"] or None, "testando": VOZ["testando"], "agora": sum(1 for p in [*VOZ["pontes"].values()] if all(p.quem)), "total": VOZ["total"], "mb": round(VOZ["bytes"] / 1e6, 2)}
 
 # ---------------------------------------------------------------- o painel (só neste computador)
 CHAVE = secrets.token_hex(16); PORTA = int(CF.get("porta_painel") or 8765)
@@ -1075,12 +1225,13 @@ def estado():
     fila = [p for p in pedidos if p.get("estado") == "fila"]; livre = shutil.disk_usage(PASTA).free; livre = livre if livre < 5e14 else None  # discos de nuvem dizem um tamanho sem sentido
     return {"agora": agora, "placa": PLACA, "pausa": PAUSA.is_set(), "atual": at, "pedidos": pedidos, "contas": c, "dias": dias, "atividade": hist, "espera": (sum(int(p["vistas"]) for p in fila) * media + (at["falta"] or 0 if at else 0)) if media else None,
             "servidor": {"visto": LISTA["visto"], "erro": LISTA["erro"], "velho": LISTA["velho"]}, "computadores": computadores(), "versao": VERSAO, "ultima": NOVA["versao"] or VERSAO, "versoes": {"instalada": VERSAO, "data": data_da_minha(), "ultima": NOVA["versao"], "data_ultima": NOVA["data"]}, "nova": dict(NOVA) if NOVA["versao"] and NOVA["versao"] != VERSAO else None, "atualizar": dict(ATUALIZAR), "sem_computadores": COMPS["velho"], "dupla": time.time() - COMPS["dupla"] < 120, "configurado": preenchido(), "livre": livre, "guardar_dias": CF.get("guardar_dias", 30), "sem_pasta": SEM_PASTA, "depois": [*(CF.get("depois") or {})], "pasta_depois": (CF.get("depois") or {}).get("pasta"), "pasta": PASTA, "windows": os.name == "nt"}
-CAMPOS = {"conta": ("email",), "email": ("servidor", "porta", "usuario", "remetente", "responder", "avisar", "capturas"), "": ("amostras", "clarear", "placa", "largura_maxima", "guardar_dias", "garantir_contratada", "atualizar_sozinho", "intervalo_atualizacao", "enviar_primeiras", "galeria_celular", "galeria_dias")}
+CAMPOS = {"conta": ("email",), "email": ("servidor", "porta", "usuario", "remetente", "responder", "avisar", "capturas"), "": ("amostras", "clarear", "placa", "largura_maxima", "guardar_dias", "garantir_contratada", "atualizar_sozinho", "intervalo_atualizacao", "enviar_primeiras", "galeria_celular", "galeria_dias", "retransmitir_voz")}
 def mostrar_config():
-    r = {"conta": {k: CF["conta"].get(k, "") for k in CAMPOS["conta"]}, "email": {k: CF["email"].get(k, "") for k in CAMPOS["email"]}, **{k: CF.get(k, {"guardar_dias": 30, "largura_maxima": 3840, "placa": "auto", "garantir_contratada": True, "atualizar_sozinho": False, "intervalo_atualizacao": 0, "enviar_primeiras": 3, "galeria_celular": True, "galeria_dias": 30}.get(k, 0)) for k in CAMPOS[""]}}
+    r = {"conta": {k: CF["conta"].get(k, "") for k in CAMPOS["conta"]}, "email": {k: CF["email"].get(k, "") for k in CAMPOS["email"]}, **{k: CF.get(k, {"guardar_dias": 30, "largura_maxima": 3840, "placa": "auto", "garantir_contratada": True, "atualizar_sozinho": False, "intervalo_atualizacao": 0, "enviar_primeiras": 3, "galeria_celular": True, "galeria_dias": 30, "retransmitir_voz": True}.get(k, 0)) for k in CAMPOS[""]}}
     d = CF.get("depois") or {}
     if d.get("conta"): r["conta"] = {k: d["conta"].get(k, "") for k in CAMPOS["conta"]}
     r["versao"] = {"instalada": VERSAO, "data": data_da_minha(), "ultima": NOVA["versao"], "data_ultima": NOVA["data"], "consultado": NOVA["visto"] or None, "agora": time.time(), "erro": NOVA["erro"], "pedida": ATUALIZAR["pedida"]}
+    r["voz"] = voz_agora()
     return {**r, "pasta": d.get("pasta", CF.get("pasta") or ""), "depois": [*d], "pasta_padrao": caminho(""), "tem": {"conta": bool(CF["conta"].get("senha")), "email": bool(CF["email"].get("senha"))}, "iniciar": os.path.exists(atalho()) if os.name == "nt" else False}
 def guardar_config(m):
     global NUVEM
@@ -1095,6 +1246,7 @@ def guardar_config(m):
     if AGORA and novo["conta"] != CF["conta"] and CF["conta"].get("email"): depois["conta"] = novo["conta"]; novo["conta"] = dict(CF["conta"])
     novo.update(amostras=int(num(m.get("amostras"), 0, 4096)), clarear=num(m.get("clarear"), -5, 5), placa="cpu" if m.get("placa") == "cpu" else "auto", largura_maxima=int(num(m.get("largura_maxima"), 640, 3840)), guardar_dias=int(num(m.get("guardar_dias"), 0, 3650)), garantir_contratada=bool(m.get("garantir_contratada", True)), atualizar_sozinho=bool(m.get("atualizar_sozinho", False)), intervalo_atualizacao=int(num(m.get("intervalo_atualizacao"), 0, 1440)), enviar_primeiras=int(num(m.get("enviar_primeiras"), 0, 24)), galeria_celular=bool(m.get("galeria_celular", True)), galeria_dias=int(num(m.get("galeria_dias") or 30, 1, 365)));
     novo.pop("guardar", None); novo.pop("largura", None)
+    if "retransmitir_voz" in m: novo["retransmitir_voz"] = bool(m["retransmitir_voz"])
     if novo["atualizar_sozinho"] and not CF.get("atualizar_sozinho"): threading.Timer(5, lambda: ATUALIZAR.update(olhar=True)).start()  # ligada agora: consulta o site já, depois de gravar
     velhos = []
     if "pasta" in m:
@@ -1237,6 +1389,7 @@ class Pagina(BaseHTTPRequestHandler):
             if c == "/api/acao": agir(m); return s.mandar({"ok": True})
             if c == "/api/config": guardar_config(m); return s.mandar(mostrar_config())
             if c == "/api/testar": return s.mandar(testar())
+            if c == "/api/voz": testar_ponte(); return s.mandar(voz_agora())
             if c == "/api/premium":
                 try:
                     if "padrao" in m: return s.mandar(nuvem().rpc("premium_padrao", p_campos=m.get("padrao") or {}))

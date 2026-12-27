@@ -64,6 +64,16 @@ No Linux ou no Mac: `blender --background --factory-startup --python trabalhador
 
 A Central só responde neste computador (`127.0.0.1`). As imagens ficam em `trabalhos/` por 30 dias; mude em Configurações.
 
+## Voz do Tour virtual
+
+Quem abre o mesmo link conversa por voz no Tour virtual, direto de um navegador ao outro. Quando a rede de alguém não permite, a Central encaminha a voz entre os dois.
+
+- A Central só liga para fora: não abre portas no roteador. Os pacotes passam cifrados de um navegador ao outro; daqui não dá para ouvir, e nada é gravado.
+- Em **Configurações → Voz do Tour virtual**, o botão **Testar retransmissão de voz** diz se a internet deste computador serve. A Central repete o teste ao abrir e a cada meia hora.
+- Se o roteador ou o provedor não permitir, a voz continua funcionando pelo servidor, com cerca de meio segundo de atraso.
+- Usa cerca de 50 MB de internet por hora de conversa. Desmarque **Retransmitir a voz por este computador** para desligar.
+- Precisa da base_26 no banco. Funciona com a Central pausada e durante o cálculo das imagens.
+
 ## Na nuvem
 
 O `Dockerfile` leva o mesmo programa para um serviço com placa NVIDIA (RunPod, Vast.ai, Google Cloud). Vários computadores podem atender a mesma fila. O Dockerfile ainda não foi testado.

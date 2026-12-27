@@ -296,6 +296,8 @@ class CloudMeet implements Meet {
       ch.on("presence", { event: "sync" }, () => this.crowd()).on("broadcast", { event: "p" }, ({ payload: m }) => { if (typeof m?.u === "string" && m.u !== this.uid) this.ev.pose(m.u, isPose(m.p) ? m.p : null, isCars(m.c) ? m.c : undefined); })
         .on("broadcast", { event: "f" }, ({ payload: m }) => { if (typeof m?.u !== "string" || m.u === this.uid || typeof m.t !== "string") return; this.ev.fala(m.u, this.people.get(m.u)?.nome ?? short(m.n), m.t.slice(0, 500)); })
         .on("broadcast", { event: "s" }, ({ payload: m }) => { if (typeof m?.u === "string" && m.d === this.uid && typeof m.x === "string" && m.x.length < 20_000) this.ev.sinal(m.u, m.x); })
+        // From the database: an image center opened a way between two people who could not call each other.
+        .on("broadcast", { event: "r" }, ({ payload: m }) => { const s = m?.a === this.uid ? "a" : m?.b === this.uid ? "b" : null, e = s === "a" ? m.ea : m?.eb; if (s && typeof m.id === "string" && Array.isArray(e)) this.ev.ponte(s === "a" ? m.b : m.a, m.id, s, e.filter((x: unknown) => typeof x === "string")); })
         .on("broadcast", { event: "a" }, ({ payload: m }) => { this.heard = Date.now(); if (typeof m?.u !== "string" || m.u === this.uid || !Array.isArray(m.d) || typeof m.b !== "string" || m.b.length > 20_000) return; try { this.ev.som(m.u, m.d.filter((x: unknown) => typeof x === "string"), Uint8Array.from(atob(m.b), (c) => c.charCodeAt(0))); } catch { /* not a sound */ } });
       ch.subscribe((st) => { if (ch !== this.ch) return; if (st === "SUBSCRIBED") { this.tries = 0; this.on = true; this.ev.ligado(true); this.here(); this.touch(); } else this.drop(); });
     } catch { this.drop(); }
@@ -318,6 +320,8 @@ class CloudMeet implements Meet {
   say(texto: string) { if (this.on) void this.ch!.send({ type: "broadcast", event: "f", payload: { u: this.uid, n: this.me.nome, t: texto.slice(0, 500) } }); }
   voice(mic: 0 | 1 | 2) { if (mic === this.mic) return; this.mic = mic; this.here(); }
   signal(to: string, x: string) { if (this.on) void this.ch!.send({ type: "broadcast", event: "s", payload: { u: this.uid, d: to, x } }); }
+  bridge(uid: string) { void this.sb.rpc("pedir_ponte", { p_link: this.code, p_a: this.uid, p_b: uid }).then(() => undefined, () => undefined); }
+  punch(id: string, side: "a" | "b", at: string[]) { void this.sb.rpc("furar_ponte", { p_id: id, p_lado: side, p_enderecos: at }).then(() => undefined, () => undefined); }
   /** Voice for those out of reach of a direct call. While it passes, positions go half as often: the two share the messages of the plan. */
   sound(to: string[], b: Uint8Array) { if (!this.on) return; this.heard = Date.now(); void this.ch!.send({ type: "broadcast", event: "a", payload: { u: this.uid, d: to, b: btoa(String.fromCharCode(...b)) } }); }
   close() { if (this.over) return; this.over = true; clearTimeout(this.timer); clearTimeout(this.again); window.removeEventListener("online", this.now); document.removeEventListener("visibilitychange", this.now); if (this.ch) leave(this.sb, this.ch); this.ch = undefined; }
