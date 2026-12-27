@@ -25,7 +25,7 @@ Do NOT draw the logo, and do not write any letters, words, numbers, flags, peopl
 export async function desenhar(a, corpo, buscar = fetch, prazo = 140_000) {
   const p = conferir(corpo), sinal = AbortSignal.timeout(prazo); let r;
   const pedido = a.provedor === "gemini"
-    ? [`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(a.modelo)}:generateContent`, { "x-goog-api-key": a.chave }, { contents: [{ role: "user", parts: [{ text: instrucao(p) }, { inlineData: { mimeType: p.tipo, data: p.dados } }] }], generationConfig: { responseModalities: ["TEXT", "IMAGE"], responseFormat: { image: { aspectRatio: "21:9", imageSize: "2K" } } } }]
+    ? [`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(a.modelo)}:generateContent`, { "x-goog-api-key": a.chave }, { contents: [{ role: "user", parts: [{ text: instrucao(p) }, { inlineData: { mimeType: p.tipo, data: p.dados } }] }], generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio: "21:9", imageSize: "2K" } } }]
     : ["https://api.openai.com/v1/images/edits", { Authorization: `Bearer ${a.chave}` }, { model: a.modelo, prompt: instrucao(p), images: [{ image_url: `data:${p.tipo};base64,${p.dados}` }], size: "2048x832", quality: "high", output_format: "jpeg" }];
   try { r = await buscar(pedido[0], { method: "POST", headers: { ...pedido[1], "Content-Type": "application/json" }, body: JSON.stringify(pedido[2]), signal: sinal }); }
   catch (e) { throw new Erro(504, e?.name === "TimeoutError" ? "A IA demorou demais para desenhar. Tente de novo." : "Não foi possível falar com a IA de imagens."); }
@@ -33,7 +33,7 @@ export async function desenhar(a, corpo, buscar = fetch, prazo = 140_000) {
   if (!r.ok) {
     console.error("IA de imagens:", r.status, JSON.stringify(v?.error ?? v)?.slice(0, 600));
     if (r.status === 401 || r.status === 403) throw new Erro(502, `A chave ${NOME[a.provedor]} foi recusada. Confira IA_IMAGEM_CHAVE.`);
-    if (r.status === 429) throw new Erro(503, `A conta ${NOME[a.provedor]} está sem crédito ou no limite de uso.`);
+    if (r.status === 429) throw new Erro(503, `A conta ${NOME[a.provedor]} está sem faturamento ativo, sem crédito ou no limite de uso.`);
     if (r.status === 404) throw new Erro(502, `O modelo “${a.modelo}” não existe para esta chave. Confira IA_IMAGEM_MODELO.`);
     throw new Erro(502, r.status === 400 ? "A IA recusou este pedido. Tente outro logotipo ou outro texto." : "A IA de imagens não respondeu como esperado. Tente de novo.");
   }
