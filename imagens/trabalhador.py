@@ -1021,18 +1021,24 @@ def consultar_versao():
     url = URL_VERSAO()
     if not url: return
     try:
-        with urllib.request.urlopen(urllib.request.Request(f"{url}{'&' if '?' in url else '?'}t={int(time.time())}", headers={"Cache-Control": "no-cache"}), timeout=30) as r: d = json.load(r)
+        with urllib.request.urlopen(urllib.request.Request(f"{url}{'&' if '?' in url else '?'}t={int(time.time())}", headers={"Cache-Control": "no-cache"}), timeout=30) as r: d = json.loads(r.read(100000))
         NOVA.update(visto=time.time(), versao=str(d.get("versao", ""))[:40], data=str(d.get("data", ""))[:40], zip=urllib.parse.urljoin(url, str(d["zip"])) if d.get("zip") else "", erro="")
         if CF.get("atualizar_sozinho") and NOVA["versao"] != VERSAO and NOVA["zip"] and not ATUALIZAR["pedida"] and NOVA["versao"] != ATUALIZAR.get("falhou"):  # sem perguntar: o laço de trabalho atualiza entre um pedido e outro
             ATUALIZAR.update(pedida=True, erro=""); ACORDA.set(); anotar("aviso", f"Versão nova da Central ({NOVA['data'] or NOVA['versao']}): atualiza assim que terminar a imagem em cálculo")
     except Exception as e: NOVA.update(erro=str(e)[:200], visto=time.time())
 def procurar_versao():
     """Vê no site se há uma Central mais nova (a cada 10 minutos até 05/01/2027, depois a cada hora, ou o que estiver nas Configurações). "atualizacoes": "" no config.json desliga."""
-    while URL_VERSAO():
-        consultar_versao(); t0 = time.time()
-        while time.time() - t0 < intervalo_versao():  # relido a cada segundo: mudar nas Configurações vale já
-            time.sleep(1)
-            if ATUALIZAR.get("olhar"): ATUALIZAR["olhar"] = False; break
+    while True:
+        try:
+            if URL_VERSAO():
+                # a consulta roda à parte e tem 90 s: uma conexão que trava (rede, antivírus, proxy) não para mais a procura por versões novas
+                c = threading.Thread(target=consultar_versao, daemon=True); c.start(); c.join(90)
+                if c.is_alive(): NOVA.update(erro="o site não respondeu em 90 segundos", visto=time.time())
+            t0 = time.time()
+            while time.time() - t0 < intervalo_versao():  # relido a cada segundo: mudar nas Configurações vale já
+                time.sleep(1)
+                if ATUALIZAR.get("olhar"): ATUALIZAR["olhar"] = False; break
+        except Exception as e: NOVA.update(erro=str(e)[:200], visto=time.time()); time.sleep(60)  # nunca para de procurar
 def estado():
     agora = time.time(); hoje = time.mktime((*time.localtime(agora)[:3], 0, 0, 0, 0, 0, -1)); por = {}
     for p in LISTA["pedidos"] or []: por[p["id"]] = {**p, "servidor": True}
