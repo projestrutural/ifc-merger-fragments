@@ -1009,8 +1009,16 @@ class Pagina(BaseHTTPRequestHandler):
         if c == "/quem": return s.mandar({"central": True})
         if s.headers.get("X-Central") != CHAVE and not m: return s.mandar({"erro": "recarregue a página"}, cod=403)
         if m:
-            a = achar(m[1], m[2]) or achar(m[1], m[2].replace("mini-", "imagem-")) or os.path.join(local(m[1], False), m[2])  # as de antes não têm miniatura; as prévias da fila estão só neste computador
-            return s.mandar(open(a, "rb").read(), "image/jpeg", guarda=True) if os.path.exists(a) else s.mandar({"erro": "não há"}, cod=404)
+            # todas as cópias, de todos os computadores; as de antes não têm miniatura; as prévias da fila estão só neste computador
+            nomes = [m[2]] + ([m[2].replace("mini-", "imagem-")] if m[2].startswith("mini-") else [])
+            cands = [os.path.join(d, x) for x in nomes for d in pastas(m[1])] + [os.path.join(local(m[1], False), m[2])]; motivo = "não há"
+            for a in cands:
+                if not os.path.exists(a): continue
+                try: b = open(a, "rb").read()
+                except OSError as e: motivo = f"não consegui ler {a}: {e}"; continue
+                if b[:2] == b"\xff\xd8" and b.rstrip(b"\0")[-2:] == b"\xff\xd9": return s.mandar(b, "image/jpeg", guarda=True)
+                motivo = f"{a} ainda está incompleta ({len(b)} bytes): a pasta compartilhada não terminou de trazer"  # nunca guardar no navegador uma imagem cortada
+            return s.mandar({"erro": motivo}, cod=404)
         if c == "/api/estado": return s.mandar(estado())
         if c == "/api/config": return s.mandar(mostrar_config())
         if c in ("/api/premium", "/api/premium/historico"):
