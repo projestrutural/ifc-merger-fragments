@@ -1223,6 +1223,7 @@ class Pagina(BaseHTTPRequestHandler):
             if c == "/api/premium":
                 try:
                     if "padrao" in m: return s.mandar(nuvem().rpc("premium_padrao", p_campos=m.get("padrao") or {}))
+                    if "estender" in m: return s.mandar(nuvem().rpc("estender_link", p_codigo=str(m["estender"])[:64], p_dias=int(m.get("dias") or 0)))  # base_22
                     return s.mandar(nuvem().rpc("premium_alterar", p_email=str(m.get("email") or "")[:300], p_campos=m.get("campos") or {}))
                 except Exception as e: return s.mandar({"erro": premium_erro(e)}, cod=400)
             s.mandar({"erro": "não há"}, cod=404)

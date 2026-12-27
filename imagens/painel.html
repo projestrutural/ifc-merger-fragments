@@ -236,8 +236,8 @@ const PR_RES = [...[["Muito baixa", 640], ["Baixa", 800], ["HD", 960], ["FULL HD
 const prRes = (w, padrao) => { const r = PR_RES.find((x) => x.w === Number(w)); return r ? `${r.n} (${r.w} × ${r.a})` : `${w} px${padrao ? "" : " (antiga)"}`; };
 const prOpcoes = (v, vazio) => [...(vazio ? [["", vazio]] : []), ...PR_RES.map((r) => [String(r.w), r.n]), ...(v && !PR_RES.some((r) => r.w === Number(v)) ? [[String(v), `${v} px`]] : [])];
 const prMedida = (w) => { const r = PR_RES.find((x) => x.w === Number(w)); return h("div", { className: "cinza mini" }, r ? `${r.w} × ${r.a}` : `${w} px`); };
-const PR_NOME = { mb_por_link: "MB por link", limite_links: "links", limite_mb: "espaço (MB)", limite_envios: "envios de imagens", renovar_dias: "renovar a cada (dias)", dias_link: "validade do link (dias)", renovar_agora: "renovou os envios agora", incluir_ifc: "IFC no link", unreal: "Unreal Engine", imagens: "imagens por e-mail", imagens_largura: "resolução", sem_marca: "sem marca d'água" };
-const prValor = (k, v) => v === null || v === undefined ? "padrão" : k === "renovar_agora" ? "sim" : typeof v === "boolean" ? (v ? "liberado" : "bloqueado") : k === "imagens_largura" ? prRes(v, true) : String(v);
+const PR_NOME = { mb_por_link: "MB por link", limite_links: "links", limite_mb: "espaço (MB)", limite_envios: "envios de imagens", renovar_dias: "renovar a cada (dias)", dias_link: "validade do link (dias)", renovar_agora: "renovou os envios agora", estender_link: "estendeu o link", dias: "dias a mais", ate: "agora vale até", incluir_ifc: "IFC no link", unreal: "Unreal Engine", imagens: "imagens por e-mail", imagens_largura: "resolução", sem_marca: "sem marca d'água" };
+const prValor = (k, v) => v === null || v === undefined ? "padrão" : k === "renovar_agora" ? "sim" : typeof v === "boolean" ? (v ? "liberado" : "bloqueado") : k === "imagens_largura" ? prRes(v, true) : k === "ate" ? new Date(v).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : String(v);
 async function premium() {
   if (!$("premium").firstChild) {
     const q = h("input", { type: "search", placeholder: "Buscar pelo e-mail", value: PR.busca, "aria-label": "Buscar conta pelo e-mail", oninput: (e) => { PR.busca = e.target.value; clearTimeout(PR.t); PR.t = setTimeout(() => prLer(), 300); } });
@@ -263,6 +263,12 @@ function prDesenhar() {
 }
 const LINK_SITE = "https://projestrutural.github.io/ifc-merger-fragments/";
 const linkEnd = (x) => `${LINK_SITE}?v=${x.codigo}${x.tour ? "&tour=1" : ""}`;
+async function prEstender(x) {
+  const v = prompt(`Estender o link "${x.titulo}" (${x.email}), que vale até ${new Date(x.expira).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.\n\nQuantos dias a mais? (1 a 3650)`, "30");
+  if (v === null) return; const n = Math.round(Number(v)); if (!(n >= 1 && n <= 3650)) return alert("Escreva um número de 1 a 3650.");
+  try { const r = await api("/api/premium", { estender: x.codigo, dias: n }); x.expira = r.expira; prLinks(); }
+  catch (e) { alert(/estender_link|PGRST202|Could not find/i.test(e.message) ? "Falta aplicar a atualização base_22 no Supabase." : e.message); }
+}
 function prLinks() {
   const el = $("pr-links"); if (!el) return;
   const todos = PR.d.links;
@@ -270,12 +276,12 @@ function prLinks() {
   const b = (PR.busca || "").toLowerCase(), l = todos.filter((x) => !b || x.email.toLowerCase().includes(b)), agora = Date.now();
   const resta = (x) => { const d = Math.ceil((new Date(x.expira) - agora) / 86400000); return h("span", { className: d <= 3 ? "ruim-t mini" : "cinza mini" }, d <= 0 ? " · vence hoje" : ` · faltam ${pl(d, "dia", "dias")}`); };
   const quando = (t) => new Date(t).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
-  el.replaceChildren(h("table", {}, h("thead", {}, h("tr", {}, h("th", { colSpan: 8 }, `Links de compartilhamento · ${pl(l.length, "link", "links")}${b ? " desta busca" : ""}`, h("small", {}, "Os que estão no ar, do que vence primeiro ao último. A validade de cada conta muda acima; os links que já existem não mudam."))),
+  el.replaceChildren(h("table", {}, h("thead", {}, h("tr", {}, h("th", { colSpan: 8 }, `Links de compartilhamento · ${pl(l.length, "link", "links")}${b ? " desta busca" : ""}`, h("small", {}, "Os que estão no ar, do que vence primeiro ao último. A validade de cada conta muda acima e vale para os links novos; para um link que já existe, use Estender prazo."))),
     h("tr", {}, ["Conta", "Projeto", "Tipo", "Criado", "Válido até", "Tamanho", "Ao vivo", "Link"].map((t) => h("th", {}, t)))),
     h("tbody", {}, l.length ? l.map((x) => h("tr", {}, h("td", { className: "quem" }, x.email), h("td", { style: "white-space:normal" }, x.titulo, x.pronto ? null : h("span", { className: "cinza mini" }, " · enviando")),
       h("td", {}, x.download ? "Download" : x.tour ? "Tour virtual" : "Modelo 3D"), h("td", {}, quando(x.criado)), h("td", {}, quando(x.expira), resta(x)), h("td", {}, `${Number(x.mb).toLocaleString("pt-BR")} MB`),
       h("td", { className: "c" }, x.ao_vivo ? "sim" : "—"),
-      h("td", {}, h("button", { className: "liso mini", onclick: async (e) => { try { await navigator.clipboard.writeText(linkEnd(x)); e.target.textContent = "✓ Copiado"; } catch { prompt("Copie o link:", linkEnd(x)); } } }, "Copiar"), " ", h("a", { href: linkEnd(x), target: "_blank", rel: "noopener", className: "mini" }, "Abrir")))) : [h("tr", {}, h("td", { colSpan: 8, className: "cinza" }, "Nenhum link no ar."))])));
+      h("td", {}, h("button", { className: "liso mini", title: "Soma dias à validade deste link", onclick: () => prEstender(x) }, "Estender prazo"), " ", h("button", { className: "liso mini", onclick: async (e) => { try { await navigator.clipboard.writeText(linkEnd(x)); e.target.textContent = "✓ Copiado"; } catch { prompt("Copie o link:", linkEnd(x)); } } }, "Copiar"), " ", h("a", { href: linkEnd(x), target: "_blank", rel: "noopener", className: "mini" }, "Abrir")))) : [h("tr", {}, h("td", { colSpan: 8, className: "cinza" }, "Nenhum link no ar."))])));
 }
 function prPadrao(p) {
   const d = PR.diz["(padrão)"];

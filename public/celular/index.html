@@ -149,12 +149,19 @@ function painel() {
 }
 
 const SITE = "https://projestrutural.github.io/ifc-merger-fragments/";
+async function estender(x) {
+  const v = prompt(`Estender "${x.titulo}", que vale até ${new Date(x.expira).toLocaleDateString("pt-BR")}. Quantos dias a mais? (1 a 3650)`, "30");
+  if (v === null) return; const n = Math.round(Number(v)); if (!(n >= 1 && n <= 3650)) return alert("Escreva um número de 1 a 3650.");
+  const { error } = await sb.rpc("estender_link", { p_codigo: x.codigo, p_dias: n });
+  if (error) return alert(/estender_link|PGRST202|Could not find/i.test(error.message) ? "Falta aplicar a atualização base_22 no Supabase." : error.message);
+  await ler();
+}
 function linksCartao() {
   if (!D.links) return h("section", { className: "cartao" }, h("h2", {}, "Links de compartilhamento"), h("p", { className: "vazio" }, "Falta aplicar a base_21 no Supabase."));
   const agora = Date.now(), por = new Map(); D.links.forEach((x) => { if (!por.has(x.email)) por.set(x.email, []); por.get(x.email).push(x); });
   const linha = (x) => { const d = Math.ceil((new Date(x.expira) - agora) / 86400000), url = `${SITE}?v=${x.codigo}${x.tour ? "&tour=1" : ""}`;
     return h("li", {}, h("div", { className: "t" }, x.titulo, h("span", { className: d <= 3 ? "mal" : "" }, d <= 0 ? "vence hoje" : `faltam ${d} dia${d > 1 ? "s" : ""}`)),
-      h("div", { className: "s" }, `${x.download ? "Download" : x.tour ? "Tour virtual" : "Modelo 3D"} · válido até ${new Date(x.expira).toLocaleDateString("pt-BR")} · ${Number(x.mb).toLocaleString("pt-BR")} MB${x.ao_vivo ? " · ao vivo agora" : ""} · `, h("a", { href: url, target: "_blank", rel: "noopener" }, "abrir"))); };
+      h("div", { className: "s" }, `${x.download ? "Download" : x.tour ? "Tour virtual" : "Modelo 3D"} · válido até ${new Date(x.expira).toLocaleDateString("pt-BR")} · ${Number(x.mb).toLocaleString("pt-BR")} MB${x.ao_vivo ? " · ao vivo agora" : ""} · `, h("a", { href: url, target: "_blank", rel: "noopener" }, "abrir"), " · ", h("a", { href: "#", onclick: (e) => { e.preventDefault(); estender(x); } }, "estender prazo"))); };
   return h("section", { className: "cartao" }, h("h2", {}, "Links de compartilhamento", h("span", {}, `${D.links.length} no ar`)),
     D.links.length ? [...por].map(([e, l]) => h("div", { style: "margin-bottom:8px" }, h("div", { style: "font-weight:600;font-size:13px;margin:6px 0 2px" }, e), h("ul", { className: "lista" }, l.map(linha)))) : h("p", { className: "vazio" }, "Nenhum link no ar."));
 }
