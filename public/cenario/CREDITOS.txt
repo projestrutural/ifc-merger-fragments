@@ -1,0 +1,5 @@
+Texturas de fachada usadas pela Central de imagens nos prédios vizinhos e no fundo das vistas externas.
+
+Tiradas de "Super Low-poly Background Buildings", de Jungle Jim
+https://sketchfab.com/3d-models/super-low-poly-background-buildings-6525f2a9d4a84ab6817e78e50b7b21e5
+Licença CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/). Reduzidas para 1024 px (a cobertura, 512 px), sem outras mudanças.

@@ -414,6 +414,97 @@ if not any(m.get("tipo") == "site" for m in H["materiais"]) and juntas:  # sem t
     malha("piso de fundo", P, np.array([0, 1, 2, 0, 2, 3]), [gramado_em_volta()])
 aviso("triângulos", sum(int(m["i"]) for m in H["malhas"]) // 3)
 
+# ---- cenário: os prédios vizinhos (OpenStreetMap, brancos) ganham fachadas de verdade, e onde não há nada em volta, prédios de fundo, longe do modelo.
+# Fachadas: "Super Low-poly Background Buildings", de Jungle Jim (Sketchfab), CC BY 4.0 — publicadas junto com o aplicativo em cenario/fachadas.
+CEN = {"fachadas": [], "cobertura": None}
+def baixar_cenario(nome):
+    if not re.fullmatch(r"[a-z]+\.(jpg|json)", nome): raise ValueError(nome)
+    d = os.path.join(CACHE, "cenario"); os.makedirs(d, exist_ok=True); p = os.path.join(d, nome)
+    if not os.path.exists(p) or (nome.endswith(".json") and time.time() - os.path.getmtime(p) > 86400):
+        app = str(CF.get("aplicativo") or "https://projestrutural.github.io/ifc-merger-fragments/").rstrip("/") + "/cenario/fachadas/"
+        with urllib.request.urlopen(app + nome, timeout=60) as r: b = r.read()
+        with open(p + ".tmp", "wb") as f: f.write(b)
+        os.replace(p + ".tmp", p)
+    return p
+def fachada(nome, caminho, largura, altura, tom=1.0, aspereza=.75):
+    m, t, b, N, K = novo(nome); g = N("ShaderNodeUVMap"); g.uv_map = "UV"; s = N("ShaderNodeVectorMath"); s.operation = "MULTIPLY"; s.inputs[1].default_value = (1 / largura, 1 / altura, 1)
+    K(g.outputs[0], s.inputs[0]); i = N("ShaderNodeTexImage"); i.image = imagem(caminho); K(s.outputs[0], i.inputs[0])
+    x = N("ShaderNodeMix"); x.data_type = "RGBA"; x.blend_type = "MULTIPLY"; x.inputs[0].default_value = 1; x.inputs[7].default_value = (tom, tom, tom, 1); K(i.outputs[0], x.inputs[6]); K(x.outputs[2], b.inputs["Base Color"])
+    b.inputs["Roughness"].default_value = aspereza; return m
+def preparar_cenario():
+    if CF.get("cenario") is False: return False
+    try:
+        d = json.load(open(baixar_cenario("fachadas.json"), encoding="utf-8"))
+        for f in d["fachadas"]: CEN["fachadas"].append({**f, "mat": fachada(f"fachada {f['id']}", baixar_cenario(f["id"] + ".jpg"), float(f["largura"]), float(f["altura"]))})
+        c = d["cobertura"]; CEN["cobertura"] = fachada("cobertura", baixar_cenario(c["id"] + ".jpg"), float(c["largura"]), float(c["altura"]), .8, .9)
+        return bool(CEN["fachadas"])
+    except Exception as e: aviso("cenário sem fachadas:", e); return False
+def faixa_de(h):
+    return "baixo" if h < 12 else "medio" if h < 36 else "alto"
+def escolher(h, chave):
+    l = [f for f in CEN["fachadas"] if f.get(faixa_de(h))] or CEN["fachadas"]; return l[int(chave) % len(l)]
+def uv_paredes(P, T, rot):
+    """Paredes: metros ao longo da face (u) e altura acima da base do prédio (v), para os andares da textura começarem no chão; coberturas: planta."""
+    a, b, c = P[T[:, 0]], P[T[:, 1]], P[T[:, 2]]; n = np.cross(b - a, c - a); n /= np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None]
+    tet = np.abs(n[:, 2]) > .6; l = np.maximum(np.hypot(n[:, 0], n[:, 1]), 1e-9); uv = np.zeros((len(T), 3, 2))
+    for j in range(3):
+        q = P[T[:, j]]; uv[:, j, 0] = np.where(tet, q[:, 0], (q[:, 1] * n[:, 0] - q[:, 0] * n[:, 1]) / l) + rot[:, 0]; uv[:, j, 1] = np.where(tet, q[:, 1], q[:, 2] - rot[:, 1])
+    return uv, tet
+VIZ = {"partes": [], "pontos": []}  # (centro x, y, base, altura) de cada prédio vizinho, para o fundo não cair em cima deles
+def vestir_vizinhos():
+    n_ = 0
+    for o, k, quais in obras:
+        if (H["materiais"][k].get("tipo") or "") != "vizinhos": continue
+        me = o.data; P = np.zeros(len(me.vertices) * 3); me.vertices.foreach_get("co", P); P = P.reshape(-1, 3)
+        I = np.zeros(len(me.polygons) * 3, np.int64); me.polygons.foreach_get("vertices", I); T = I.reshape(-1, 3)
+        lab = partes_de(P, I); _, ix = np.unique(lab, return_inverse=True); ix = ix.ravel(); np_ = ix.max() + 1 if len(ix) else 0
+        zt = P[T][:, :, 2]; lo = np.full(np_, np.inf); hi = np.full(np_, -np.inf); np.minimum.at(lo, ix, zt.min(1)); np.maximum.at(hi, ix, zt.max(1))
+        cx = np.zeros(np_); cy = np.zeros(np_); cnt = np.zeros(np_); ctr = P[T].mean(1); np.add.at(cx, ix, ctr[:, 0]); np.add.at(cy, ix, ctr[:, 1]); np.add.at(cnt, ix, 1); cx /= np.maximum(cnt, 1); cy /= np.maximum(cnt, 1)
+        alt = hi - lo; chave = np.abs(np.round(cx * 7.3 + cy * 3.1)).astype(np.int64)
+        esc = [escolher(alt[i], chave[i]) for i in range(np_)]; mats = list(dict.fromkeys(id(f["mat"]) for f in esc)); por = {id(f["mat"]): f["mat"] for f in esc}
+        rot = np.stack([(chave % 97) * .37, lo], 1)[ix]; uv, tet = uv_paredes(P, T, rot)
+        while len(me.materials) > 1: me.materials.pop()
+        for mid in mats: me.materials.append(por[mid])
+        me.materials.append(CEN["cobertura"]); idx = {mid: j + 1 for j, mid in enumerate(mats)}
+        mi = np.array([len(mats) + 1 if tet[t] else idx[id(esc[ix[t]]["mat"])] for t in range(len(T))], np.int32)
+        me.polygons.foreach_set("material_index", mi); me.uv_layers["UV"].data.foreach_set("uv", uv.astype(np.float32).ravel()); me.update()
+        VIZ["partes"] += [(cx[i], cy[i], lo[i], alt[i]) for i in range(np_)]; n_ += np_
+    return n_
+def predios_de_fundo():
+    """Onde não há vizinhos, prédios simples com as mesmas fachadas, entre 140 e 280 m do modelo: o horizonte das vistas externas deixa de ficar vazio."""
+    if CF.get("predios_de_fundo") is False: return 0
+    mod = [m for m in H["malhas"] if (H["materiais"][int(m["m"])].get("tipo") or "") not in ("vizinhos", "site")]
+    if not mod: return 0
+    q = np.array([[*m["de"], *m["ate"]] for m in mod], float); lo = eixos(q[:, :3]); hi = eixos(q[:, 3:]); cx = (lo[:, 0].min() + hi[:, 0].max()) / 2; cy = (np.minimum(lo[:, 1], hi[:, 1]).min() + np.maximum(lo[:, 1], hi[:, 1]).max()) / 2
+    chao = float(np.median([p[2] for p in VIZ["partes"]])) if VIZ["partes"] else float(q[:, 1].min())
+    raio_mod = max(30.0, float(np.hypot(hi[:, 0].max() - lo[:, 0].min(), np.maximum(lo[:, 1], hi[:, 1]).max() - np.minimum(lo[:, 1], hi[:, 1]).min())) / 2)
+    r0, r1 = max(140.0, raio_mod + 90), max(280.0, raio_mod + 230); setores = 24; cheio = np.zeros(setores, bool)
+    for x, y, b_, h in VIZ["partes"]:
+        d = math.hypot(x - cx, y - cy)
+        if d > raio_mod + 40 and h > 4: cheio[int(((math.atan2(y - cy, x - cx) + math.pi) / (2 * math.pi)) * setores) % setores] = True
+    rng = np.random.default_rng(int(abs(cx * 13 + cy * 7)) % 100000); P, I, M, U = [], [], [], []; feitos_ = []; ca, sa = math.cos(RUMO), math.sin(RUMO)
+    for s_ in range(setores):
+        if cheio[s_]: continue
+        for _ in range(3):
+            ang = (s_ + rng.uniform(.1, .9)) / setores * 2 * math.pi - math.pi; d = rng.uniform(r0, r1); x, y = cx + d * math.cos(ang), cy + d * math.sin(ang)
+            w, l_ = rng.uniform(14, 34), rng.uniform(14, 30); h = rng.choice([rng.uniform(7, 12), rng.uniform(12, 36), rng.uniform(36, 70)], p=[.35, .45, .2]) * (.7 + .5 * (d - r0) / max(1, r1 - r0))
+            if any(math.hypot(x - a, y - b) < (w + c) / 1.6 for a, b, c in feitos_): continue
+            feitos_.append((x, y, w)); f = escolher(h, rng.integers(0, 1000)); k = len(P) * 0; base = chao - .3
+            cant = [(-w / 2, -l_ / 2), (w / 2, -l_ / 2), (w / 2, l_ / 2), (-w / 2, l_ / 2)]; cant = [(x + a * ca - b * sa, y + a * sa + b * ca) for a, b in cant]
+            for j in range(4):
+                (x0, y0), (x1, y1) = cant[j], cant[(j + 1) % 4]; L = math.hypot(x1 - x0, y1 - y0); o_ = rng.uniform(0, 20)
+                P.append([[x0, y0, base], [x1, y1, base], [x1, y1, base + h], [x0, y0, base + h]]); U.append([[o_, 0], [o_ + L, 0], [o_ + L, h], [o_, h]]); M.append(f["mat"])
+            P.append([[*c, base + h] for c in cant]); U.append([list(c) for c in cant]); M.append(CEN["cobertura"])
+    if not P: return 0
+    mats = list(dict.fromkeys(M)); Pa = np.array(P, float).reshape(-1, 3); Ua = np.array(U, float).reshape(-1, 2)
+    I = np.array([[q * 4 + 0, q * 4 + 1, q * 4 + 2, q * 4 + 0, q * 4 + 2, q * 4 + 3] for q in range(len(P))]).ravel(); mi = np.repeat([mats.index(m) for m in M], 2)
+    malha("prédios de fundo", Pa, I, mats, uv=Ua, mi=mi); return len(P) // 5
+if preparar_cenario():
+    try: aviso("prédios vizinhos com fachada:", vestir_vizinhos())
+    except Exception as e: aviso("vizinhos sem fachada:", e)
+    try: aviso("prédios de fundo:", predios_de_fundo())
+    except Exception as e: aviso("sem prédios de fundo:", e)
+
 # ---- árvores em volta do prédio, no terreno, fora da frente das câmeras (as do modelo ficam como estão)
 def tubos(seg, lados=7):
     """Galhos: um tronco de cone para cada trecho (início, fim, raio no início, raio no fim)."""

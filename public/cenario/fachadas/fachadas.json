@@ -1,0 +1,7 @@
+{"fachadas": [
+  {"id": "tijolo", "largura": 7.0, "altura": 7.0, "baixo": true},
+  {"id": "escritorio", "largura": 6.6, "altura": 6.6, "baixo": true, "medio": true},
+  {"id": "concreto", "largura": 9.9, "altura": 9.9, "medio": true, "alto": true},
+  {"id": "comercial", "largura": 19.8, "altura": 19.8, "medio": true, "alto": true},
+  {"id": "vidro", "largura": 20.0, "altura": 20.0, "alto": true}
+], "cobertura": {"id": "cobertura", "largura": 8, "altura": 8}}
