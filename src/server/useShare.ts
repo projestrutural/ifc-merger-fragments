@@ -6,7 +6,7 @@ import type { Viewer } from "../viewer";
 import { WAIT3D, type Model } from "../model";
 import type { Placement } from "../lib/ifc-merge";
 import { EMPTY_FILTERS, type ElementFilters, type ElementMeta } from "../lib/ifc-categories";
-import { fitAspect, type CameraView, type Sketch } from "../lib/sketch";
+import { fitAspect, viewKeys, type CameraView, type Sketch } from "../lib/sketch";
 import type { ReviewEntry } from "../lib/review";
 import { parseReviews } from "../lib/review";
 import { parseGeo, type Geo } from "../lib/geo";
@@ -92,7 +92,7 @@ export function useShare(a: Args) {
   const parts = (withModel: (m: Model) => Known | undefined = upOf): Required<Parts> => {
     const x = ar.current, ks = x.modelsRef.current.flatMap((m) => { const k = withModel(m); return k ? [{ m, k }] : []; });
     const sha = new Map(ks.map(({ m, k }) => [m.id, k.sha]));
-    return { modelos: ks.map(({ m, k }) => sceneModel(m, k)), corte: x.section, rascunhos: x.sketches.filter((s) => !s.model || sha.has(s.model)).map((s) => (s.model ? { ...s, model: sha.get(s.model)! } : s)), geo: x.geo, pareceres: x.reviews, tint: x.tint, nivel: x.groundLevel,
+    return { modelos: ks.map(({ m, k }) => sceneModel(m, k)), corte: x.section, rascunhos: x.sketches.filter((s) => !s.model || sha.has(s.model)).map((s) => viewKeys(s.model ? { ...s, model: sha.get(s.model)! } : s, (k) => sha.get(k))), geo: x.geo, pareceres: x.reviews, tint: x.tint, nivel: x.groundLevel,
       texturas: Object.fromEntries(ks.map(({ m, k }) => [k.sha, x.textures[texKey(m)] ?? []])), chao: x.floor, tour: x.tour.current?.part((id) => sha.get(id)) ?? null };
   };
 
@@ -215,7 +215,7 @@ export function useShare(a: Args) {
       ar.current.setModels((l) => { const at = (m: Model) => order.get(known.current.get(m.id)?.sha ?? "") ?? 999; const s = [...l].sort((x, y) => at(x) - at(y)); return s.every((m, i) => m === l[i]) ? l : s; });
     }
     if (p.corte !== undefined) ar.current.setSection(p.corte);
-    if (p.rascunhos) { const ids = new Map([...known.current].map(([id, k]) => [k.sha, id])); ar.current.setSketches(p.rascunhos.map((s) => (s.model ? { ...s, model: ids.get(s.model) ?? s.model } : s))); }
+    if (p.rascunhos) { const ids = new Map([...known.current].map(([id, k]) => [k.sha, id])); ar.current.setSketches(p.rascunhos.map((s) => viewKeys(s.model ? { ...s, model: ids.get(s.model) ?? s.model } : s, (k) => ids.get(k) ?? k))); }
     if (p.geo !== undefined) ar.current.setGeo(parseGeo(p.geo));
     if (p.pareceres) ar.current.setReviews(parseReviews(p.pareceres));
     if (p.nivel !== undefined) ar.current.setGroundLevel(p.nivel);

@@ -9,6 +9,7 @@ import { sketchPath, type Sketch } from "./sketch";
 export function buildSketchObjects(g: THREE.Group, list: Sketch[], selected: string | null, imageTex: Map<string, THREE.Texture>, rw: number, rh: number, request: () => void): Set<string> {
     const used = new Set<string>();
     for (const sk of list) {
+      if (sk.kind === "view") continue;
       if (sk.kind === "image" && sk.image) {
         const key = sk.id + ":" + sk.image.length;
         used.add(key);

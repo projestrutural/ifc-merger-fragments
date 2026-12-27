@@ -28,6 +28,7 @@ export function buildAnnotationIfc(sketches: Sketch[], fileName: string, date = 
   add(`IFCRELAGGREGATES(${str(ifcGuid(fileName + "agg"))},${owner},$,$,${proj},(${site}))`);
   const anns: string[] = [];
   for (const sk of sketches) {
+    if (sk.kind === "view") continue; // a saved view has no drawing
     const colour = add(`IFCCOLOURRGB($,${rgb(sk.color).join(",")})`);
     const items: string[] = [];
     if (sk.kind === "text") {

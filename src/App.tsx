@@ -56,6 +56,7 @@ import type { MergeJob, MergeReply } from "./workers/merge.worker";
 import ElementsPanel from "./ElementsPanel";
 import SelectionPanel, { type SelInfo, type V3 } from "./SelectionPanel";
 import SectionPanel, { type SectionState } from "./SectionPanel";
+import { useViews, ViewsPanel } from "./Views";
 import SketchBar, { CommentViewCard, ImageViewDialog } from "./SketchBar";
 import { attachSketch, detachSketch, inSectionBox, matchFilter, sketchFrom, sketchInWorld, sketchPath, type P3, type Sketch, type SketchFilter, type SketchKind } from "./lib/sketch";
 import { prepareImage } from "./lib/sketch-image";
@@ -168,6 +169,7 @@ export default function App() {
   const cmp = useCompare({ viewer, models, modelsRef, setModels, patch, setPlacement, say, removeModel: removeQuiet, setSketches, tint, wasm: new URL("wasm/", base()).href, projectTitle: project.title,
     select: (modelId, localId) => { void viewer.current?.pickById(modelId, localId).then((p) => showPickedRef.current(p)); } });
   const showPickedRef = useRef<(p: Picked | null) => Promise<void>>(async () => {});
+  const viewsReset = useRef<() => void>(() => undefined);
   const worldSketchesRef = useRef<Sketch[]>([]);
   const geoS = useGeo({ viewer, models, modelsRef, setPlacement, say });
   useEffect(() => { if (geoS.fit) setSection(null); }, [geoS.fit]); // the map fit starts without the section box
@@ -406,7 +408,7 @@ export default function App() {
     for (const [i, m] of ms.entries()) { const frag = new Uint8Array(await m.frag!.arrayBuffer()); await show(m, frag, i === 0); }
     void (async () => { for (const m of ms) await checkUnit(m); })();
     setSection(p.section ?? null);
-    setSketches(p.sketches ?? []);
+    setSketches(p.sketches ?? []); viewsReset.current();
     setOpening(false);
     setGroundLevel(p.groundLevel ?? null);
     geoS.setGeo(parseGeo(p.geo));
@@ -488,7 +490,7 @@ export default function App() {
     await clearPick();
     for (const m of modelsRef.current) await viewer.current?.remove(m.id);
     resetPlacementTools(); cmp.setReviews([]); cmp.setCompare(null); cmp.setRevAsk(null);
-    setModels([]); setSel(null); setSection(null); setSketches([]); setGroundLevel(null); setSkSel(null); setMerged(null); setDrawOn(false); geoS.setGeo(null); geoS.setFit(false);
+    setModels([]); setSel(null); setSection(null); setSketches([]); viewsReset.current(); setGroundLevel(null); setSkSel(null); setMerged(null); setDrawOn(false); geoS.setGeo(null); geoS.setFit(false);
     setProject({ id: newProjectId(), title: "Novo projeto" });
   }, [clearPick]);
   /** Out of a shared view: from here on the work is saved in this browser again. */
@@ -616,7 +618,7 @@ export default function App() {
   const ownSketch = (sk: Sketch, modelId: string | null) => { const m = modelId ? models.find((x) => x.id === modelId) : undefined; return m ? attachSketch(sk, m.id, m.placement) : sk; };
   const [skFilter, setSkFilter] = useState<SketchFilter>({});
   const allWorld = useMemo(() => sketches.filter((x) => !x.model || ownerOf(x.model)?.visible !== false).map((x) => sketchInWorld(x, ownerOf(x.model)?.placement)), [sketches, models]);
-  const worldSketches = useMemo(() => allWorld.filter((x) => matchFilter(x, skFilter) && inSectionBox(x, section?.box)), [allWorld, skFilter, section]);
+  const worldSketches = useMemo(() => allWorld.filter((x) => !x.view && matchFilter(x, skFilter) && inSectionBox(x, section?.box)), [allWorld, skFilter, section]);
   worldSketchesRef.current = allWorld; // the package always carries every comment, whatever the filter
   useEffect(() => { viewer.current?.setSketches(cmp.diffMarks.length ? [...worldSketches, ...cmp.diffMarks] : worldSketches, drawOn ? skSel : null); }, [worldSketches, drawOn, skSel, cmp.diffMarks]);
   const onImage = useCallback(async (f: Blob) => {
@@ -640,6 +642,7 @@ export default function App() {
   const updateSketch = (id: string, patchS: Partial<Sketch>) => setSketches((l) => l.map((x) => (x.id === id ? { ...x, ...patchS } : x)));
   const deleteSketch = (id: string) => { setSketches((l) => l.filter((x) => x.id !== id)); setSkSel(null); };
   const focusSketch = (id: string) => {
+    if (sketches.some((x) => x.id === id && x.view)) { views.go(id); return; }
     const sk = worldSketches.find((x) => x.id === id);
     if (!sk) return;
     const pts = sketchPath(sk), c = [0, 1, 2].map((i) => pts.reduce((a, q) => a + q[i]!, 0) / pts.length) as P3;
@@ -680,6 +683,9 @@ export default function App() {
     textures: texShare, showTextures: (t) => showTextures(t, say), floor: floorPart, showFloor, tour: tourRef });
   const unreal = useUnreal(), photos = usePhotos(share.code ?? share.live?.code, share.live, say);
   const tour = useTour({ modelsRef, site: geoS.tourSite, title: project.title, url: share.info?.tourUrl, project: project.id, sketches, ensureIfc: share.ensureIfc, closed: share.leaveTour, unreal, photos, share: { on: !!share.info, link: share.info && share.code ? linkUrl(share.code, share.info, true) : undefined, open: () => setShareOpen(true) }, say }); tourRef.current = tour;
+  const views = useViews({ viewer, modelsRef, patch, sketches, setSketches, section, setSection, applyFilters, setOpacity, setGhost, say, guest: inShare.current, loaded: !share.opening && !share.direct && !tour.run && models.length > 0, ready: async () => { if (exp.view === "result") exp.setView("models"); await clearPick(); } });
+  viewsReset.current = views.reset;
+  const saveView = () => { const id = views.save(); if (!id) return; setTool(null); setSkSel(id); setFocusComment((n) => n + 1); say("🔖 Vista salva. Dê um nome e, se quiser, um comentário.", "ok"); };
   useMeet(tour, share.code ?? share.live?.code);
   useEffect(() => { if (!share.direct) return; const was = document.title; document.title = `${project.title} · Tour virtual IFC 3D`; return () => { document.title = was; }; }, [share.direct, project.title]);
   const saveCopy = async (title: string) => {
@@ -933,8 +939,9 @@ export default function App() {
           <SketchBar focusComment={focusComment} tool={tool} onTool={setTool} color={skColor} onColor={setSkColor} sketches={sketches} modelName={(k) => ownerOf(k)?.name}
             selected={skSel} onSelect={setSkSel} onUpdate={updateSketch} onDelete={deleteSketch} onFocus={focusSketch}
             onUndo={() => { setSketches((l) => l.slice(0, -1)); setSkSel(null); }} onClear={() => { setSketches([]); setSkSel(null); }}
-            onDone={() => { setSkSel(null); setTool(null); setDrawOn(false); }} pendingImage={skImage?.data ?? null} onImage={(f) => void onImage(f)} onView={setViewImg} filter={skFilter} onFilter={setSkFilter} />
+            onDone={() => { setSkSel(null); setTool(null); setDrawOn(false); }} pendingImage={skImage?.data ?? null} onImage={(f) => void onImage(f)} onView={setViewImg} filter={skFilter} onFilter={setSkFilter} onSaveView={models.some((m) => m.frag) ? saveView : undefined} onRenew={views.renew} />
         )}
+        {!drawOn && !tour.run && !share.direct && <ViewsPanel api={views} onEdit={(id) => { setDrawOn(true); setTool(null); setSkSel(id); }} />}
         <ImageViewDialog sketch={sketches.find((x) => x.id === viewImg) ?? null} onClose={() => setViewImg(null)} />
         <CommentViewCard sketch={sketches.find((x) => x.id === viewCmt) ?? null} modelName={(k) => ownerOf(k)?.name} onClose={() => setViewCmt(null)} onGo={focusSketch}
           onEdit={(id) => { setViewCmt(null); setDrawOn(true); setTool(null); setSkSel(id); setFocusComment((n) => n + 1); }} />
@@ -986,6 +993,7 @@ export default function App() {
           <button className={section ? "on" : ""} aria-pressed={!!section} onClick={toggleSection}><ToolIcon name="corte" />Caixa de corte</button>
           <button className={moveOn ? "on" : ""} aria-pressed={moveOn} disabled={!models.length} onClick={() => { if (!moveOn && !models.some((m) => m.id === sel)) setTimeout(() => { setTab("models"); tuck(true); }); /* the model to move is chosen there */ setMoveOn((o) => !o); }} title="Arraste um modelo no 3D para reposicioná-lo"><ToolIcon name="mover" />Mover modelo</button>
           <button className={drawOn ? "on" : ""} aria-pressed={drawOn} onClick={() => setDrawOn((d) => !d)}><ToolIcon name="desenhar" />Desenhar</button>
+          {views.list.length > 0 && <button className={views.open && !drawOn ? "on" : ""} aria-pressed={views.open && !drawOn} title="Vistas salvas: ir direto a cada uma" onClick={() => { const on = !views.open || drawOn; if (on) { setDrawOn(false); setSkSel(null); } views.setOpen(on); }}><ToolIcon name="vistas" />Vistas ({views.list.length})</button>}
           <button className={measureOn ? "on" : ""} aria-pressed={measureOn} disabled={!models.length} onClick={() => setMeasureOn((o) => !o)}><ToolIcon name="medir" />Medir</button>
           <TourButton inside={share.info?.tour ? tour.openMine : undefined} models={models} site={geoS.tourSite} project={project.title} projectId={project.id} sketches={sketches} say={say} />
           <ShotsTool viewer={viewer} models={models} section={section} site={geoS.tourSite} title={project.title} project={project.id} url={share.info?.tourUrl} gate={photos} offered={!!share.info?.tour && photos.offered()} paused={!!tour.run || share.direct} say={say} />

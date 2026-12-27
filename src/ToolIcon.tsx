@@ -1,7 +1,7 @@
 // Icons of the view toolbar (study "Ícones do menu de ferramentas" in Subframe): one 1.75 px stroke on a 24 px grid,
 // drawn in the button's text colour, so they follow the light and dark themes and the blue active button.
 import type { ReactNode } from "react";
-export type ToolIconName = "modelos" | "resultado" | "enquadrar" | "corte" | "mover" | "desenhar" | "medir" | "tour" | "texturas" | "interferencias" | "cor" | "ampliar" | "reduzir" | "imagens" | "mapa" | "terreno" | "compartilhar";
+export type ToolIconName = "modelos" | "resultado" | "enquadrar" | "corte" | "mover" | "desenhar" | "medir" | "tour" | "texturas" | "interferencias" | "cor" | "ampliar" | "reduzir" | "imagens" | "mapa" | "terreno" | "compartilhar" | "vistas";
 const PATHS: Record<ToolIconName, ReactNode> = {
   modelos: <><path d="M12 3 3 7.5l9 4.5 9-4.5z" /><path d="m3 12 9 4.5 9-4.5" /><path d="m3 16.5 9 4.5 9-4.5" /></>,
   resultado: <><path d="M12 3 3 7.5l9 4.5 9-4.5z" /><path d="m3 12 9 4.5 3.5-1.75" /><path d="m3 16.5 9 4.5 1-.5" /><path d="m15.5 18 2.25 2.25L22 15.5" /></>,
@@ -14,6 +14,7 @@ const PATHS: Record<ToolIconName, ReactNode> = {
   texturas: <><rect x="3.5" y="4" width="17" height="16" rx="1.5" /><path d="M3.5 9.33h17" /><path d="M3.5 14.67h17" /><path d="M12 4v5.33" /><path d="M8 9.33v5.34" /><path d="M16 9.33v5.34" /><path d="M12 14.67V20" /></>,
   interferencias: <><rect x="3" y="3" width="11" height="11" rx="1.5" /><rect x="10" y="10" width="11" height="11" rx="1.5" /><rect x="10" y="10" width="4" height="4" fill="currentColor" stroke="none" /></>,
   cor: <><circle cx="8.5" cy="9" r="4.5" /><circle cx="15.5" cy="9" r="4.5" /><circle cx="12" cy="15" r="4.5" /></>,
+  vistas: <><path d="M6.5 3.5h11v17L12 16l-5.5 4.5z" /><circle cx="12" cy="9" r="2.25" /></>,
   imagens: <><path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z" /><circle cx="12" cy="13.25" r="3.25" /></>,
   mapa: <><path d="M12 21s6.5-5.8 6.5-11a6.5 6.5 0 0 0-13 0c0 5.2 6.5 11 6.5 11z" /><circle cx="12" cy="10" r="2.4" /></>,
   terreno: <><path d="M3 9.5c3-3 6-3 9 0s6 3 9 0" /><path d="M3 15c3-3 6-3 9 0s6 3 9 0" /><path d="M3 20.5h18" /></>,

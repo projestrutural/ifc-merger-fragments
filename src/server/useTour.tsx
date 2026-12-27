@@ -40,12 +40,12 @@ export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => T
 
   const open = async (r: TourRun, direct?: () => Promise<TourModel[]>, sketches?: Sketch[]) => {
     setRun(r); last.current = r.start?.estado ?? null; follow.current = !!r.start?.following;
-    const base: Omit<Tour, "models" | "state"> = { v: TOUR_VERSION, id: r.id, made: Date.now(), title: ar.current.title, back: location.href, theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light", site: r.site, ...(direct ? { direct: true, sketches: sketches ?? [] } : {}), ...(r.start ? {} : { project: ar.current.project, sketches: ar.current.sketches }), ...(r.start ? { auto: { following: r.start.following, start: r.start.estado } } : {}) };
+    const base: Omit<Tour, "models" | "state"> = { v: TOUR_VERSION, id: r.id, made: Date.now(), title: ar.current.title, back: location.href, theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light", site: r.site, ...(direct ? { direct: true, sketches: sketches ?? [] } : {}), ...(r.start ? {} : { project: ar.current.project }), ...(direct ? {} : { sketches: ar.current.sketches }), ...(r.start ? { auto: { following: r.start.following, start: r.start.estado } } : {}) };
     try {
       await putTour({ ...base, state: "preparing", models: [] });
       const all = ar.current.modelsRef.current, models: TourModel[] = [];
       if (direct) models.push(...await direct());
-      else if (r.list) for (const x of r.list) { const m = all.find((y) => y.id === x.model); if (m?.frag) models.push({ name: m.name, size: m.size, frag: m.frag, placement: x.placement, filters: x.filters, hints: x.hints, layer: x.camada }); }
+      else if (r.list) for (const x of r.list) { const m = all.find((y) => y.id === x.model); if (m?.frag) models.push({ key: m.id, name: m.name, size: m.size, frag: m.frag, placement: x.placement, filters: x.filters, hints: x.hints, layer: x.camada }); }
       else { if (ar.current.modelsRef.current.some((m) => m.visible && m.awaitIfc && !m.hints)) await ar.current.ensureIfc(); /* only old links lack the hints */ for (const m of ar.current.modelsRef.current.filter((y) => y.visible && y.frag)) models.push(await pack(m)); }
       if (cur.current?.id !== r.id) return;
       packed.current = { id: r.id, models, ids: r.list ? r.list.map((x) => x.model) : ar.current.modelsRef.current.filter((y) => y.visible && y.frag).map((m) => m.id) };

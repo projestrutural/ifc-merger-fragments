@@ -98,7 +98,7 @@ export function useExport(a: Args) {
     const sketches = a.getSketches();
     for (const [k, sk] of sketches.entries()) {
       step(`Rascunho ${k + 1}/${sketches.length}…`);
-      const cam = sketchCamera(sk), png = await viewer.current?.snapshot({ position: cam.position, target: cam.target });
+      const cam = sketchCamera(sk), png = sk.view?.mini ? await asPng(sk.view.mini) : await viewer.current?.snapshot({ position: cam.position, target: cam.target }); // a saved view may have had other things in sight
       const owner = sk.model ? modelsRef.current.find((m) => m.id === sk.model) : undefined;
       const guid = sk.ref !== undefined && owner ? guidOf(new Uint8Array(await owner.ifc.arrayBuffer()), sk.ref) : undefined;
       const img = sk.kind === "image" && sk.image ? { name: `imagem.${sk.image.startsWith("data:image/png") ? "png" : "jpg"}`, bytes: dataUrlBytes(sk.image) } : undefined;
@@ -129,3 +129,5 @@ export function useExport(a: Args) {
   const onPkgSend = (p: BuiltPackage | null) => { setPkgOpen(false); if (p) sendBytes(p.bytes, p.name); else if (merged) sendBytes(merged.bytes, merged.name); };
   return { merged, setMerged, merging, merge, view, setView, resultReady, download, send, pkgOpen, setPkgOpen, buildPackage, onPkgDownload, onPkgSend, extras };
 }
+/** BCF asks for PNG. */
+async function asPng(url: string): Promise<string> { const i = new Image(); i.src = url; await i.decode(); const c = document.createElement("canvas"); c.width = i.width; c.height = i.height; c.getContext("2d")!.drawImage(i, 0, 0); return c.toDataURL("image/png"); }

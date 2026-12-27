@@ -825,6 +825,11 @@ export class Viewer {
     this.draw(); const s = this.renderer.domElement, c = document.createElement("canvas"); c.width = w; c.height = Math.round(w * 0.625); const h = Math.min(s.height, s.width * 0.625), g = c.getContext("2d")!;
     g.drawImage(s, (s.width - h / 0.625) / 2, (s.height - h) / 2, h / 0.625, h, 0, 0, c.width, c.height); return c.toDataURL("image/jpeg", 0.75);
   }
+  /** Small picture of a saved view, in the shape of the screen. Google's city may be shown but not stored. */
+  mini(w = 480): string {
+    const city = this.scene.children.filter((x) => x.userData["photoCity"] && x.visible); for (const x of city) x.visible = false; this.draw(); const s = this.renderer.domElement, k = Math.min(1, w / Math.max(s.width, s.height, 1)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(s.width * k)); c.height = Math.max(1, Math.round(s.height * k));
+    c.getContext("2d")!.drawImage(s, 0, 0, c.width, c.height); for (const x of city) x.visible = true; if (city.length) this.request(); return c.toDataURL("image/jpeg", 0.7);
+  }
   /** The view of now, whole, to put beside the realistic picture of it. */
   wide(): Promise<Blob | null> {
     // Google's city may be shown but not stored: the picture is drawn without it, and the screen put back.

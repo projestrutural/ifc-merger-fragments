@@ -2,6 +2,7 @@
 import { EMPTY_FILTERS } from "../lib/ifc-categories";
 import { leanOf } from "../lib/lean";
 import { sha256Of } from "../lib/sha256";
+import { viewKeys } from "../lib/sketch";
 import type { SharePack } from "../lib/tour-link";
 import { api, uploadFile, type FileRef } from "./api";
 import { ownLinks, saveOwnLinks, type OwnLink } from "./ShareDialog";
@@ -29,7 +30,7 @@ export async function linkOfTour(team: Team, p: SharePack, step: (t: string) => 
     files.push({ sha: frag, tipo: "frag", tamanho: m.frag.size, blob: m.frag, name: m.name }, { sha: metaSha, tipo: "meta", tamanho: meta.size, blob: meta, name: m.name });
     shas.push(sha); modelos.push({ nome: m.name, sha, frag, meta: metaSha, tamanho: m.size, cor: PALETTE[i % PALETTE.length]!, placement: m.placement, visible: true, opacity: 1, filters: m.filters ?? EMPTY_FILTERS, ghost: [] });
   }
-  const owner = new Map(p.modelos.map((m, i) => [m.key, shas[i]!])), cena: Required<Parts> & { vista: null } = { modelos, corte: null, rascunhos: p.rascunhos.flatMap((s) => (!s.model ? [s] : owner.has(s.model) ? [{ ...s, model: owner.get(s.model)! }] : [])) as Required<Parts>["rascunhos"], geo: null, pareceres: [], tint: false, nivel: null, texturas: {}, chao: null, vista: null,
+  const owner = new Map(p.modelos.map((m, i) => [m.key, shas[i]!])), cena: Required<Parts> & { vista: null } = { modelos, corte: null, rascunhos: p.rascunhos.flatMap((s) => (!s.model ? [viewKeys(s, (k) => owner.get(k))] : owner.has(s.model) ? [{ ...s, model: owner.get(s.model)! }] : [])) as Required<Parts>["rascunhos"], geo: null, pareceres: [], tint: false, nivel: null, texturas: {}, chao: null, vista: null,
     tour: { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, modelos: p.modelos.map((m, i) => ({ sha: shas[i]!, camada: m.layer ?? "arch", placement: m.placement, filters: m.filters, hints: m.hints })), ...(p.site ? { site: p.site } : {}), ...(p.estado ? { estado: p.estado } : {}) } };
   const r = await team<{ codigo: string; apagar: string; expira: string; envio: string; faltam: string[] }>("links", { titulo: p.titulo, arquivos: refsOf(files), cena });
   const link: OwnLink = { code: r.codigo, del: r.apagar, title: p.titulo, made: new Date().toISOString(), expires: r.expira, tour: true };

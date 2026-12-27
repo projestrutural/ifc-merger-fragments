@@ -1,5 +1,6 @@
 // Port of the sketch toolbar of IFC Merger Online (SketchBar.tsx, CommentViewCard.tsx, ImageViewDialog.tsx).
 import { useEffect, useRef, useState } from "react";
+import ToolIcon from "./ToolIcon";
 import { brDate, DISCIPLINES, filterOn, KIND_LABEL, matchFilter, PRIORITIES, PRIORITY_COLOR, STATUSES, STATUS_COLOR, type Sketch, type SketchFilter, type SketchKind } from "./lib/sketch";
 
 const COLORS = ["#ef4444", "#facc15", "#22c55e", "#38bdf8", "#ffffff"];
@@ -19,7 +20,7 @@ interface Props {
   onUpdate: (id: string, patch: Partial<Sketch>) => void; onDelete: (id: string) => void; onFocus: (id: string) => void;
   onUndo: () => void; onClear: () => void; focusComment: number; onDone: () => void;
   pendingImage: string | null; onImage: (f: Blob) => void; onView: (id: string) => void;
-  filter: SketchFilter; onFilter: (f: SketchFilter) => void;
+  filter: SketchFilter; onFilter: (f: SketchFilter) => void; /** "Salvar vista"; `onRenew`: the same one, with what is on the screen now */ onSaveView?: () => void; onRenew: (id: string) => void;
 }
 
 const Swatches = ({ value, onPick }: { value: string; onPick: (c: string) => void }) => (
@@ -68,6 +69,7 @@ export default function SketchBar(p: Props) {
                 </div>
               )}
               <Swatches value={color} onPick={onColor} />
+              {p.onSaveView && <button className="ghost sk-view" title="Guarda a posição, o ângulo, os modelos e elementos ligados, ocultos ou transparentes e o corte" onClick={p.onSaveView}><ToolIcon name="vistas" />Salvar vista</button>}
               <p className="muted small">{t ? `${KIND_LABEL[t.k]}: ${t.hint}.` : "Escolha uma ferramenta, ou toque num rascunho para editá-lo."}</p>
               <div className="sk-foot">
                 <div className="sk-list-wrap">
@@ -77,9 +79,9 @@ export default function SketchBar(p: Props) {
                   {list && sketches.length > 0 && (
                     <div className="card sk-list" role="menu">
                       {sketches.map((s, i) => !matchFilter(s, p.filter) ? null : (
-                        <button key={s.id} role="menuitem" className={s.id === selected ? "on" : ""} onClick={() => { setList(false); onSelect(s.id); }}>
-                          {s.image ? <img src={s.image} alt="" /> : <span className="dot" style={{ background: s.color }} />}
-                          <span className="txt1">{s.priority && <span className="prio-dot" title={s.priority} style={{ background: PRIORITY_COLOR[s.priority] }} />}{s.status === "Concluído" ? "✓ " : ""}{i + 1}. {KIND_LABEL[s.kind]}{s.text ? ` "${s.text}"` : ""}{s.comment ? ` — ${s.comment}` : ""}<span className="muted"> · {(s.model && modelName(s.model)) || "solto"}</span></span>
+                        <button key={s.id} role="menuitem" className={s.id === selected ? "on" : ""} onClick={() => { setList(false); onSelect(s.id); if (s.view) onFocus(s.id); }}>
+                          {s.image || s.view?.mini ? <img src={s.image ?? s.view!.mini} alt="" /> : <span className="dot" style={{ background: s.color }} />}
+                          <span className="txt1">{s.priority && <span className="prio-dot" title={s.priority} style={{ background: PRIORITY_COLOR[s.priority] }} />}{s.status === "Concluído" ? "✓ " : ""}{i + 1}. {KIND_LABEL[s.kind]}{s.text ? ` "${s.text}"` : ""}{s.comment ? ` — ${s.comment}` : ""}<span className="muted"> {s.view ? "" : ` · ${(s.model && modelName(s.model)) || "solto"}`}</span></span>
                         </button>
                       ))}
                     </div>
@@ -100,9 +102,11 @@ export default function SketchBar(p: Props) {
       {sel && (
         <div className="card sk-edit" role="region" aria-label="Editar rascunho" onClick={(e) => e.stopPropagation()}>
           <div className="sel-head">
-            <b className="txt1">Editar: {KIND_LABEL[sel.kind]} <span className="muted">· {(sel.model && modelName(sel.model)) || "solto"}</span></b>
+            <b className="txt1">Editar: {KIND_LABEL[sel.kind]} {!sel.view && <span className="muted">· {(sel.model && modelName(sel.model)) || "solto"}</span>}</b>
             <button className="icon sm" aria-label="Fechar edição" onClick={() => onSelect(null)}>✕</button>
           </div>
+          {sel.view?.mini && <img className="sk-mini" src={sel.view.mini} alt="Vista salva" />}
+          {sel.view && <label className="field">Nome da vista<input value={sel.text ?? ""} onChange={(e) => onUpdate(sel.id, { text: e.target.value })} /></label>}
           <label className="field">Comentário
             <textarea ref={commentRef} value={sel.comment ?? ""} rows={3} placeholder="Descreva o que precisa ser revisto…" onChange={(e) => onUpdate(sel.id, { comment: e.target.value })} />
           </label>
@@ -111,8 +115,9 @@ export default function SketchBar(p: Props) {
             <label className="field">Texto<input value={sel.text ?? ""} onChange={(e) => onUpdate(sel.id, { text: e.target.value })} /></label>
           )}
           <div className="line wrap">
-            <Swatches value={sel.color} onPick={(c) => onUpdate(sel.id, { color: c })} />
+            {!sel.view && <Swatches value={sel.color} onPick={(c) => onUpdate(sel.id, { color: c })} />}
             <button className="ghost" onClick={() => onFocus(sel.id)}>⌖ Ir até</button>
+            {sel.view && <button className="ghost" title="Troca a posição e o que está visível pelo que está na tela agora" onClick={() => p.onRenew(sel.id)}>Atualizar</button>}
             {sel.image && <button className="ghost" onClick={() => onView(sel.id)}>Ampliar</button>}
             <button className="ghost danger" onClick={() => onDelete(sel.id)}>Apagar</button>
             <button className="primary sm push" onClick={onDone}>✓ Ok</button>

@@ -203,7 +203,7 @@ export function useCompare(a: Args) {
     const nf = f ? { ...f, ...(f.ids ? { ids: mapIds(f.ids) } : {}) } : n.filters;
     const ng = o.ghost.length ? mapIds(o.ghost) : n.ghost;
     const sh = c.shifted ? diff?.shift ?? null : null;
-    a.setSketches((l) => l.map((x) => (x.model === o.id ? { ...x, model: n.id, ...(sh ? { points: x.points.map((q) => [q[0] + sh[0], q[1] + sh[2], q[2] - sh[1]] as P3) } : {}) } : x)));
+    a.setSketches((l) => l.map((x) => (x.model === o.id ? { ...x, model: n.id, ...(sh ? { points: x.points.map((q) => [q[0] + sh[0], q[1] + sh[2], q[2] - sh[1]] as P3) } : {}) } : x.view?.modelos?.[o.id] ? { ...x, view: { ...x.view, modelos: Object.fromEntries(Object.entries(x.view.modelos).map(([k, v]) => (k === o.id ? [n.id, { ...v, ...(v.filters?.ids ? { filters: { ...v.filters, ids: mapIds(v.filters.ids) } } : {}), ...(v.ghost ? { ghost: mapIds(v.ghost) } : {}) }] : [k, v]))) } } : x)));
     const vis = c.prevVis[o.id] ?? true;
     setModels((s) => { const k = s.findIndex((i) => i.id === o.id), nn = s.find((i) => i.id === n.id); if (k < 0 || !nn) return s; const rest = s.filter((i) => i.id !== n.id); rest.splice(k, 0, { ...nn, visible: vis, filters: nf, ghost: ng }); return rest; });
     viewer.current?.setVisible(n.id, vis);

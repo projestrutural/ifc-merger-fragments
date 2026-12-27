@@ -4,12 +4,26 @@ import { placementOrigin, type Placement } from "./ifc-merge";
 
 /** Screen sketches (markup) anchored to 3D scene points (three.js axes, metres). View-only: never merged. */
 export type P3 = [number, number, number];
-export type SketchKind = "line" | "arrow" | "rect" | "circle" | "text" | "cloud" | "image" | "measure";
+export type SketchKind = "line" | "arrow" | "rect" | "circle" | "text" | "cloud" | "image" | "measure" | "view";
 /** Camera right/up at the moment of drawing: a cloud stands in that view plane. */
 export interface Basis { right: P3; up: P3 }
 export interface Sketch { id: string; kind: SketchKind; points: P3[]; color: string; text?: string; comment?: string; basis?: Basis; plane?: CirclePlane; /** Image sketch: data URL and width/height. */ image?: string; aspect?: number; /** Element outlined by "Nuvem neste elemento" (STEP id in the owner model). */ ref?: number; /** Owner model (item id or sha256); points/basis are then in that model's local frame. */ model?: string; /** Precomputed world path (view only, never stored). */ path?: P3[];
   /** Follow-up of the comment (exported to BCF): priority, due date (YYYY-MM-DD), when it was recorded (ISO), who answers for it. */
-  priority?: Priority; due?: string; created?: string; owner?: string; ownerEmail?: string; /** Disciplines involved (the list below, or any other typed). */ disciplines?: string[]; /** Where the comment stands. */ status?: SketchStatus; /** Measure saved from the Medir tool: a closed outline (area) rather than a line. */ closed?: boolean }
+  priority?: Priority; due?: string; created?: string; owner?: string; ownerEmail?: string; /** Disciplines involved (the list below, or any other typed). */ disciplines?: string[]; /** Where the comment stands. */ status?: SketchStatus; /** Measure saved from the Medir tool: a closed outline (area) rather than a line. */ closed?: boolean; /** Saved view: nothing is drawn; `text` is its name. */ view?: SavedView }
+/** How a model was in a saved view; `filters` = what was switched off (ElementFilters), `ghost` = see-through elements. */
+export interface SavedModel { on: boolean; opacity: number; filters?: { types: string[]; storeys: string[]; families: string[]; ids?: number[]; storeyTypes?: string[] }; ghost?: number[] }
+/** "Salvar vista": place and angle of the camera and what was in sight. `modelos` by owner key, as in Sketch.model; `corte` = section box of the merger; `tour` = VisitState, when saved in the Tour virtual (`solta`: not standing on a floor there). */
+export interface SavedView { cam: CameraView; /** small picture, data URL */ mini?: string; modelos?: Record<string, SavedModel>; corte?: unknown; tour?: unknown; solta?: boolean }
+export const isView = (s: Sketch): s is Sketch & { view: SavedView } => s.kind === "view" && !!s.view;
+/** The models of a saved view get the names they have elsewhere (in a link, on another screen); those unknown there are left out. */
+export function viewKeys<S extends Sketch>(s: S, name: (key: string) => string | undefined): S {
+  if (!s.view?.modelos) return s;
+  return { ...s, view: { ...s.view, modelos: Object.fromEntries(Object.entries(s.view.modelos).flatMap(([k, m]) => { const n = name(k); return n ? [[n, m]] : []; })) } };
+}
+export function viewSketch(view: SavedView, list: Sketch[]): Sketch {
+  const used = new Set(list.filter(isView).map((s) => s.text)); let n = 1; while (used.has(`Vista ${n}`)) n++;
+  return { id: newSketchId(), kind: "view", points: [view.cam.target], color: "#38bdf8", text: `Vista ${n}`, created: new Date().toISOString(), view };
+}
 export type Priority = "Aviso" | "Importante" | "Crítico";
 export const PRIORITIES: Priority[] = ["Aviso", "Importante", "Crítico"];
 export type SketchStatus = "Verificar" | "Em análise" | "Concluído";
@@ -44,7 +58,7 @@ export function fitAspect(v: CameraView, aspect: number, fov: number): CameraVie
   return { position: v.target.map((t, i) => t + d[i]! * k) as P3, target: v.target };
 }
 
-export const KIND_LABEL: Record<SketchKind, string> = { line: "Linha", arrow: "Seta", rect: "Retângulo", circle: "Círculo", text: "Texto", cloud: "Nuvem", image: "Imagem", measure: "Medida" };
+export const KIND_LABEL: Record<SketchKind, string> = { line: "Linha", arrow: "Seta", rect: "Retângulo", circle: "Círculo", text: "Texto", cloud: "Nuvem", image: "Imagem", measure: "Medida", view: "Vista" };
 export const clicksNeeded = (k: SketchKind) => (k === "text" ? 1 : 2);
 export const newSketchId = () => Math.random().toString(36).slice(2, 10);
 /** Old share links have sketches without id. */

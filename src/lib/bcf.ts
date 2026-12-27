@@ -10,6 +10,7 @@ const cross = (a: P3, b: P3): P3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[
 
 /** Camera (three axes) framing a sketch: facing its drawing plane when it has one, else a 3/4 view from above. */
 export function sketchCamera(sk: Sketch): { position: P3; target: P3; up: P3 } {
+  if (sk.view) { const { position: p, target: t } = sk.view.cam, f = norm([t[0] - p[0], t[1] - p[1], t[2] - p[2]]); return { position: p, target: t, up: Math.abs(f[1]) > 0.999 ? [0, 0, -1] : norm(cross(cross(f, [0, 1, 0]), f)) }; }
   const pts = sketchPath(sk);
   const c = [0, 1, 2].map((i) => pts.reduce((s, p) => s + p[i]!, 0) / (pts.length || 1)) as P3;
   let r = 0; for (const p of pts) r = Math.max(r, Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]));
@@ -32,13 +33,13 @@ const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const xyz = (tag: string, p: P3) => `<${tag}><X>${p[0].toFixed(4)}</X><Y>${p[1].toFixed(4)}</Y><Z>${p[2].toFixed(4)}</Z></${tag}>`;
 
 export function sketchTitle(sk: Sketch): string {
-  const txt = (sk.comment ?? sk.text ?? "").trim().replace(/\s+/g, " ");
+  const txt = (sk.view ? [sk.text, sk.comment].filter(Boolean).join(": ") : sk.comment ?? sk.text ?? "").trim().replace(/\s+/g, " ");
   return `${KIND_LABEL[sk.kind]}${txt ? ` — ${txt.slice(0, 60)}${txt.length > 60 ? "…" : ""}` : ""}`;
 }
 
 /** Straight segments (IFC axes) of a sketch, as BCF <Line>s. */
 export function sketchSegments(sk: Sketch): [P3, P3][] {
-  if (sk.kind === "text") return [];
+  if (sk.kind === "text" || sk.kind === "view") return [];
   const pts = sketchPath(sk).map(toIfcAxes), out: [P3, P3][] = [];
   for (let i = 1; i < pts.length; i++) out.push([pts[i - 1]!, pts[i]!]);
   return out;
@@ -73,7 +74,7 @@ ${text ? `<Comment Guid="${cg}"><Date>${now}</Date><Author>${author}</Author><Co
 <Viewpoints Guid="${vg}"><Viewpoint>viewpoint.bcfv</Viewpoint>${t.snapshot ? "<Snapshot>snapshot.png</Snapshot>" : ""}</Viewpoints></Markup>`);
     const segs = sketchSegments(sk);
     files[`${tg}/viewpoint.bcfv`] = strToU8(`<?xml version="1.0" encoding="UTF-8"?>
-<VisualizationInfo Guid="${vg}">${t.guid ? `<Components><Selection><Component IfcGuid="${esc(t.guid)}"/></Selection><Visibility DefaultVisibility="true"/></Components>` : ""}<PerspectiveCamera>${xyz("CameraViewPoint", pos)}${xyz("CameraDirection", dir)}${xyz("CameraUpVector", up)}<FieldOfView>60</FieldOfView></PerspectiveCamera>${segs.length ? `<Lines>${segs.map(([a, b]) => `<Line>${xyz("StartPoint", a)}${xyz("EndPoint", b)}</Line>`).join("")}</Lines>` : ""}</VisualizationInfo>`);
+<VisualizationInfo Guid="${vg}">${t.guid ? `<Components><Selection><Component IfcGuid="${esc(t.guid)}"/></Selection><Visibility DefaultVisibility="true"/></Components>` : ""}<PerspectiveCamera>${xyz("CameraViewPoint", pos)}${xyz("CameraDirection", dir)}${xyz("CameraUpVector", up)}<FieldOfView>${Math.round(sk.view?.cam.fov ?? 60)}</FieldOfView></PerspectiveCamera>${segs.length ? `<Lines>${segs.map(([a, b]) => `<Line>${xyz("StartPoint", a)}${xyz("EndPoint", b)}</Line>`).join("")}</Lines>` : ""}</VisualizationInfo>`);
     if (t.snapshot) files[`${tg}/snapshot.png`] = t.snapshot;
     if (t.image) files[`${tg}/${t.image.name}`] = t.image.bytes;
   }
