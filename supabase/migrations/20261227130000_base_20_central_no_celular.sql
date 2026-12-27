@@ -12,7 +12,7 @@ create function merger.pedido_celular(p merger.pedidos) returns jsonb language s
     'fim', p.fim, 'tentativas', p.tentativas, 'erro', p.erro, 'computador', (select c.nome from merger.computadores c where c.uid = p.computador)) $$;
 /* Tudo o que o painel do celular mostra, numa chamada: os computadores (com o andamento que cada Central informa), a fila, os pedidos dos últimos dias e as imagens por dia. */
 create function public.central_celular(p_dias int default 30) returns jsonb language plpgsql stable security definer set search_path = '' as $$
-declare d int := least(greatest(coalesce(p_dias, 30), 1), 90); begin
+declare d int := least(greatest(coalesce(p_dias, 30), 1), 365); begin
   if not merger.eh_equipe() then perform merger.erro(403, 'Só a equipe vê o painel da Central de imagens.'); end if;
   return jsonb_build_object('agora', now(),
     'computadores', coalesce((select jsonb_agg(jsonb_build_object('nome', c.nome, 'visto', c.visto, 'andamento', c.andamento, 'andamento_em', c.andamento_em, 'comando', c.comando) order by c.nome) from merger.computadores c), '[]'),

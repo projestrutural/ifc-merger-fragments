@@ -128,6 +128,6 @@ https://projestrutural.github.io/ifc-merger-fragments/celular/ mostra, só para 
 
 - Entre com o e-mail e a senha da equipe (no mesmo aparelho em que já entrou no IFC Merger, já entra direto).
 - No iPhone: Safari › Compartilhar › "Adicionar à Tela de Início". No Android: Chrome › menu ⋮ › "Adicionar à tela inicial". Abre como um aplicativo.
-- Cada Central envia para o Supabase (bucket "galeria") as imagens que calculou, a cada minuto. Saem de lá quando saem da pasta compartilhada (guardar_dias).
+- Cada Central envia para o Supabase (bucket "galeria") as imagens que calculou, a cada minuto. Ficam lá pelo prazo de Configurações › "Guardar no painel do celular por (dias)" (padrão 30, de 1 a 365), contado de quando entraram, à parte do prazo da pasta neste computador.
 - Configurações › "Mostrar as imagens no painel do celular": desligada, aquele computador não envia e apaga da nuvem as que já enviou.
 - Precisa da base_20 aplicada no Supabase.

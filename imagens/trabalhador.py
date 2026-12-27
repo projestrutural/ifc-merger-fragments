@@ -116,20 +116,26 @@ def tirar_galeria(n):
     try: feito = json.load(open(reg, encoding="utf-8"))
     except (OSError, ValueError): return
     for i in list(feito):
-        if feito[i]: n.apagar_de("galeria", [f"{i}/{x}" for x in feito[i]])
+        nomes = [x for x in feito[i] if x not in ("@", "fim")]
+        if nomes and not feito[i].get("fim"): n.apagar_de("galeria", [f"{i}/{x}" for x in nomes])
         del feito[i]; gravar(reg, json.dumps(feito).encode())
     GALERIA["falhou"] = ""
 def subir_galeria(n):
+    """Cada pedido fica na galeria do celular por galeria_dias (Configurações), contados do primeiro envio, à parte de guardar_dias (a pasta neste computador):
+    pode ficar na nuvem depois de sair da pasta, ou sair antes. Registro: {pedido: {"@": quando entrou, nome: "tamanho:data"}}; "fim" marca o que já saiu."""
     reg = os.path.join(LOCAL, "galeria-celular.json")
     try: feito = json.load(open(reg, encoding="utf-8"))
     except (OSError, ValueError): feito = {}
-    base = os.path.join(PASTA, SUB); dias = float(CF.get("guardar_dias", 30) or 30); limite = time.time() - max(1, dias) * 86400; mudou = False; vez = 0
+    agora = time.time(); dias = float(CF.get("galeria_dias", 30) or 30); limite = agora - max(1, dias) * 86400; mudou = False; vez = 0
+    base = os.path.join(PASTA, SUB)
     try: ids = [x for x in os.listdir(base) if re.fullmatch(r"[0-9a-f]{32}", x)]
     except OSError: ids = []
     for i in ids:
+        r = feito.get(i, {})
+        if r.get("fim"): continue
         d = os.path.join(base, i)
         try:
-            if os.path.getmtime(d) < limite: continue
+            if not r and os.path.getmtime(d) < limite: continue  # pedido mais velho que o prazo da galeria: não sobe
             nomes = sorted(x for x in os.listdir(d) if re.fullmatch(r"(imagem|mini|previa)-\d{1,2}\.jpg", x))
         except OSError: continue
         for x in nomes:
@@ -137,14 +143,20 @@ def subir_galeria(n):
             try: st = os.stat(a)
             except OSError: continue
             marca = f"{st.st_size}:{int(st.st_mtime)}"
-            if feito.get(i, {}).get(x) == marca or not jpeg_ok(a): continue
+            if r.get(x) == marca or not jpeg_ok(a): continue
             with open(a, "rb") as f: n.subir("galeria", f"{i}/{x}", f.read())
-            feito.setdefault(i, {})[x] = marca; mudou = True; vez += 1
+            r = feito.setdefault(i, {}); r.setdefault("@", agora); r[x] = marca; mudou = True; vez += 1
             if vez >= 60: break  # aos poucos: a próxima volta continua
         if vez >= 60: break
-    # o que saiu da pasta compartilhada (ou passou dos dias) sai também da galeria
-    for i in [i for i in feito if i not in ids or not os.path.isdir(os.path.join(base, i)) or os.path.getmtime(os.path.join(base, i)) < limite]:
-        n.apagar_de("galeria", [f"{i}/{x}" for x in feito[i]]); del feito[i]; mudou = True
+    # passou do prazo da galeria: sai da nuvem (a pasta deste computador segue o seu próprio prazo)
+    for i, r in list(feito.items()):
+        if r.get("fim"):
+            if i not in ids: del feito[i]; mudou = True  # já saiu da pasta também: esquece
+            continue
+        if r.get("@", agora) < limite:
+            nomes = [x for x in r if x != "@"]
+            if nomes: n.apagar_de("galeria", [f"{i}/{x}" for x in nomes])
+            feito[i] = {"@": r["@"], "fim": 1}; mudou = True
     if mudou: gravar(reg, json.dumps(feito).encode())
     GALERIA["falhou"] = ""
 def refazer(n):
@@ -1041,9 +1053,9 @@ def estado():
     fila = [p for p in pedidos if p.get("estado") == "fila"]; livre = shutil.disk_usage(PASTA).free; livre = livre if livre < 5e14 else None  # discos de nuvem dizem um tamanho sem sentido
     return {"agora": agora, "placa": PLACA, "pausa": PAUSA.is_set(), "atual": at, "pedidos": pedidos, "contas": c, "dias": dias, "atividade": hist, "espera": (sum(int(p["vistas"]) for p in fila) * media + (at["falta"] or 0 if at else 0)) if media else None,
             "servidor": {"visto": LISTA["visto"], "erro": LISTA["erro"], "velho": LISTA["velho"]}, "computadores": computadores(), "versao": VERSAO, "ultima": NOVA["versao"] or VERSAO, "versoes": {"instalada": VERSAO, "data": data_da_minha(), "ultima": NOVA["versao"], "data_ultima": NOVA["data"]}, "nova": dict(NOVA) if NOVA["versao"] and NOVA["versao"] != VERSAO else None, "atualizar": dict(ATUALIZAR), "sem_computadores": COMPS["velho"], "dupla": time.time() - COMPS["dupla"] < 120, "configurado": preenchido(), "livre": livre, "guardar_dias": CF.get("guardar_dias", 30), "sem_pasta": SEM_PASTA, "depois": [*(CF.get("depois") or {})], "pasta_depois": (CF.get("depois") or {}).get("pasta"), "pasta": PASTA, "windows": os.name == "nt"}
-CAMPOS = {"conta": ("email",), "email": ("servidor", "porta", "usuario", "remetente", "responder", "avisar", "capturas"), "": ("amostras", "clarear", "placa", "largura_maxima", "guardar_dias", "garantir_contratada", "atualizar_sozinho", "intervalo_atualizacao", "enviar_primeiras", "galeria_celular")}
+CAMPOS = {"conta": ("email",), "email": ("servidor", "porta", "usuario", "remetente", "responder", "avisar", "capturas"), "": ("amostras", "clarear", "placa", "largura_maxima", "guardar_dias", "garantir_contratada", "atualizar_sozinho", "intervalo_atualizacao", "enviar_primeiras", "galeria_celular", "galeria_dias")}
 def mostrar_config():
-    r = {"conta": {k: CF["conta"].get(k, "") for k in CAMPOS["conta"]}, "email": {k: CF["email"].get(k, "") for k in CAMPOS["email"]}, **{k: CF.get(k, {"guardar_dias": 30, "largura_maxima": 3840, "placa": "auto", "garantir_contratada": True, "atualizar_sozinho": False, "intervalo_atualizacao": 0, "enviar_primeiras": 3, "galeria_celular": True}.get(k, 0)) for k in CAMPOS[""]}}
+    r = {"conta": {k: CF["conta"].get(k, "") for k in CAMPOS["conta"]}, "email": {k: CF["email"].get(k, "") for k in CAMPOS["email"]}, **{k: CF.get(k, {"guardar_dias": 30, "largura_maxima": 3840, "placa": "auto", "garantir_contratada": True, "atualizar_sozinho": False, "intervalo_atualizacao": 0, "enviar_primeiras": 3, "galeria_celular": True, "galeria_dias": 30}.get(k, 0)) for k in CAMPOS[""]}}
     d = CF.get("depois") or {}
     if d.get("conta"): r["conta"] = {k: d["conta"].get(k, "") for k in CAMPOS["conta"]}
     r["versao"] = {"instalada": VERSAO, "data": data_da_minha(), "ultima": NOVA["versao"], "data_ultima": NOVA["data"], "consultado": NOVA["visto"] or None, "agora": time.time(), "erro": NOVA["erro"], "pedida": ATUALIZAR["pedida"]}
@@ -1059,7 +1071,7 @@ def guardar_config(m):
         if m[g].get("senha"): novo[g]["senha"] = str(m[g]["senha"])
     depois = {}  # o que atrapalharia o pedido em andamento espera ele terminar (aplicar_depois)
     if AGORA and novo["conta"] != CF["conta"] and CF["conta"].get("email"): depois["conta"] = novo["conta"]; novo["conta"] = dict(CF["conta"])
-    novo.update(amostras=int(num(m.get("amostras"), 0, 4096)), clarear=num(m.get("clarear"), -5, 5), placa="cpu" if m.get("placa") == "cpu" else "auto", largura_maxima=int(num(m.get("largura_maxima"), 640, 3840)), guardar_dias=int(num(m.get("guardar_dias"), 0, 3650)), garantir_contratada=bool(m.get("garantir_contratada", True)), atualizar_sozinho=bool(m.get("atualizar_sozinho", False)), intervalo_atualizacao=int(num(m.get("intervalo_atualizacao"), 0, 1440)), enviar_primeiras=int(num(m.get("enviar_primeiras"), 0, 24)), galeria_celular=bool(m.get("galeria_celular", True)));
+    novo.update(amostras=int(num(m.get("amostras"), 0, 4096)), clarear=num(m.get("clarear"), -5, 5), placa="cpu" if m.get("placa") == "cpu" else "auto", largura_maxima=int(num(m.get("largura_maxima"), 640, 3840)), guardar_dias=int(num(m.get("guardar_dias"), 0, 3650)), garantir_contratada=bool(m.get("garantir_contratada", True)), atualizar_sozinho=bool(m.get("atualizar_sozinho", False)), intervalo_atualizacao=int(num(m.get("intervalo_atualizacao"), 0, 1440)), enviar_primeiras=int(num(m.get("enviar_primeiras"), 0, 24)), galeria_celular=bool(m.get("galeria_celular", True)), galeria_dias=int(num(m.get("galeria_dias") or 30, 1, 365)));
     novo.pop("guardar", None); novo.pop("largura", None)
     if novo["atualizar_sozinho"] and not CF.get("atualizar_sozinho"): threading.Timer(5, lambda: ATUALIZAR.update(olhar=True)).start()  # ligada agora: consulta o site já, depois de gravar
     velhos = []
