@@ -81,7 +81,7 @@ export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => T
     const hear = (e: MessageEvent) => {
       const m = e.data as FromVisit; if (!frame.current || e.source !== frame.current.contentWindow || e.origin !== location.origin || m?.ifcTour !== 1) return;
       const r = cur.current; if (!r) return;
-      if (m.t === "oi" || m.t === "juntos" || m.t === "pose" || m.t === "fala") { onMeet.current(m); return; }
+      if (m.t === "oi" || m.t === "juntos" || m.t === "pose" || m.t === "fala" || m.t === "voz" || m.t === "sinal" || m.t === "som") { onMeet.current(m); return; }
       if (m.t === "compartilhar") { if (m.passo === "abrir") ar.current.share.open(); else tellShare(); return; }
       if (m.t === "imagens") {
         const say = ar.current.say; void answerPhotos(ar.current.photos, m, (x) => { if (cur.current?.id === r.id) post({ ifcTour: 1, t: "imagens", ...x }); }, (n, email) => say(`📷 Pedido de ${n} imagem(ns) recebido. Elas chegam em ${email}.`, "ok"), (n) => { unsent.tour = n; });
@@ -98,7 +98,7 @@ export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => T
     };
     window.addEventListener("message", hear); return () => window.removeEventListener("message", hear);
   }, [close]);
-  const view = run && <iframe key={run.id} ref={frame} className="tour-frame" title="Tour virtual" allow="fullscreen" src={new URL(`${ar.current.url ?? "ifc-visita-3d/"}?tour=${run.id}&dentro=1`, new URL(".", document.baseURI)).href}
+  const view = run && <iframe key={run.id} ref={frame} className="tour-frame" title="Tour virtual" allow="fullscreen; microphone; autoplay" src={new URL(`${ar.current.url ?? "ifc-visita-3d/"}?tour=${run.id}&dentro=1`, new URL(".", document.baseURI)).href}
     onLoad={(e) => { e.currentTarget.focus(); if (run.start) post({ ifcTour: 1, t: "seguir", on: follow.current }); }} />;
   return { run, cur, last, view, openMine, openShared, openDirect, rebind, part, show, setFollowing, close, quit, onLeft, onMeet, post };
 }

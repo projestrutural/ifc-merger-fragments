@@ -26,8 +26,8 @@ export async function findServer(): Promise<ServerInfo | null> {
 export interface Room { readyState: number; send(t: string): void; close(): void; onopen: (() => void) | null; onmessage: ((e: { data: string }) => void) | null; onclose: ((e: { code: number }) => void) | null }
 export const openRoom = (): Room => cloud!.room();
 /** The people of one share link, inside the Tour virtual. */
-export interface Meet { /** name, or the person to appear as, changed */ be(nome: string, who: string): void; pose(p: GuestPose | null, c?: CarPose[]): void; say(texto: string): void; close(): void }
-export interface MeetEvents { ligado(on: boolean): void; gente(l: Guest[]): void; pose(uid: string, p: GuestPose | null, c?: CarPose[]): void; fala(uid: string, nome: string, texto: string): void }
+export interface Meet { /** name, or the person to appear as, changed */ be(nome: string, who: string): void; pose(p: GuestPose | null, c?: CarPose[]): void; say(texto: string): void; close(): void; /** who this visitor is to the others */ readonly uid: string; voice(mic: 0 | 1 | 2): void; signal(to: string, d: string): void; sound(to: string[], b: Uint8Array): void }
+export interface MeetEvents { ligado(on: boolean): void; gente(l: Guest[]): void; pose(uid: string, p: GuestPose | null, c?: CarPose[]): void; fala(uid: string, nome: string, texto: string): void; sinal(uid: string, d: string): void; som(uid: string, para: string[], b: Uint8Array): void }
 export const canMeet = () => !!cloud;
 export const openMeet = (code: string, me: { nome: string; who: string }, on: MeetEvents): Meet | null => cloud?.meet(code, me, on) ?? null;
 

@@ -285,8 +285,8 @@ class CloudRoom implements Room {
 /** Everybody who opened the same link and is in the Tour virtual: "tour:<link>". Who is there comes from presence; positions and
  *  messages are only passed on, never stored. Drops reconnect by themselves. */
 class CloudMeet implements Meet {
-  private readonly uid = Math.random().toString(36).slice(2, 14); private ch?: RealtimeChannel; private on = false; private over = false; private tries = 0; private again = 0; private n = 1;
-  private at: GuestPose | null | undefined; private cars: CarPose[] | undefined; private due = false; private timer = 0; private last = 0; private known = ""; private readonly people = new Map<string, Guest>();
+  readonly uid = Math.random().toString(36).slice(2, 14); private ch?: RealtimeChannel; private on = false; private over = false; private tries = 0; private again = 0; private n = 1;
+  private at: GuestPose | null | undefined; private cars: CarPose[] | undefined; private due = false; private timer = 0; private last = 0; private known = ""; private readonly people = new Map<string, Guest>(); private mic: 0 | 1 | 2 = 0; private heard = 0;
   constructor(private sb: SupabaseClient, private token: () => Promise<string>, private code: string, private me: { nome: string; who: string }, private ev: MeetEvents) { void this.open(); window.addEventListener("online", this.now); document.addEventListener("visibilitychange", this.now); }
   private now = () => { if (this.over || this.ch || document.visibilityState !== "visible") return; clearTimeout(this.again); this.tries = 0; void this.open(); };
   private async open() {
@@ -294,7 +294,9 @@ class CloudMeet implements Meet {
       await this.sb.realtime.setAuth(await this.token()); await Promise.all(leaving); if (this.over || this.ch) return;
       const ch = (this.ch = this.sb.channel(`tour:${this.code}`, { config: { private: true, broadcast: { self: false }, presence: { key: this.uid } } }));
       ch.on("presence", { event: "sync" }, () => this.crowd()).on("broadcast", { event: "p" }, ({ payload: m }) => { if (typeof m?.u === "string" && m.u !== this.uid) this.ev.pose(m.u, isPose(m.p) ? m.p : null, isCars(m.c) ? m.c : undefined); })
-        .on("broadcast", { event: "f" }, ({ payload: m }) => { if (typeof m?.u !== "string" || m.u === this.uid || typeof m.t !== "string") return; this.ev.fala(m.u, this.people.get(m.u)?.nome ?? short(m.n), m.t.slice(0, 500)); });
+        .on("broadcast", { event: "f" }, ({ payload: m }) => { if (typeof m?.u !== "string" || m.u === this.uid || typeof m.t !== "string") return; this.ev.fala(m.u, this.people.get(m.u)?.nome ?? short(m.n), m.t.slice(0, 500)); })
+        .on("broadcast", { event: "s" }, ({ payload: m }) => { if (typeof m?.u === "string" && m.d === this.uid && typeof m.x === "string" && m.x.length < 20_000) this.ev.sinal(m.u, m.x); })
+        .on("broadcast", { event: "a" }, ({ payload: m }) => { this.heard = Date.now(); if (typeof m?.u !== "string" || m.u === this.uid || !Array.isArray(m.d) || typeof m.b !== "string" || m.b.length > 20_000) return; try { this.ev.som(m.u, m.d.filter((x: unknown) => typeof x === "string"), Uint8Array.from(atob(m.b), (c) => c.charCodeAt(0))); } catch { /* not a sound */ } });
       ch.subscribe((st) => { if (ch !== this.ch) return; if (st === "SUBSCRIBED") { this.tries = 0; this.on = true; this.ev.ligado(true); this.here(); this.touch(); } else this.drop(); });
     } catch { this.drop(); }
   }
@@ -302,18 +304,22 @@ class CloudMeet implements Meet {
     if (this.over) return; const ch = this.ch; this.ch = undefined; if (ch) leave(this.sb, ch); if (this.on) { this.on = false; this.ev.ligado(false); }
     clearTimeout(this.again); this.again = window.setTimeout(() => void this.open(), Math.min(20_000, 1000 * 2 ** this.tries++));
   }
-  private here() { if (this.on) void this.ch!.track({ nome: this.me.nome, who: this.me.who }); }
+  private here() { if (this.on) void this.ch!.track({ nome: this.me.nome, who: this.me.who, voz: this.mic }); }
   private crowd() {
-    if (!this.on) return; const st = this.ch!.presenceState<{ nome: string; who: string }>(), before = [...this.people.keys()]; this.people.clear();
-    for (const [uid, l] of Object.entries(st)) { const x = l[l.length - 1]; if (uid !== this.uid && x && uid.length < 40) this.people.set(uid, { uid, nome: short(x.nome), who: String(x.who ?? "").slice(0, 40) }); if (this.people.size >= 40) break; }
+    if (!this.on) return; const st = this.ch!.presenceState<{ nome: string; who: string; voz?: number }>(), before = [...this.people.keys()]; this.people.clear();
+    for (const [uid, l] of Object.entries(st)) { const x = l[l.length - 1]; if (uid !== this.uid && x && uid.length < 40) this.people.set(uid, { uid, nome: short(x.nome), who: String(x.who ?? "").slice(0, 40), ...(x.voz === 0 || x.voz === 1 || x.voz === 2 ? { voz: x.voz } : {}) }); if (this.people.size >= 40) break; }
     this.n = this.people.size + 1; const l = [...this.people.values()].sort((a, b) => (a.uid < b.uid ? -1 : 1)), k = JSON.stringify(l); if (k !== this.known) { this.known = k; this.ev.gente(l); }
     if (l.some((x) => !before.includes(x.uid))) setTimeout(() => this.touch(), 700); // who has just come learns where this one is
   }
   be(nome: string, who: string) { if (nome === this.me.nome && who === this.me.who) return; this.me = { nome, who }; this.here(); }
   pose(p: GuestPose | null, c?: CarPose[]) { this.at = p; this.cars = isCars(c) ? c : undefined; this.touch(); }
   /** 5 positions a second for two people, fewer with more of them: the free plan carries 100 messages a second, counting each one who receives. */
-  private touch() { this.due = true; if (this.timer || this.over) return; this.timer = window.setTimeout(() => { this.timer = 0; if (!this.due || !this.on || this.at === undefined || this.n < 2) return; this.due = false; this.last = Date.now(); void this.ch!.send({ type: "broadcast", event: "p", payload: { u: this.uid, p: this.at, ...(this.cars ? { c: this.cars } : {}) } }); }, Math.max(0, this.last + Math.max(200, this.n * this.n * 20) - Date.now())); }
+  private touch() { this.due = true; if (this.timer || this.over) return; this.timer = window.setTimeout(() => { this.timer = 0; if (!this.due || !this.on || this.at === undefined || this.n < 2) return; this.due = false; this.last = Date.now(); void this.ch!.send({ type: "broadcast", event: "p", payload: { u: this.uid, p: this.at, ...(this.cars ? { c: this.cars } : {}) } }); }, Math.max(0, this.last + Math.max(200, this.n * this.n * 20) * (Date.now() - this.heard < 3000 ? 2 : 1) - Date.now())); }
   say(texto: string) { if (this.on) void this.ch!.send({ type: "broadcast", event: "f", payload: { u: this.uid, n: this.me.nome, t: texto.slice(0, 500) } }); }
+  voice(mic: 0 | 1 | 2) { if (mic === this.mic) return; this.mic = mic; this.here(); }
+  signal(to: string, x: string) { if (this.on) void this.ch!.send({ type: "broadcast", event: "s", payload: { u: this.uid, d: to, x } }); }
+  /** Voice for those out of reach of a direct call. While it passes, positions go half as often: the two share the messages of the plan. */
+  sound(to: string[], b: Uint8Array) { if (!this.on) return; this.heard = Date.now(); void this.ch!.send({ type: "broadcast", event: "a", payload: { u: this.uid, d: to, b: btoa(String.fromCharCode(...b)) } }); }
   close() { if (this.over) return; this.over = true; clearTimeout(this.timer); clearTimeout(this.again); window.removeEventListener("online", this.now); document.removeEventListener("visibilitychange", this.now); if (this.ch) leave(this.sb, this.ch); this.ch = undefined; }
 }
 const short = (t: unknown) => String(t ?? "").trim().slice(0, 40) || "Visitante";

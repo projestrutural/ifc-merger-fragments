@@ -11,6 +11,8 @@ import type { Sketch } from "./sketch-types";
 export type FromVisit = { ifcTour: 1 } & ({ t: "inicio"; modelos: { n: number; layer: string; placement: TourPlacement }[] } | { t: "estado"; s: unknown } | { t: "sair" }
   // Together: the people of the same share link see each other and talk. `oi` = the visit is listening.
   | { t: "oi" } | { t: "juntos"; nome: string; who: string } | { t: "pose"; p: GuestPose | null; /** cars this person was the last to drive */ c?: CarPose[] } | { t: "fala"; texto: string }
+  // Voice (lib/visit/voice.ts): the microphone of this visitor (0 off, 1 near, 2 everybody), what two browsers say to call each other, and sound for those out of reach of a call.
+  | { t: "voz"; mic: 0 | 1 | 2 } | { t: "sinal"; para: string; d: string } | { t: "som"; para: string[]; b: Uint8Array }
   // Unreal Engine (Premium): `abrir` false = is it offered here?; true = the person wants it (the merger asks for the account and answers `pode`).
   | { t: "unreal"; abrir: boolean }
   // Pictures by e-mail (Premium). `ver`: is it offered?; `pedir`: account and permission; `enviar`: the scene with the chosen views.
@@ -24,7 +26,7 @@ export type FromVisit = { ifcTour: 1 } & ({ t: "inicio"; modelos: { n: number; l
   // `casar`: which of these views does the server already have, asked for by somebody else of the same link?; `guardadas`: pictures not sent yet.
   | { t: "imagens"; passo: "casar"; grupo: string; det: ViewKey[]; larguras?: number[] } | { t: "imagens"; passo: "guardadas"; n: number } | { t: "imagens"; passo: "falhou"; erro: string } | { t: "imagens"; passo: "preparo"; /** of the scene, 0 to 100 */ pct: number });
 export type ToVisit = { ifcTour: 1 } & ({ t: "conta"; /** signed in as */ email: string | null; /** the page has something to show: it goes over the tour */ aberta: boolean } | { t: "seguir"; on: boolean } | { t: "estado"; s: unknown }
-  | { t: "juntos"; /** opened by a link, with a server that joins people */ pode: boolean; ligado: boolean } | { t: "gente"; lista: Guest[] } | { t: "pose"; uid: string; p: GuestPose | null; c?: CarPose[] } | { t: "fala"; uid: string; nome: string; texto: string }
+  | { t: "juntos"; /** opened by a link, with a server that joins people */ pode: boolean; ligado: boolean; /** who this visitor is to the others */ eu?: string } | { t: "gente"; lista: Guest[] } | { t: "pose"; uid: string; p: GuestPose | null; c?: CarPose[] } | { t: "fala"; uid: string; nome: string; texto: string } | { t: "sinal"; uid: string; d: string } | { t: "som"; uid: string; para: string[]; b: Uint8Array }
   | { t: "onibus"; /** signed in as; null = nobody */ conta?: string | null; /** whoever is here gives this presentation */ apresenta?: boolean; salvo?: Brand | null; /** the server has an AI that draws */ ia?: boolean; /** drawings by AI left in 30 days; null = no limit */ restam?: number | null; /** answer to `gerar` */ desenho?: string; /** what failed */ erro?: string; de?: "gerar" | "guardar" | "entrar" }
   | { t: "compartilhar"; mostra: boolean; /** this tour came by this link: it is the one to pass on */ link?: string }
   | { t: "unreal"; mostra: boolean; /** address of the engine, when it is installed */ motor: string | null; /** only in the answer to `abrir` */ pode?: boolean }
@@ -38,7 +40,7 @@ export interface ViewKey { p: [number, number, number]; giro: number; olhar: num
 /** `grupo`: the finishes in use; `sem`: views sent without the model. */
 export interface SameViews { grupo: string; det: ViewKey[]; sem: boolean[] }
 /** Somebody else in the same visit; `who` = the person chosen to appear as. */
-export interface Guest { uid: string; nome: string; who: string }
+export interface Guest { uid: string; nome: string; who: string; /** microphone; absent = an older version, without voice */ voz?: 0 | 1 | 2 }
 /** Feet in metres in IFC axes, where the view points and, when seated, the height of the seat. */
 export type GuestPose = [x: number, y: number, z: number, yaw: number, seat?: number];
 /** A car, told apart by where the model has it (plan, metres in IFC axes): where it is now, where it points, and whether this person is at the wheel (1, or 1.5 while blowing the horn) or in it as a passenger (2 = beside the driver, 3 and on = behind). */
