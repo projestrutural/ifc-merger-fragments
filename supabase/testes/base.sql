@@ -351,6 +351,13 @@ do $$ declare r jsonb; begin
 select teste.nega('select public.links_compartilhados()', 'PT403', 'só a equipe vê a lista de links');
 select teste.sou('pc@e'); select teste.ok(exists (select 1 from jsonb_array_elements(public.premium_contas()->'links') x where x->>'titulo' = 'Validade' and x->>'email' = 'outra@e'), 'a Central vê os links e de quem são');
 select teste.sou('ana@e'); select teste.ok(exists (select 1 from jsonb_array_elements(public.links_compartilhados()) x where x->>'titulo' = 'Validade' and (x->>'expira')::timestamptz > now() + interval '6 days'), 'a equipe vê os links com a validade');
+-- equipe pelo domínio (base_23)
+reset role; insert into auth.users (email) values ('novo@projestrutural.com.br'), ('fora@outro.com.br');
+select teste.ok(not exists (select 1 from merger.equipe e join auth.users u on u.id = e.uid where u.email = 'novo@projestrutural.com.br'), 'sem confirmar o e-mail, não entra na equipe');
+update auth.users set email_confirmed_at = now() where email in ('novo@projestrutural.com.br', 'fora@outro.com.br');
+select teste.ok(exists (select 1 from merger.equipe e join auth.users u on u.id = e.uid where u.email = 'novo@projestrutural.com.br'), 'e-mail do domínio confirmado entra na equipe');
+select teste.ok(not exists (select 1 from merger.equipe e join auth.users u on u.id = e.uid where u.email = 'fora@outro.com.br'), 'outro domínio não entra');
+delete from auth.users where email in ('novo@projestrutural.com.br', 'fora@outro.com.br'); set role authenticated;
 -- estender o link (base_22)
 select teste.sou('pc@e');
 do $$ declare c text; antes timestamptz; r jsonb; begin
