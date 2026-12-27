@@ -676,6 +676,7 @@ def renderizar(p, cena, d, largura, so=None, nomes=None, perguntar=None, pronta=
     saida = local(p["id"]) if perguntar else d; feitas = []
     cmd = rodar("render.py", cena, saida, ARQ, str(largura), *([",".join(map(str, so))] if so else []))
     if not (ambiente or {}).get("IMAGENS_ORDEM"): ficha(p["id"], feita=int(largura))
+    if ATUALIZAR.get("ja"): raise ParaAtualizar()
     if AGORA["parar"]: raise Cancelado()
     limite = time.time() + float(CF.get("limite_minutos", 330)) * 60; t = [time.time(), False]; ult = []
     with open(os.path.join(saida, "registro.txt"), "w", encoding="utf-8") as reg:
@@ -699,6 +700,7 @@ def renderizar(p, cena, d, largura, so=None, nomes=None, perguntar=None, pronta=
         finally:
             relogio.cancel(); PROCESSO = None
             if q.poll() is None: q.kill()
+    if ATUALIZAR.get("ja"): raise ParaAtualizar()  # "Atualizar agora" parou o Blender no meio da imagem
     if AGORA["parar"]: raise Cancelado()
     if r or any(not os.path.exists(os.path.join(d, f"imagem-{k}.jpg")) for k in (feitas if perguntar else so or range(1, int(p["vistas"]) + 1))): raise RuntimeError(("passou do tempo limite" if time.time() >= limite else "o Blender não terminou: " + " | ".join(ult))[-400:])
 def esperar_ajuda(p, n, cena, d, largura):
@@ -779,6 +781,7 @@ def ajudar(n):
         renderizar(p, cena, pasta(p["id"]), largura_de(p), list(range(k0, 0, -1)), perguntar=pergunta, pronta=pronta, ambiente=amb)
         anotar("aviso", f"Ajuda terminada: {sum(minhas.values())} imagem(ns) para o pedido de {p.get('dono') or 'outro computador'}", p)
     except Cancelado: anotar("aviso", "Ajuda interrompida", p)
+    except ParaAtualizar: anotar("aviso", "Ajuda interrompida para a Central se atualizar", p)
     except Exception as e: anotar("falha", f"A ajuda falhou: {e}", p)
     finally:
         for k, ok in minhas.items():
@@ -1006,8 +1009,8 @@ def tentar_atualizar():
     """Na hora certa: sem pedido em andamento e sem ninguém trocando a pasta."""
     if not ATUALIZAR["pedida"] or AGORA: return
     with MUDANDO:
-        try: atualizar(); ATUALIZAR["pedida"] = False
-        except Exception as e: ATUALIZAR.update(pedida=False, erro=str(e)[:300], falhou=NOVA["versao"]); anotar("aviso", f"A atualização não deu certo: {e}")  # a automática não insiste na mesma versão
+        try: atualizar(); ATUALIZAR.update(pedida=False, ja=False)
+        except Exception as e: ATUALIZAR.update(pedida=False, ja=False, erro=str(e)[:300], falhou=NOVA["versao"]); anotar("aviso", f"A atualização não deu certo: {e}")  # a automática não insiste na mesma versão
 def intervalo_versao():
     """Segundos entre uma consulta e outra: o que estiver nas Configurações ou, em "Automático", a cada 10 minutos até 05/01/2027 (15h41 em Brasília) e depois a cada hora."""
     m = float(CF.get("intervalo_atualizacao") or 0)
@@ -1158,6 +1161,10 @@ def agir(m):
         if NOVA["erro"] and not NOVA["versao"]: raise ValueError(f"O site não respondeu: {NOVA['erro']}")
     elif a == "atualizar":  # agora, ou assim que a imagem em cálculo terminar (o pedido volta para a fila)
         ATUALIZAR.update(pedida=True, erro=""); ACORDA.set()
+        if AGORA and AGORA.get("etapa") != "enviando":  # clicado: não espera a imagem terminar; o Blender para já e o pedido volta para a fila (as prontas são aproveitadas)
+            ATUALIZAR["ja"] = True; q = PROCESSO
+            if q: q.kill()
+            anotar("aviso", "Atualizar agora: parando a imagem em cálculo")
         if not AGORA: threading.Thread(target=tentar_atualizar, daemon=True).start()
     elif a == "abrir_pasta":
         d = pasta(id_) if id_ else PASTA
