@@ -19,6 +19,7 @@ export function placementOrigin(p: Placement): { x: number; y: number; z: number
   return { x: cx + p.dx - (cx * c - cy * s), y: cy + p.dy - (cx * s + cy * c), z: p.dz ?? 0 };
 }
 
+import { between, convertUnits, unitsOf } from "./ifc-units";
 import { writeTextures, type TexIfc } from "./texture-ifc";
 
 export interface MergeInput {
@@ -217,13 +218,6 @@ function fmt(n: number): string {
   return s.includes(".") ? s : `${s}.`;
 }
 
-function scalePoint(e: Entity, factor: number): Entity {
-  const inner = /^\s*\(([^)]*)\)\s*$/.exec(e.args);
-  if (!inner?.[1]) return e;
-  const coords = inner[1].split(",").map((c) => fmt(Number(c) * factor));
-  return { ...e, args: `(${coords.join(",")})` };
-}
-
 /** Wraps every root IfcLocalPlacement in a new one carrying dx, dy (model units) and angle. */
 function applyPlacement(entities: Entity[], p: Placement, unitFactor: number, nextId: () => number, log: (m: string) => void, name: string) {
   if (!p.dx && !p.dy && !p.dz && !p.angle) return;
@@ -244,6 +238,10 @@ function applyPlacement(entities: Entity[], p: Placement, unitFactor: number, ne
       e.args = a.join(",");
       wrapped++;
     }
+  }
+  const shapes = new Set<number>(); for (const e of entities) if (e.type === "IFCPRODUCTDEFINITIONSHAPE") shapes.add(e.id);
+  for (const e of entities) { // drawn straight in the origin of the file, without a placement
+    if (!/,\s*\$\s*,\s*#/.test(e.args)) continue; const a = splitTopArgs(e.args); if (a[5] !== "$" || !a[6]?.startsWith("#") || !shapes.has(Number(a[6].slice(1)))) continue; a[5] = `#${lp.id}`; e.args = a.join(","); wrapped++;
   }
   entities.push(pt, z, x, ax, lp);
   log(`   📐 Reposicionado: DX=${p.dx} m, DY=${p.dy} m, DZ=${p.dz ?? 0} m, ângulo=${p.angle}° em torno de (${p.cx ?? 0}, ${p.cy ?? 0}) (${wrapped} posicionamento(s) raiz)`);
@@ -268,7 +266,7 @@ export function mergeIfc(inputs: MergeInput[], geo?: GeoRef): MergeResult {
   const first = parsed[0];
   if (!first) throw new Error("Nenhum arquivo.");
   const base = first.file;
-  const baseFactor = lengthUnitFactor(base);
+  const baseFactor = lengthUnitFactor(base), baseUnits = { ...unitsOf(base.entities, splitTopArgs), L: baseFactor };
   log(`📄 Base: ${first.input.name} — ${base.entities.length} entidades, ${base.schema || "schema ?"}, unidade ${baseFactor} m`);
 
   const baseProject = base.entities.find((e) => e.type === "IFCPROJECT");
@@ -305,10 +303,7 @@ export function mergeIfc(inputs: MergeInput[], geo?: GeoRef): MergeResult {
     const map = (id: number) => (srcProject && id === srcProject.id ? baseProject.id : id + offset);
 
     const srcFactor = lengthUnitFactor(file);
-    const conv = srcFactor / baseFactor;
-    const scale = Math.abs(conv - 1) > 1e-9;
-    if (scale) log(`   ⚠️ Unidades divergentes (${srcFactor} m). Convertendo pontos por fator ${conv.toFixed(6)}`);
-    else log("   ✅ Unidades compatíveis com o arquivo base");
+    const units = between({ ...unitsOf(file.entities, splitTopArgs), L: srcFactor }, baseUnits);
 
     const srcContexts = srcProject ? (splitTopArgs(srcProject.args)[7] ?? "").match(/#\d+/g) ?? [] : [];
     const baseOut = out.find((e) => e.id === baseProject.id);
@@ -323,9 +318,8 @@ export function mergeIfc(inputs: MergeInput[], geo?: GeoRef): MergeResult {
     let conflicts = 0;
     for (const src of file.entities) {
       if (src.type === "IFCPROJECT" || src.id === srcUnitAssign) continue;
-      let e: Entity = { id: src.id + offset, type: src.type, args: remapRefs(src.args, map) };
+      const e: Entity = { id: src.id + offset, type: src.type, args: remapRefs(src.args, map) };
       fixEnums(e);
-      if (scale && e.type === "IFCCARTESIANPOINT") e = scalePoint(e, conv);
       const a = splitTopArgs(e.args);
       const g = GUID_RE.exec(a[0] ?? "");
       if (g?.[1]) {
@@ -340,6 +334,10 @@ export function mergeIfc(inputs: MergeInput[], geo?: GeoRef): MergeResult {
     }
     maxId = Math.max(maxId, offset + file.entities.reduce((m, e) => Math.max(m, e.id), 0));
     log(conflicts ? `   🔧 ${conflicts} GUID(s) duplicado(s) renomeado(s)` : "   ✅ Nenhum conflito de GUID");
+    if (Object.keys(units).length) {
+      const n = convertUnits(added, units, file.schema, splitTopArgs, mapOutsideStrings, fmt), say = { L: "comprimento", A: "área", V: "volume", P: "ângulo", M: "massa" };
+      log(`   📏 Unidades convertidas para as da base (${Object.entries(units).map(([k, v]) => `${say[k as keyof typeof say]} × ${Number(v!.toPrecision(6))}`).join(", ")}) em ${n} entidades`);
+    } else log("   ✅ Unidades iguais às do arquivo base");
     applyPlacement(added, input.placement, baseFactor, nextId, log, input.name);
     for (const e of added) out.push(e);
     log(`   ✅ ${added.length} entidades adicionadas`);

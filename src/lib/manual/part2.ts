@@ -56,7 +56,7 @@ export const PART2: Chapter[] = [
         list(
           "aplica a posição de cada modelo (DX, DY, DZ, ângulo e centro);",
           "deixa de fora os elementos desligados e tudo o que só eles usavam;",
-          "converte as unidades de comprimento dos modelos para a unidade da base;",
+          "converte as unidades dos modelos (comprimento, área, volume e ângulo) para as da base: pode misturar arquivos em metros, centímetros e milímetros;",
           "renomeia identificadores (GUID) repetidos e corrige enumerações vazias, que fazem outros programas recusarem o arquivo;",
           "grava a localização da obra, se ela foi definida.",
         ),
