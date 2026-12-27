@@ -6,6 +6,7 @@ import type { FromVisit, SharePack, ToVisit } from "./lib/tour-link";
 import { ServerProvider, useServer } from "./server/context";
 import { dropLink, linkOfTour } from "./server/make-link";
 import ShareDialog from "./server/ShareDialog";
+import { answerBus, type BusGate } from "./server/bus";
 import { usePhotos } from "./server/usePhotos";
 import { answerPhotos } from "./server/useTour";
 import "./styles.css";
@@ -15,18 +16,20 @@ type Say<T> = T extends unknown ? Omit<T, "ifcTour"> : never;
 const post = (m: Say<ToVisit>) => window.parent.postMessage({ ifcTour: 1, ...m }, location.origin);
 
 function Account() {
-  const { info, ready, open, signIn, leave, team } = useServer(), [pack, setPack] = useState<SharePack | null>(null), photos = usePhotos(null, null, () => undefined), user = photos.user();
+  const { info, ready, open, signIn, leave, team, account } = useServer(), [pack, setPack] = useState<SharePack | null>(null), photos = usePhotos(null, null, () => undefined), user = photos.user();
   const tell = () => { if (ready && info) { post({ t: "conta", email: info.email ?? null, aberta: open || !!pack }); post({ t: "compartilhar", mostra: true }); } }; // without a server there is no account to offer
-  const cur = useRef({ photos, signIn, leave, tell }); cur.current = { photos, signIn, leave, tell };
+  const now = useRef(info); now.current = info; const bus: BusGate = { user: () => now.current?.email ?? null, presents: () => false, enter: account }, cur = useRef({ photos, signIn, leave, tell, bus }); cur.current = { photos, signIn, leave, tell, bus };
   useEffect(() => {
     if (!ready || !info) return; tell();
     post({ t: "imagens", mostra: photos.offered(), ...(user ? { conta: user } : {}) });
   }, [ready, info, open, user, !!pack]); // eslint-disable-line react-hooks/exhaustive-deps
+  const me = info?.email ?? null; useEffect(() => { if (ready && info) void answerBus(cur.current.bus, { t: "onibus", passo: "ver" }, (x) => post({ t: "onibus", ...x })); }, [ready, !!info, me]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const hear = (e: MessageEvent) => {
       const m = e.data as FromVisit, c = cur.current; if (window.parent === window || e.source !== window.parent || e.origin !== location.origin || m?.ifcTour !== 1) return;
       if (m.t === "conta") { if (m.passo === "entrar") c.signIn(); else void c.leave(); }
       else if (m.t === "compartilhar") { if (m.passo === "abrir") setPack(m.pacote ?? null); else c.tell(); }
+      else if (m.t === "onibus") { if (now.current) void answerBus(c.bus, m, (x) => post({ t: "onibus", ...x })); }
       else if (m.t === "imagens") { if (m.passo === "ver") c.tell(); void answerPhotos(c.photos, m, (x) => post({ t: "imagens", ...x }), () => undefined, () => undefined); }
     };
     window.addEventListener("message", hear); return () => window.removeEventListener("message", hear);

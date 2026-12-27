@@ -17,15 +17,20 @@ export type FromVisit = { ifcTour: 1 } & ({ t: "inicio"; modelos: { n: number; l
   | { t: "imagens"; passo: "ver" | "pedir" } | { t: "imagens"; passo: "enviar"; cena: Blob; vistas: number; titulo: string; /** where the views are, and which came without the model because their picture exists */ iguais?: SameViews; /** resolution chosen for each picture (width of the 16:9 picture; 5120 = SUPERWIDE) */ larguras?: number[] }
   // A link to this tour. `ver`: can it be shared?; `abrir`: opens the window of the merger; the tour opened by itself sends what goes in the link.
   | { t: "compartilhar"; passo: "ver" | "abrir"; pacote?: SharePack }
+  // The small bus with the brand of who presents. `ver`: what this account keeps; `entrar`: signs in; `gerar`: a drawing by AI; `guardar`: keeps the logo and the whole image; `apagar`: forgets them.
+  | { t: "onibus"; passo: "ver" | "entrar" | "apagar" } | { t: "onibus"; passo: "gerar"; /** data:image/… of the logo over a plain colour */ logo: string; cores: string[]; ideia?: string } | { t: "onibus"; passo: "guardar"; logo: Blob; pintura: Blob; cores: string[]; ia: boolean }
   // The account, for the tour opened by itself: there the merger is only a page with the account in it (conta.html).
   | { t: "conta"; passo: "entrar" | "sair" }
   // `casar`: which of these views does the server already have, asked for by somebody else of the same link?; `guardadas`: pictures not sent yet.
   | { t: "imagens"; passo: "casar"; grupo: string; det: ViewKey[]; larguras?: number[] } | { t: "imagens"; passo: "guardadas"; n: number } | { t: "imagens"; passo: "falhou"; erro: string } | { t: "imagens"; passo: "preparo"; /** of the scene, 0 to 100 */ pct: number });
 export type ToVisit = { ifcTour: 1 } & ({ t: "conta"; /** signed in as */ email: string | null; /** the page has something to show: it goes over the tour */ aberta: boolean } | { t: "seguir"; on: boolean } | { t: "estado"; s: unknown }
   | { t: "juntos"; /** opened by a link, with a server that joins people */ pode: boolean; ligado: boolean } | { t: "gente"; lista: Guest[] } | { t: "pose"; uid: string; p: GuestPose | null; c?: CarPose[] } | { t: "fala"; uid: string; nome: string; texto: string }
+  | { t: "onibus"; /** signed in as; null = nobody */ conta?: string | null; /** whoever is here gives this presentation */ apresenta?: boolean; salvo?: Brand | null; /** the server has an AI that draws */ ia?: boolean; /** drawings by AI left in 30 days; null = no limit */ restam?: number | null; /** answer to `gerar` */ desenho?: string; /** what failed */ erro?: string; de?: "gerar" | "guardar" | "entrar" }
   | { t: "compartilhar"; mostra: boolean; /** this tour came by this link: it is the one to pass on */ link?: string }
   | { t: "unreal"; mostra: boolean; /** address of the engine, when it is installed */ motor: string | null; /** only in the answer to `abrir` */ pode?: boolean }
   | { t: "imagens"; /** offered here */ mostra?: boolean; /** with `mostra`: already signed in as */ conta?: string; /** answer to `pedir`, with where the pictures will go */ pode?: boolean; email?: string; /** width of the pictures of this account, in pixels */ largura?: number; /** address of the service that makes them */ servico?: string; /** answer to `casar`; null = no use here */ casadas?: boolean[] | null; /** somebody clicked on leaving, in the bar of the merger: the visit asks about the pictures not sent */ sair?: boolean; /** open the list of pictures */ abrir?: boolean; /** with `mostra`: watching a presentation. The pictures of who presents come too, and only photos taken by hand are kept here */ assistindo?: boolean; /** with `pode`: how many people of the presentation also receive them */ publico?: number; /** how many requests were made and how many are left; comes after `ver` and `pedir` */ envios?: Quota; /** sending: percentage; 101 = received */ envio?: number; erro?: string });
+/** What an account keeps for the small bus: addresses of the logo and of the image that covers it, which anybody who has them can open. */
+export interface Brand { logo: string; pintura: string; cores: string[]; /** drawn by AI */ ia: boolean }
 /** Requests of pictures in the 30 days now running, which start with the first one. `limite` null = no limit; `andamento`: how many are still on their way; `volta`: the moment the whole limit is given back (s since 1970); null before the first one. */
 export interface Quota { usados: number; limite: number | null; andamento: number; volta?: number | null }
 /** Where a view is, in metres from the shared origin: two people of the same link who keep the same view get the same picture. `mao`: framed by hand. */
@@ -37,7 +42,7 @@ export interface Guest { uid: string; nome: string; who: string }
 /** Feet in metres in IFC axes, where the view points and, when seated, the height of the seat. */
 export type GuestPose = [x: number, y: number, z: number, yaw: number, seat?: number];
 /** A car, told apart by where the model has it (plan, metres in IFC axes): where it is now, where it points, and whether this person is at the wheel (1) or in it as a passenger (2 = beside the driver, 3 and on = behind). */
-export type CarPose = [homeX: number, homeY: number, x: number, y: number, z: number, yaw: number, inside: number];
+export type CarPose = [homeX: number, homeY: number, x: number, y: number, z: number, yaw: number, inside: number, /** address of the image that covers it */ arte?: string];
 
 /** Raised when a package can no longer be read by an older visit. New optional fields do not raise it. */
 export const TOUR_VERSION = 1;

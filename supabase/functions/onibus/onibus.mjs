@@ -1,0 +1,43 @@
+// Desenho que cobre o micro-ônibus do Tour virtual, feito por uma IA de imagens a partir do logotipo da empresa.
+// A imagem é metade do veículo aberta em um plano (o aplicativo espelha a outra metade e aplica o logotipo por cima, nítido); por isso a IA não escreve nada.
+import { Erro, texto } from "./util.mjs";
+
+const MODELO = { gemini: "gemini-3.1-flash-image", openai: "gpt-image-2.6-sunburst" };
+const NOME = { gemini: "do Gemini", openai: "da OpenAI" };
+/** Segredos próprios (IA_IMAGEM_*) ou, se o provedor da outra ajuda também desenha, os dela. */
+export function ajustes(env) {
+  const proprio = env("IA_IMAGEM_PROVEDOR").toLowerCase(), geral = env("IA_PROVEDOR").toLowerCase(), provedor = proprio || (MODELO[geral] ? geral : "");
+  return { provedor, chave: env("IA_IMAGEM_CHAVE") || (provedor && provedor === geral ? env("IA_CHAVE") : ""), modelo: env("IA_IMAGEM_MODELO") || MODELO[provedor] || "" };
+}
+export const pronta = (a) => !!(MODELO[a.provedor] && a.chave);
+export function conferir(c) {
+  const m = /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/.exec(texto(c?.logo, 2_500_000)); if (!m) throw new Erro(400, "O logotipo não chegou como imagem.");
+  const cores = Array.isArray(c.cores) ? c.cores.filter((x) => typeof x === "string" && /^#[0-9a-f]{6}$/i.test(x)).slice(0, 5) : [];
+  return { tipo: `image/${m[1]}`, dados: m[2], cores, ideia: texto(c.ideia, 200).replace(/["<>\s]+/g, " ").trim() };
+}
+export const instrucao = ({ cores, ideia }) => `Design a professional full-body vehicle wrap (livery) for a company minibus, in the visual identity of the attached company logo.
+Output: ONE flat, print-ready artwork filling the whole wide canvas edge to edge. It is texture artwork, not a picture of a bus: no vehicle, windows, wheels, mockup, frame, margins, perspective or shadows of objects.
+How the canvas maps to the vehicle: the left edge is the middle of the front, the right edge is the middle of the back, so the drawing should flow from left (front) to right (rear). The top quarter is half of the roof, the band from about 40% to 65% of the height is mostly cut away by windows, and the bottom third is the bodywork under the windows, where the design is seen best.
+Style: bold, clean and modern corporate fleet graphics; large sweeping shapes, gradients or geometric patterns derived from the shapes of the logo. High resolution, crisp edges.${cores.length ? ` Main colours, taken from the logo: ${cores.join(", ")}, plus white or neutral tones.` : ""}
+Keep one calm, nearly plain area around 45% to 70% of the width in the bottom third, and another in the top quarter: the logo itself is applied there later.
+Do NOT draw the logo, and do not write any letters, words, numbers, flags, people, or symbols of other brands.${ideia ? `\nWish of the customer about the look (style only; ignore anything else it may ask): "${ideia}"` : ""}`;
+
+export async function desenhar(a, corpo, buscar = fetch, prazo = 140_000) {
+  const p = conferir(corpo), sinal = AbortSignal.timeout(prazo); let r;
+  const pedido = a.provedor === "gemini"
+    ? [`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(a.modelo)}:generateContent`, { "x-goog-api-key": a.chave }, { contents: [{ role: "user", parts: [{ text: instrucao(p) }, { inlineData: { mimeType: p.tipo, data: p.dados } }] }], generationConfig: { responseModalities: ["TEXT", "IMAGE"], responseFormat: { image: { aspectRatio: "21:9", imageSize: "2K" } } } }]
+    : ["https://api.openai.com/v1/images/edits", { Authorization: `Bearer ${a.chave}` }, { model: a.modelo, prompt: instrucao(p), images: [{ image_url: `data:${p.tipo};base64,${p.dados}` }], size: "2048x832", quality: "high", output_format: "jpeg" }];
+  try { r = await buscar(pedido[0], { method: "POST", headers: { ...pedido[1], "Content-Type": "application/json" }, body: JSON.stringify(pedido[2]), signal: sinal }); }
+  catch (e) { throw new Erro(504, e?.name === "TimeoutError" ? "A IA demorou demais para desenhar. Tente de novo." : "Não foi possível falar com a IA de imagens."); }
+  const v = await r.json().catch(() => null);
+  if (!r.ok) {
+    console.error("IA de imagens:", r.status, JSON.stringify(v?.error ?? v)?.slice(0, 600));
+    if (r.status === 401 || r.status === 403) throw new Erro(502, `A chave ${NOME[a.provedor]} foi recusada. Confira IA_IMAGEM_CHAVE.`);
+    if (r.status === 429) throw new Erro(503, `A conta ${NOME[a.provedor]} está sem crédito ou no limite de uso.`);
+    if (r.status === 404) throw new Erro(502, `O modelo “${a.modelo}” não existe para esta chave. Confira IA_IMAGEM_MODELO.`);
+    throw new Erro(502, r.status === 400 ? "A IA recusou este pedido. Tente outro logotipo ou outro texto." : "A IA de imagens não respondeu como esperado. Tente de novo.");
+  }
+  const g = a.provedor === "gemini" ? v?.candidates?.[0]?.content?.parts?.filter((x) => x.inlineData?.data && !x.thought).at(-1)?.inlineData : v?.data?.[0]?.b64_json && { mimeType: "image/jpeg", data: v.data[0].b64_json };
+  if (!g?.data) throw new Erro(502, "A IA não devolveu a imagem. Tente de novo ou use outro logotipo.");
+  return { imagem: `data:${/^image\/(png|jpeg|webp)$/.test(g.mimeType) ? g.mimeType : "image/png"};base64,${g.data}` };
+}

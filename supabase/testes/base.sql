@@ -368,6 +368,24 @@ select teste.nega(format('select public.partes_imagens(%L)', teste.g('r5')), 'PT
 select teste.ok(not public.refazer_imagens(teste.g('r5')), 'quem ainda o calculava não o devolve à fila');
 reset role; update merger.computadores set andamento = '{}' where uid = (select id from auth.users where email = 'pc@e'); set role authenticated; select teste.sou('pc@e');
 select teste.ok(public.refazer_imagens(teste.g('r5')), 'Tentar de novo, no painel, continua valendo');
+-- a marca do micro-ônibus (base_25)
+select teste.sou('v1'); select teste.nega('select public.meu_onibus()', 'PT403', 'visitante sem conta não guarda logotipo');
+select teste.sou('outra@e'); select teste.ok(public.meu_onibus() = '{"salvo": null, "restam": 10}', 'conta sem logotipo, com os desenhos do mês');
+do $$ declare p text := public.preparar_onibus()->>'pasta'; r jsonb; begin perform teste.s('onibus', p);
+  perform teste.nega(format('select public.guardar_onibus(%L, %L, array[''#aabbcc''], true)', p || '/a-l.png', p || '/a-p.jpg'), 'PT409', 'sem as imagens, não guarda');
+  insert into storage.objects (bucket_id, name) values ('onibus', p || '/a-l.png'), ('onibus', p || '/a-p.jpg');
+  perform teste.nega(format('select public.guardar_onibus(%L, %L, array[''red''], true)', p || '/a-l.png', p || '/a-p.jpg'), 'PT400', 'cor inválida');
+  r := public.guardar_onibus(p || '/a-l.png', p || '/a-p.jpg', array['#aabbcc'], true); perform teste.ok(r->'salvo'->>'pintura' = p || '/a-p.jpg' and public.meu_onibus() = r, 'o logotipo fica guardado para as próximas visitas');
+  begin insert into storage.objects (bucket_id, name) values ('onibus', p || '/../x.svg'); raise exception 'FALHOU: aceitou outro tipo de arquivo'; exception when insufficient_privilege then perform teste.ok(true, 'só PNG e JPG na pasta da conta'); end;
+  begin for k in 1..20 loop insert into storage.objects (bucket_id, name) values ('onibus', p || '/b' || k || '.jpg'); end loop; raise exception 'FALHOU: pasta sem limite'; exception when insufficient_privilege then perform teste.ok(true, 'a pasta da conta tem limite de arquivos'); end; end $$;
+do $$ begin for k in 1..10 loop perform public.vez_do_onibus(); end loop; end $$;
+select teste.nega('select public.vez_do_onibus()', 'PT429', 'limite de desenhos com IA por conta'); select teste.ok((public.meu_onibus()->>'restam')::int = 0, 'e o aplicativo sabe que acabou');
+select teste.sou('ana@e'); select teste.ok(public.meu_onibus() = '{"salvo": null, "restam": null}', 'cada conta tem a sua; a equipe não tem limite por conta');
+do $$ begin perform public.preparar_onibus(); begin insert into storage.objects (bucket_id, name) values ('onibus', teste.g('onibus') || '/x.jpg'); raise exception 'FALHOU: enviou para a pasta de outra conta'; exception when insufficient_privilege then perform teste.ok(true, 'ninguém envia para a pasta de outra conta'); end; end $$;
+select teste.nega(format('select public.guardar_onibus(%L, %L, null, false)', teste.g('onibus') || '/a-l.png', teste.g('onibus') || '/a-p.jpg'), 'PT400', 'nem usa as imagens dela');
+select teste.ok((select count(*) from storage.objects where bucket_id = 'onibus') = 0, 'nem lista os arquivos dela');
+reset role; insert into merger.uso_onibus select id from auth.users, generate_series(1, 60) where email = 'outra@e'; set role authenticated; select teste.sou('ana@e'); select teste.nega('select public.vez_do_onibus()', 'PT429', 'limite do dia vale para todos'); select teste.nega('select * from merger.onibus', '42501', 'a tabela é fechada');
+select teste.sou('outra@e'); select teste.ok(jsonb_array_length(public.apagar_onibus()) = 2 and public.meu_onibus()->'salvo' = 'null', 'esquecer a marca devolve os arquivos para apagar'); reset role; delete from storage.objects where bucket_id = 'onibus'; delete from merger.uso_onibus; set role authenticated;
 -- equipe pelo domínio (base_23)
 reset role; insert into auth.users (email) values ('novo@projestrutural.com.br'), ('fora@outro.com.br');
 select teste.ok(not exists (select 1 from merger.equipe e join auth.users u on u.id = e.uid where u.email = 'novo@projestrutural.com.br'), 'sem confirmar o e-mail, não entra na equipe');

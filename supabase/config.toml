@@ -6,3 +6,6 @@ enable_anonymous_sign_ins = true
 # A própria função confere a conta, no banco.
 [functions.ia]
 verify_jwt = false
+
+[functions.onibus]
+verify_jwt = false

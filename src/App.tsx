@@ -154,7 +154,7 @@ export default function App() {
   const [sheet, setSheet] = useState(() => !matchMedia("(max-width: 767px)").matches);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const inShare = useRef(new URLSearchParams(location.search).has("v"));
-  const [shareOpen, setShareOpen] = useState(false), [sendLink, setSendLink] = useState<{ bytes: Uint8Array; name: string } | null>(null), srvInfo = useServer().info;
+  const [shareOpen, setShareOpen] = useState(false), [sendLink, setSendLink] = useState<{ bytes: Uint8Array; name: string } | null>(null), server = useServer(), srvInfo = server.info;
 
   const say = useCallback((text: string, kind?: Log["kind"]) => setLog((l) => [...l.slice(-199), { t: now(), text, kind }]), []);
   const patch = useCallback((id: string, p: Partial<Model>) => setModels((ms) => ms.map((m) => (m.id === id ? { ...m, ...p } : m))), []);
@@ -682,7 +682,8 @@ export default function App() {
     reviews: cmp.reviews, setReviews: cmp.setReviews, tint, applyTint, groundLevel, setGroundLevel,
     textures: texShare, showTextures: (t) => showTextures(t, say), floor: floorPart, showFloor, tour: tourRef });
   const unreal = useUnreal(), photos = usePhotos(share.code ?? share.live?.code, share.live, say);
-  const tour = useTour({ modelsRef, site: geoS.tourSite, title: project.title, url: share.info?.tourUrl, project: project.id, sketches, ensureIfc: share.ensureIfc, closed: share.leaveTour, unreal, photos, share: { on: !!share.info, link: share.info && share.code ? linkUrl(share.code, share.info, true) : undefined, open: () => setShareOpen(true) }, say }); tourRef.current = tour;
+  const mailNow = useRef<string | null>(null); mailNow.current = srvInfo?.email ?? null;
+  const tour = useTour({ modelsRef, site: geoS.tourSite, title: project.title, url: share.info?.tourUrl, project: project.id, sketches, ensureIfc: share.ensureIfc, closed: share.leaveTour, unreal, photos, bus: { user: () => mailNow.current, presents: () => !!share.live?.dono, enter: server.account }, share: { on: !!share.info, link: share.info && share.code ? linkUrl(share.code, share.info, true) : undefined, open: () => setShareOpen(true) }, say }); tourRef.current = tour;
   const views = useViews({ viewer, modelsRef, patch, sketches, setSketches, section, setSection, applyFilters, setOpacity, setGhost, say, guest: inShare.current, loaded: !share.opening && !share.direct && !tour.run && models.length > 0, ready: async () => { if (exp.view === "result") exp.setView("models"); await clearPick(); } });
   viewsReset.current = views.reset;
   const saveView = () => { const id = views.save(); if (!id) return; setTool(null); setSkSel(id); setFocusComment((n) => n + 1); say("🔖 Vista salva. Dê um nome e, se quiser, um comentário.", "ok"); };

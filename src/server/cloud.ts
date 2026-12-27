@@ -5,7 +5,7 @@
 // links as the administrator allows (one at first); accounts of the team have no limit and use the AI.
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import { sha256Of } from "../lib/sha256";
-import type { Guest, CarPose, GuestPose } from "../lib/tour-link";
+import type { Brand, Guest, CarPose, GuestPose } from "../lib/tour-link";
 import type { SameViews, ViewKey } from "../lib/tour-link";
 import { ApiError, type Access, type Meet, type MeetEvents, type Room, type ServerInfo } from "./api";
 
@@ -100,6 +100,22 @@ export class Cloud {
     }
     throw new ApiError("Recurso não encontrado.", 404);
   }
+  // The small bus of the tour with the brand of who presents (base_25, function "onibus").
+  private open = (r: { salvo: Brand | null; restam: number | null }) => { const at = (n: string) => this.team.storage.from("onibus").getPublicUrl(n).data.publicUrl; return { ...r, salvo: r.salvo && { ...r.salvo, logo: at(r.salvo.logo), pintura: at(r.salvo.pintura) } }; };
+  private draws: Promise<boolean> | null = null;
+  /** Is there an AI that draws? */
+  canDraw(): Promise<boolean> { return (this.draws ??= fetch(`${this.c.url}/functions/v1/onibus/estado`, { headers: { apikey: this.c.chave } }).then(async (r) => r.ok && !!(await r.json() as { pronta?: boolean }).pronta).catch(() => { this.draws = null; return false; })); }
+  async brand() { return this.open(await this.rpc("meu_onibus", {}, this.team)); }
+  async drawBrand(logo: string, cores: string[], ideia?: string): Promise<string> {
+    const token = await this.token(this.team); let r: Response; try { r = await fetch(`${this.c.url}/functions/v1/onibus/gerar`, { method: "POST", headers: { Authorization: `Bearer ${token}`, apikey: this.c.chave, "Content-Type": "application/json" }, body: JSON.stringify({ logo, cores, ideia }) }); } catch { throw new ApiError("Não foi possível falar com a IA de imagens. Confira a rede.", 0); }
+    const v = await r.json().catch(() => null) as { imagem?: string; erro?: string } | null; if (!r.ok || !v?.imagem) throw new ApiError(v?.erro ?? `O servidor respondeu ${r.status}.`, r.status); return v.imagem;
+  }
+  async keepBrand(logo: Blob, pintura: Blob, cores: string[], ia: boolean) {
+    const { pasta, lixo } = await this.rpc<{ pasta: string; lixo: string[] }>("preparar_onibus", {}, this.team), b = this.team.storage.from("onibus"); if (lixo.length) await b.remove(lixo);
+    const n = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`, a = `${pasta}/${n}-l.png`, p = `${pasta}/${n}-p.jpg`; for (const [k, x, contentType] of [[a, logo, "image/png"], [p, pintura, "image/jpeg"]] as const) { const { error } = await b.upload(k, x, { contentType, cacheControl: "31536000" }); if (error) throw new ApiError(`Não foi possível guardar a imagem: ${error.message}`, 0); }
+    return this.open(await this.rpc("guardar_onibus", { p_logo: a, p_pintura: p, p_cores: cores, p_ia: ia }, this.team));
+  }
+  async dropBrand() { const l = await this.rpc<string[]>("apagar_onibus", {}, this.team); if (l.length) await this.team.storage.from("onibus").remove(l); }
   /** Frees the space of expired links. Only the Storage itself can remove files, so the app asks what is unused and removes it. */
   private async sweep() { try { const l = await this.rpc<string[]>("limpar", {}, this.team); for (let k = 0; k < l.length; k += 100) await this.team.storage.from(BUCKET).remove(l.slice(k, k + 100)); } catch (e) { if (e instanceof ApiError && e.needsAccount) throw e; } }
 
@@ -302,4 +318,4 @@ class CloudMeet implements Meet {
 }
 const short = (t: unknown) => String(t ?? "").trim().slice(0, 40) || "Visitante";
 const isPose = (p: unknown): p is GuestPose => Array.isArray(p) && (p.length === 4 || p.length === 5) && p.every((n) => typeof n === "number" && Number.isFinite(n));
-const isCars = (c: unknown): c is CarPose[] => Array.isArray(c) && c.length > 0 && c.length <= 8 && c.every((x) => Array.isArray(x) && x.length === 7 && x.every((n) => typeof n === "number" && Number.isFinite(n) && Math.abs(n) < 1e6));
+const isCars = (c: unknown): c is CarPose[] => Array.isArray(c) && c.length > 0 && c.length <= 8 && c.every((x) => Array.isArray(x) && (x.length === 7 || (x.length === 8 && typeof x[7] === "string" && x[7].length < 300)) && x.slice(0, 7).every((n) => typeof n === "number" && Number.isFinite(n) && Math.abs(n) < 1e6));

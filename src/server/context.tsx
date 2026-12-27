@@ -11,9 +11,11 @@ interface Ctx {
   refresh: () => Promise<void>; leave: () => Promise<void>; signIn: () => void; /** a window of the account is on the screen */ open: boolean;
   /** May this person use a Premium extra? Asks for the account first, and explains when it was not granted. */
   premium: (r: Premium) => Promise<boolean>;
+  /** Is there an account in use? Asks for it when there is none. */
+  account: () => Promise<boolean>;
 }
 const none = () => Promise.reject(new Error("Sem servidor."));
-const C = createContext<Ctx>({ info: null, ready: true, team: none, refresh: none, leave: none, signIn: () => undefined, open: false, premium: () => Promise.resolve(false) });
+const C = createContext<Ctx>({ info: null, ready: true, team: none, refresh: none, leave: none, signIn: () => undefined, open: false, premium: () => Promise.resolve(false), account: () => Promise.resolve(false) });
 export const useServer = () => useContext(C);
 
 /** What the links of the account e-mails bring back in the address (#type=signup…, #type=recovery…, #error=…). Read once, and taken off the address at once. */
@@ -62,6 +64,10 @@ export function ServerProvider({ children }: { children: ReactNode }) {
     if (!i.equipe && !i.email) { if (!await new Promise<boolean>((ok) => { waiting.current.push(ok); setAsking(true); })) return false; i = await api<ServerInfo>("conta").catch(() => cur.current); }
     if (i) setInfo(i); if (granted(i, r)) return true; setLocked({ r, email: i?.email }); return false;
   }, []);
+  const account = useCallback(async () => {
+    if (cur.current?.email) return true; if (!cur.current) return false; if (!await new Promise<boolean>((ok) => { waiting.current.push(ok); setAsking(true); })) return false;
+    const i = await api<ServerInfo>("conta").catch(() => null); if (i) { cur.current = i; setInfo(i); } return !!i?.email;
+  }, []);
   const finish = (ok: boolean) => { setAsking(false); go("entrar"); waiting.current.splice(0).forEach((r) => r(ok)); };
   const email = mail.trim();
   const entered = async () => { try { localStorage.setItem("ifm-equipe-email", email); } catch { /* private mode */ } await refresh(); finish(true); };
@@ -78,7 +84,7 @@ export function ServerProvider({ children }: { children: ReactNode }) {
   const leave = useCallback(async () => { await api("conta/sair", {}); await refresh(); }, [refresh]);
   const title = { entrar: "🔒 Entrar", criar: "👤 Criar conta", esqueci: "🔑 Trocar a senha", nova: "🔑 Escolha uma senha nova" }[mode], fresh = mode === "criar" || mode === "nova";
   return (
-    <C.Provider value={{ info, ready, team, refresh, leave, signIn: () => setAsking(true), open: asking || !!locked, premium }}>
+    <C.Provider value={{ info, ready, team, refresh, leave, signIn: () => setAsking(true), open: asking || !!locked, premium, account }}>
       {children}
       {locked && <div className="modal" style={{ zIndex: 80 }} role="dialog" aria-modal="true" aria-label="Recurso Premium"><div className="card modal-box">
         <h3>⭐ Recurso Premium</h3>
