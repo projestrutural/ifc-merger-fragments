@@ -130,4 +130,5 @@ https://projestrutural.github.io/ifc-merger-fragments/celular/ mostra, só para 
 - No iPhone: Safari › Compartilhar › "Adicionar à Tela de Início". No Android: Chrome › menu ⋮ › "Adicionar à tela inicial". Abre como um aplicativo.
 - Cada Central envia para o Supabase (bucket "galeria") as imagens que calculou, a cada minuto. Ficam lá pelo prazo de Configurações › "Guardar no painel do celular por (dias)" (padrão 30, de 1 a 365), contado de quando entraram, à parte do prazo da pasta neste computador.
 - Configurações › "Mostrar as imagens no painel do celular": desligada, aquele computador não envia e apaga da nuvem as que já enviou.
+- As miniaturas ficam guardadas no próprio celular, mesmo depois de saírem da nuvem; na Galeria, "Miniaturas neste celular" define em quantos dias são apagadas (padrão 90) e tem "Apagar todas agora". As imagens grandes só abrem enquanto estão na nuvem.
 - Precisa da base_20 aplicada no Supabase.

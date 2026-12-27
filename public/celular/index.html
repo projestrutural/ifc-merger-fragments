@@ -55,6 +55,7 @@ form.entrar { display: grid; gap: 10px; } form.entrar input { font: inherit; pad
 #ver .foto { flex: 1; display: grid; place-items: center; overflow: hidden; touch-action: pan-y pinch-zoom; } #ver .foto img { max-width: 100%; max-height: 100%; object-fit: contain; } #ver .foto p { color: #aab3c5; padding: 20px; text-align: center; }
 #ver .pe { display: flex; justify-content: center; gap: 8px; padding: 8px 12px calc(12px + env(safe-area-inset-bottom)); } #ver .pe button[aria-pressed=true] { background: #fff; color: #0b0f17; }
 .mais { width: 100%; }
+.dias { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 14px; } .dias input { width: 76px; font: inherit; padding: 7px 9px; border: 1px solid var(--linha); border-radius: 9px; }
 @media (min-width: 620px) { .grade { grid-template-columns: repeat(4, 1fr); } .nums { grid-template-columns: repeat(4, 1fr); } }
 </style>
 </head>
@@ -132,7 +133,7 @@ function painel() {
   const hojeStr = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }), hoje = (D.por_dia.find((x) => x.dia === hojeStr) || { imagens: 0, pedidos: 0 });
   const dias = [...Array(14)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - 13 + i); const k = d.toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }); return { k, n: (D.por_dia.find((x) => x.dia === k) || {}).imagens || 0, d }; }), max = Math.max(1, ...dias.map((x) => x.n));
   const item = (p) => h("li", {}, h("div", { className: "t" }, p.titulo, h("span", { className: p.estado === "pronto" ? "ok" : p.estado === "falhou" ? "mal" : p.estado === "fazendo" ? "" : "esp" }, p.estado === "pronto" ? `✓ ${dia(p.fim)}` : p.estado === "falhou" ? "falhou" : p.estado === "fazendo" ? "calculando" : "na fila")),
-    h("div", { className: "s" }, `${quem(p.email)} · ${p.vistas} imagem${p.vistas > 1 ? "s" : ""} · ${res(p.largura)}${p.computador ? ` · ${p.computador}` : ""}${p.estado === "falhou" && p.erro ? ` · ${p.erro}` : ""}`));
+    h("div", { className: "s" }, `${quem(p.email)} · ${p.vistas} ${p.vistas > 1 ? "imagens" : "imagem"} · ${res(p.largura)}${p.computador ? ` · ${p.computador}` : ""}${p.estado === "falhou" && p.erro ? ` · ${p.erro}` : ""}`));
   $("painel").replaceChildren(
     h("section", { className: "cartao" }, h("h2", {}, "Computadores", h("span", {}, `${pcs.length} ligado${pcs.length === 1 ? "" : "s"} à Central`)), pcs.length ? pcs : h("p", { className: "vazio" }, "Nenhum computador autorizado.")),
     h("section", { className: "cartao" }, h("h2", {}, "Números"), h("div", { className: "nums" },
@@ -153,25 +154,59 @@ async function assinar(caminhos) {
   }
   return caminhos.map((c) => urls.get(c));
 }
-async function galeria() {
-  const peds = [...D.fila.filter((p) => p.estado === "fazendo"), ...D.recentes.filter((p) => p.estado === "pronto")], emails = [...new Set(peds.map((p) => p.email))];
-  const vis = peds.filter((p) => !filtro || p.email === filtro), lista = vis.slice(0, mostrar);
-  const chips = h("div", { className: "chips" }, [["", "Todos"], ...emails.map((e) => [e, quem(e)])].map(([v, t]) => h("button", { type: "button", "aria-pressed": String(filtro === v), onclick: () => { filtro = v; mostrar = 20; galeria(); } }, t)));
-  if (!lista.length) { $("galeria").replaceChildren(chips, h("p", { className: "vazio cartao" }, "Nenhuma imagem na galeria.")); return; }
-  const caminhos = lista.flatMap((p) => [...Array(p.vistas)].map((_, i) => `${p.id}/mini-${i + 1}.jpg`)), u = await assinar(caminhos); let k = 0;
-  const tem = lista.map((p) => { const a = u.slice(k, k + p.vistas); k += p.vistas; return p.estado === "fazendo" || a.some(Boolean); }); k = 0;  // pronto sem nenhuma imagem na nuvem: já saiu da galeria (prazo)
-  $("galeria").replaceChildren(chips, ...lista.map((p, j) => { if (!tem[j]) { k += p.vistas; return null; } return h("section", { className: "cartao ped" }, h("h3", {}, p.titulo),
-    h("p", { className: "s" }, `${quem(p.email)} · ${p.estado === "fazendo" ? "calculando" : dia(p.fim)} · ${p.vistas} imagem${p.vistas > 1 ? "s" : ""} · ${res(p.largura)}`),
-    h("div", { className: "grade" }, [...Array(p.vistas)].map((_, i) => { const s = u[k++]; return s ? h("button", { type: "button", "aria-label": `Abrir imagem ${i + 1} de ${p.titulo}`, onclick: () => abrir(p, i + 1, lista) }, h("img", { src: s, alt: "", loading: "lazy", decoding: "async" }), h("span", {}, i + 1)) : h("button", { type: "button", className: "falta", disabled: true }, p.estado === "fazendo" ? "calculando" : "ainda não chegou"); }))); }).filter(Boolean),
-    vis.length > mostrar ? h("button", { className: "botao claro mais", type: "button", onclick: () => { mostrar += 20; galeria(); } }, `Mostrar mais (${vis.length - mostrar} pedidos)`) : null,
-    h("p", { className: "vazio", style: "text-align:center;font-size:12px" }, "As imagens aparecem aqui depois que o computador que as calculou as envia para a nuvem (até 1 minuto). Ficam aqui pelo prazo escolhido nas Configurações de cada Central."));
+// Miniaturas guardadas neste celular (IndexedDB): continuam aqui mesmo depois de sair da nuvem, até passar o prazo escolhido em "Miniaturas neste celular".
+const PRAZO = "central-miniaturas-dias", diasThumbs = () => { try { return Math.max(1, Math.min(3650, Number(localStorage.getItem(PRAZO)) || 90)); } catch { return 90; } };
+let banco = null; const ourl = new Map();
+function abrirBanco() {
+  if (banco) return banco;
+  banco = new Promise((ok) => { try { const r = indexedDB.open("central-celular", 1); r.onupgradeneeded = () => { r.result.createObjectStore("minis", { keyPath: "k" }); r.result.createObjectStore("pedidos", { keyPath: "id" }); }; r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); } catch { ok(null); } });
+  return banco;
 }
-async function abrir(p, n, lista) {
+async function loja(nome, modo, fn) { const db = await abrirBanco(); if (!db) return null; return new Promise((ok) => { try { const t = db.transaction(nome, modo), st = t.objectStore(nome); let r = null; const q = fn(st); if (q) q.onsuccess = () => { r = q.result; }; t.oncomplete = () => ok(r); t.onerror = t.onabort = () => ok(null); } catch { ok(null); } }); }
+const todos = (nome) => loja(nome, "readonly", (st) => st.getAll()).then((x) => x || []);
+async function limparThumbs() {
+  const antes = Date.now() - diasThumbs() * 86400000, velhos = (await todos("minis")).filter((m) => m.t < antes).map((m) => m.k), peds = (await todos("pedidos")).filter((p) => p.t < antes).map((p) => p.id);
+  if (velhos.length) await loja("minis", "readwrite", (st) => { velhos.forEach((k) => { st.delete(k); const u = ourl.get(k); if (u) { URL.revokeObjectURL(u); ourl.delete(k); } }); });
+  if (peds.length) await loja("pedidos", "readwrite", (st) => { peds.forEach((k) => st.delete(k)); });
+}
+async function guardarThumb(k, url) { try { const r = await fetch(url); if (!r.ok) return; const b = await r.blob(); if (!/^image\//.test(b.type) || b.size < 100) return; await loja("minis", "readwrite", (st) => st.put({ k, b, t: Date.now() })); } catch {} }
+async function galeria() {
+  await limparThumbs();
+  const vivos = [...D.fila.filter((p) => p.estado === "fazendo"), ...D.recentes.filter((p) => p.estado === "pronto")], ids = new Set(vivos.map((p) => p.id));
+  const salvos = new Map((await todos("pedidos")).map((p) => [p.id, p])), agora = Date.now();
+  const novos = D.recentes.filter((p) => p.estado === "pronto").map((p) => ({ ...p, t: salvos.get(p.id)?.t ?? agora }));
+  if (novos.length) await loja("pedidos", "readwrite", (st) => { novos.forEach((p) => st.put(p)); });
+  const minis = new Map((await todos("minis")).map((m) => [m.k, m.b]));
+  const guardado = (k) => { if (!minis.has(k)) return null; if (!ourl.has(k)) ourl.set(k, URL.createObjectURL(minis.get(k))); return ourl.get(k); };
+  const peds = [...vivos, ...[...salvos.values()].filter((p) => !ids.has(p.id))].sort((x, y) => (y.estado === "fazendo") - (x.estado === "fazendo") || new Date(y.fim || y.criado) - new Date(x.fim || x.criado));
+  const emails = [...new Set(peds.map((p) => p.email))], vis = peds.filter((p) => !filtro || p.email === filtro), lista = vis.slice(0, mostrar);
+  const chips = h("div", { className: "chips" }, [["", "Todos"], ...emails.map((e) => [e, quem(e)])].map(([v, t]) => h("button", { type: "button", "aria-pressed": String(filtro === v), onclick: () => { filtro = v; mostrar = 20; galeria(); } }, t)));
+  const ajuste = h("section", { className: "cartao" }, h("h2", {}, "Miniaturas neste celular", h("span", {}, `${minis.size} guardada${minis.size === 1 ? "" : "s"}`)),
+    h("label", { className: "dias" }, "Apagar do celular depois de ", h("input", { type: "number", min: 1, max: 3650, value: diasThumbs(), inputmode: "numeric", "aria-label": "Dias que as miniaturas ficam no celular", onchange: async (e) => { const n = Math.max(1, Math.min(3650, Math.round(Number(e.target.value) || 90))); e.target.value = n; try { localStorage.setItem(PRAZO, String(n)); } catch {} await galeria(); } }), " dias"),
+    h("p", { className: "vazio", style: "font-size:12px;margin:6px 0 0" }, "As miniaturas ficam guardadas aqui mesmo depois que saem da nuvem. As imagens grandes só abrem enquanto estão na nuvem."),
+    h("button", { className: "botao claro", type: "button", style: "margin-top:8px", onclick: async () => { if (!confirm("Apagar todas as miniaturas guardadas neste celular?")) return; await loja("minis", "readwrite", (st) => st.clear()); await loja("pedidos", "readwrite", (st) => st.clear()); ourl.forEach((u) => URL.revokeObjectURL(u)); ourl.clear(); await galeria(); } }, "Apagar todas agora"));
+  if (!lista.length) { $("galeria").replaceChildren(chips, h("p", { className: "vazio cartao" }, "Nenhuma imagem na galeria."), ajuste); return; }
+  const caminhos = lista.flatMap((p) => [...Array(p.vistas)].map((_, i) => `${p.id}/mini-${i + 1}.jpg`)), faltam = caminhos.filter((c) => !minis.has(c)), assinadas = new Map();
+  if (faltam.length) (await assinar(faltam)).forEach((u, i) => { if (u) { assinadas.set(faltam[i], u); guardarThumb(faltam[i], u); } });
+  const src = (c) => guardado(c) || assinadas.get(c) || null;
+  const secoes = lista.map((p) => {
+    const cs = [...Array(p.vistas)].map((_, i) => `${p.id}/mini-${i + 1}.jpg`);
+    if (p.estado !== "fazendo" && !cs.some(src)) return null;  // nem na nuvem nem no celular
+    return h("section", { className: "cartao ped" }, h("h3", {}, p.titulo),
+      h("p", { className: "s" }, `${quem(p.email)} · ${p.estado === "fazendo" ? "calculando" : dia(p.fim)} · ${p.vistas} ${p.vistas > 1 ? "imagens" : "imagem"} · ${res(p.largura)}${ids.has(p.id) ? "" : " · só a miniatura"}`),
+      h("div", { className: "grade" }, cs.map((c, i) => { const s = src(c); return s ? h("button", { type: "button", "aria-label": `Abrir imagem ${i + 1} de ${p.titulo}`, onclick: () => abrir(p, i + 1, lista, src) }, h("img", { src: s, alt: "", loading: "lazy", decoding: "async" }), h("span", {}, i + 1)) : h("button", { type: "button", className: "falta", disabled: true }, p.estado === "fazendo" ? "calculando" : "ainda não chegou"); })));
+  }).filter(Boolean);
+  $("galeria").replaceChildren(...[chips, ...secoes,
+    vis.length > mostrar ? h("button", { className: "botao claro mais", type: "button", onclick: () => { mostrar += 20; galeria(); } }, `Mostrar mais (${vis.length - mostrar} pedidos)`) : null,
+    ajuste,
+    h("p", { className: "vazio", style: "text-align:center;font-size:12px" }, "As imagens aparecem aqui depois que o computador que as calculou as envia para a nuvem (até 1 minuto). Na nuvem, ficam pelo prazo escolhido nas Configurações de cada Central.")].filter(Boolean));
+}
+async function abrir(p, n, lista, mini) {
   let modo = "depois"; const ver = $("ver");
   const mostrarFoto = async () => {
     const [img, ant] = await assinar([`${p.id}/imagem-${n}.jpg`, `${p.id}/previa-${n}.jpg`]), s = modo === "antes" ? ant : img;
     ver.replaceChildren(h("div", { className: "topo" }, h("div", {}, h("b", {}, p.titulo), h("small", {}, `imagem ${n} de ${p.vistas} · ${quem(p.email)} · ${res(p.largura)}`)), h("button", { type: "button", onclick: () => { ver.hidden = true; document.body.style.overflow = ""; } }, "Fechar")),
-      h("div", { className: "foto" }, s ? h("img", { src: s, alt: `${modo === "antes" ? "Antes" : "Depois"}: imagem ${n} de ${p.titulo}` }) : h("p", {}, modo === "antes" ? "A foto de antes desta imagem não está na nuvem." : "Esta imagem ainda não chegou na nuvem.")),
+      h("div", { className: "foto" }, s ? h("img", { src: s, alt: `${modo === "antes" ? "Antes" : "Depois"}: imagem ${n} de ${p.titulo}` }) : modo === "depois" && mini?.(`${p.id}/mini-${n}.jpg`) ? h("div", { style: "display:grid;gap:10px;justify-items:center" }, h("img", { src: mini(`${p.id}/mini-${n}.jpg`), alt: `Miniatura da imagem ${n} de ${p.titulo}` }), h("p", { style: "padding:0" }, "A imagem grande já saiu da nuvem. Esta é a miniatura guardada no celular.")) : h("p", {}, modo === "antes" ? "A foto de antes desta imagem não está na nuvem." : "Esta imagem ainda não chegou na nuvem.")),
       h("div", { className: "pe" }, h("button", { type: "button", "aria-label": "Imagem anterior", disabled: n <= 1, onclick: () => { n--; mostrarFoto(); } }, "‹"),
         h("button", { type: "button", "aria-pressed": String(modo === "antes"), onclick: () => { modo = "antes"; mostrarFoto(); } }, "Antes"), h("button", { type: "button", "aria-pressed": String(modo === "depois"), onclick: () => { modo = "depois"; mostrarFoto(); } }, "Depois"),
         img ? h("a", { href: `${img}&download=${encodeURIComponent(`${p.titulo}-${n}.jpg`)}` }, "Baixar") : null,
