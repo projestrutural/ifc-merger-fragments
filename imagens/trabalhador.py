@@ -980,6 +980,10 @@ def data_da_minha():
     except (OSError, ValueError): pass
     return NOVA["data"] if NOVA.get("versao") == VERSAO and NOVA.get("data") else ""  # instalada à mão, sem o versao.json: se é a do site, a data é a dele
 ATUALIZAR = {"pedida": False, "erro": ""}
+PAUSA_GUARDADA = os.path.join(AQUI, "pausada.txt")  # pausada na hora de se atualizar: continua pausada ao abrir de novo
+def sem_pausa_guardada():
+    try: os.remove(PAUSA_GUARDADA)
+    except OSError: pass
 def atualizar():
     """Baixa a versão nova do site, confere que é a anunciada, troca os arquivos do programa (o config.json e o iniciar.bat ficam) e fecha.
     O iniciar.bat abre a Central de novo sozinho, em cerca de 30 segundos, sem abrir outra janela."""
@@ -1003,7 +1007,8 @@ def atualizar():
         t = a + ".novo"
         with open(t, "wb") as f: f.write(b)
         os.replace(t, a)
-    anotar("aviso", f"Central atualizada para a versão de {NOVA['data'] or NOVA['versao']}. Abrindo de novo…")
+    if PAUSA.is_set(): gravar(PAUSA_GUARDADA, b"1")  # pausada antes de atualizar: abre de novo pausada
+    anotar("aviso", f"Central atualizada para a versão de {NOVA['data'] or NOVA['versao']}. Abrindo de novo…" + (" Continua pausada." if PAUSA.is_set() else ""))
     sys.stdout.flush(); threading.Timer(1.5, lambda: os._exit(0)).start()  # dá tempo de o painel receber a resposta
 def tentar_atualizar():
     """Na hora certa: sem pedido em andamento e sem ninguém trocando a pasta."""
@@ -1129,8 +1134,12 @@ def testar():
 def agir(m):
     a, id_ = m.get("acao"), str(m.get("id") or "")
     if id_ and not re.fullmatch(r"[0-9a-f]{32}", id_): raise ValueError("pedido inválido")
-    if a == "pausar": PAUSA.set(); anotar("aviso", "Pausado: o pedido em andamento termina e os outros esperam")
-    elif a == "continuar": PAUSA.clear(); ACORDA.set(); anotar("aviso", "Voltou a atender a fila")
+    if a == "pausar":
+        PAUSA.set()
+        if NOVA["versao"] and NOVA["versao"] != VERSAO and NOVA["zip"]: a = "atualizar"; m = {**m, "pausa": True}; anotar("aviso", "Pausado: com versão nova, a Central termina a imagem em cálculo, se atualiza e abre de novo pausada")  # segue abaixo, como "Atualizar agora", mas sem parar a imagem
+        else: anotar("aviso", "Pausado: o pedido em andamento termina e os outros esperam")
+    if a == "pausar": pass
+    elif a == "continuar": PAUSA.clear(); sem_pausa_guardada(); ACORDA.set(); anotar("aviso", "Voltou a atender a fila")
     elif a == "cancelar":
         if AGORA and AGORA["id"] == id_ and AGORA.get("ajuda"):  # o pedido é de outro computador: só para de ajudar
             AGORA["parar"] = True; q = PROCESSO
@@ -1167,7 +1176,7 @@ def agir(m):
         if NOVA["erro"] and not NOVA["versao"]: raise ValueError(f"O site não respondeu: {NOVA['erro']}")
     elif a == "atualizar":  # agora, ou assim que a imagem em cálculo terminar (o pedido volta para a fila)
         ATUALIZAR.update(pedida=True, erro=""); ACORDA.set()
-        if AGORA and AGORA.get("etapa") != "enviando":  # clicado: não espera a imagem terminar; o Blender para já e o pedido volta para a fila (as prontas são aproveitadas)
+        if AGORA and AGORA.get("etapa") != "enviando" and not m.get("pausa"):  # clicado: não espera a imagem terminar; o Blender para já e o pedido volta para a fila (as prontas são aproveitadas)
             ATUALIZAR["ja"] = True; q = PROCESSO
             if q: q.kill()
             anotar("aviso", "Atualizar agora: parando a imagem em cálculo")
@@ -1250,7 +1259,9 @@ def painel():
         except Exception: ja = False
         if not ja: raise SystemExit(f"A porta {PORTA} está em uso. Mude \"porta_painel\" no config.json.")
         diga("A Central de imagens já está aberta."); abrir_janela(); sys.stdout.flush(); os._exit(3)
-    ler_historico(); anotar("ligou", "Central de imagens ligada"); threading.Thread(target=v.serve_forever, daemon=True).start(); threading.Thread(target=olhar_fila, daemon=True).start(); threading.Thread(target=galeria_nuvem, daemon=True).start(); threading.Thread(target=procurar_versao, daemon=True).start(); diga(f"Painel em http://127.0.0.1:{PORTA}. Feche esta janela para desligar."); abrir_janela(); trabalhar()
+    ler_historico(); anotar("ligou", "Central de imagens ligada")
+    if os.path.exists(PAUSA_GUARDADA): PAUSA.set(); sem_pausa_guardada(); anotar("aviso", "Continua pausada, como estava antes de se atualizar")
+    threading.Thread(target=v.serve_forever, daemon=True).start(); threading.Thread(target=olhar_fila, daemon=True).start(); threading.Thread(target=galeria_nuvem, daemon=True).start(); threading.Thread(target=procurar_versao, daemon=True).start(); diga(f"Painel em http://127.0.0.1:{PORTA}. Feche esta janela para desligar."); abrir_janela(); trabalhar()
 
 def principal():
     if "--teste" in args:
