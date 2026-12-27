@@ -1,6 +1,6 @@
 {
-  "name": "Central de imagens · J B Dorr",
-  "short_name": "Central",
+  "name": "Dashboard · Central de imagens · J B Dorr",
+  "short_name": "Dashboard",
   "description": "Os computadores, a fila e a galeria da Central de imagens.",
   "start_url": "./",
   "scope": "./",

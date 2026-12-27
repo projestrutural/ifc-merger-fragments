@@ -98,9 +98,9 @@ def faltantes():
 REFAZ = {"proximo": 0.0, "agora": False}
 GALERIA = {"falhou": ""}
 def galeria_nuvem():
-    """O painel do celular (site/celular/) mostra as imagens que cada Central guarda no Supabase (bucket "galeria", base_20):
+    """A dashboard (site/dashboard/) mostra as imagens que cada Central guarda no Supabase (bucket "galeria", base_20):
     a miniatura, a imagem e a foto de antes de cada imagem que este computador calculou. Some de lá junto com a pasta compartilhada.
-    Desliga em Configurações › "Mostrar as imagens no painel do celular" (galeria_celular)."""
+    Desliga em Configurações › "Mostrar as imagens na dashboard" (galeria_celular)."""
     while True:
         try:
             if not preenchido(): pass
@@ -108,7 +108,7 @@ def galeria_nuvem():
             else: tirar_galeria(nuvem())
         except Exception as e:
             t = str(e)
-            if t != GALERIA["falhou"]: GALERIA["falhou"] = t; diga("  Galeria do celular:", t if getattr(e, "codigo", 0) != 404 else "falta a base_20 no Supabase")
+            if t != GALERIA["falhou"]: GALERIA["falhou"] = t; diga("  Galeria da dashboard:", t if getattr(e, "codigo", 0) != 404 else "falta a base_20 no Supabase")
         time.sleep(60)
 def tirar_galeria(n):
     """Desligada nas Configurações: apaga da nuvem o que este computador já tinha enviado."""
@@ -121,7 +121,7 @@ def tirar_galeria(n):
         del feito[i]; gravar(reg, json.dumps(feito).encode())
     GALERIA["falhou"] = ""
 def subir_galeria(n):
-    """Cada pedido fica na galeria do celular por galeria_dias (Configurações), contados do primeiro envio, à parte de guardar_dias (a pasta neste computador):
+    """Cada pedido fica na galeria da dashboard por galeria_dias (Configurações), contados do primeiro envio, à parte de guardar_dias (a pasta neste computador):
     pode ficar na nuvem depois de sair da pasta, ou sair antes. Registro: {pedido: {"@": quando entrou, nome: "tamanho:data"}}; "fim" marca o que já saiu."""
     reg = os.path.join(LOCAL, "galeria-celular.json")
     try: feito = json.load(open(reg, encoding="utf-8"))

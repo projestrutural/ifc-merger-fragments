@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d2433">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Dashboard">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-180.png">
+<title>Dashboard · Central de imagens</title>
+<style>
+:root { --fundo: #f4f6f9; --cartao: #fff; --linha: #e3e7ee; --texto: #1d2433; --cinza: #6b7385; --azul: #2f5bea; --verde: #16a34a; --amarelo: #d97706; --erro: #dc2626; --escuro: #1d2433; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--fundo); color: var(--texto); font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+header { position: sticky; top: 0; z-index: 5; background: var(--escuro); color: #fff; padding: calc(10px + env(safe-area-inset-top)) 14px 10px; display: flex; align-items: center; gap: 10px; }
+header img { width: 30px; height: 30px; border-radius: 7px; background: #fff; }
+header h1 { font-size: 16px; margin: 0; font-weight: 650; flex: 1; line-height: 1.15; } header h1 small { display: block; font-size: 12px; font-weight: 400; color: #b9c1d1; }
+header button { background: rgba(255,255,255,.12); color: #fff; border: 0; border-radius: 9px; padding: 7px 10px; font: inherit; font-size: 13px; }
+[hidden] { display: none !important; }
+main { padding: 12px 12px calc(84px + env(safe-area-inset-bottom)); max-width: 760px; margin: 0 auto; display: grid; gap: 12px; }
+.cartao { background: var(--cartao); border: 1px solid var(--linha); border-radius: 14px; padding: 14px; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--cinza); margin: 0 0 10px; font-weight: 650; display: flex; justify-content: space-between; align-items: baseline; }
+h2 span { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.pc { padding: 10px 0; border-top: 1px solid var(--linha); } .pc:first-of-type { border-top: 0; padding-top: 0; }
+.pc .nome { display: flex; align-items: center; gap: 8px; font-weight: 600; } .pc .nome i { width: 9px; height: 9px; border-radius: 50%; background: #c3c9d4; flex: none; } .pc .nome i.on { background: var(--verde); }
+.pc .nome em { margin-left: auto; font-style: normal; font-weight: 400; font-size: 13px; color: var(--cinza); }
+.pc .o-que { color: var(--cinza); font-size: 13px; margin-top: 3px; } .pc .o-que b { color: var(--texto); font-weight: 550; }
+.barra { height: 6px; background: #e8ecf3; border-radius: 9px; overflow: hidden; margin-top: 7px; } .barra > div { height: 100%; background: var(--azul); border-radius: 9px; transition: width .4s; }
+.nums { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .num { background: var(--fundo); border-radius: 11px; padding: 10px 12px; } .num small { color: var(--cinza); font-size: 12px; display: block; } .num b { font-size: 22px; font-weight: 650; } .num span { font-size: 12px; color: var(--cinza); }
+.grafico { display: flex; align-items: flex-end; gap: 4px; height: 86px; margin-top: 12px; } .grafico div { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; font-size: 10px; color: var(--cinza); }
+.grafico div i { width: 100%; background: var(--azul); border-radius: 4px 4px 0 0; min-height: 2px; opacity: .85; } .grafico div.hoje i { opacity: 1; background: #1e40af; }
+.lista { list-style: none; margin: 0; padding: 0; } .lista li { padding: 9px 0; border-top: 1px solid var(--linha); display: grid; gap: 2px; } .lista li:first-child { border-top: 0; padding-top: 0; }
+.lista .t { font-weight: 550; display: flex; justify-content: space-between; gap: 8px; } .lista .t span { font-weight: 400; font-size: 12px; white-space: nowrap; } .lista .s { font-size: 13px; color: var(--cinza); }
+.ok { color: var(--verde); } .mal { color: var(--erro); } .esp { color: var(--amarelo); }
+.vazio { color: var(--cinza); font-size: 14px; margin: 0; }
+nav { position: fixed; bottom: 0; left: 0; right: 0; z-index: 5; background: var(--cartao); border-top: 1px solid var(--linha); display: flex; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); }
+nav button { flex: 1; border: 0; background: none; font: inherit; font-size: 13px; color: var(--cinza); padding: 8px 0; border-radius: 10px; display: grid; justify-items: center; gap: 2px; }
+nav button svg { width: 22px; height: 22px; } nav button[aria-current=page] { color: var(--azul); background: #edf1fe; font-weight: 600; }
+.chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; } .chips button { flex: none; border: 1px solid var(--linha); background: var(--cartao); border-radius: 99px; padding: 6px 12px; font: inherit; font-size: 13px; color: var(--texto); }
+.chips button[aria-pressed=true] { background: var(--escuro); color: #fff; border-color: var(--escuro); }
+.ped h3 { font-size: 15px; margin: 0; } .ped .s { font-size: 12px; color: var(--cinza); margin: 2px 0 8px; }
+.grade { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; } .grade button { aspect-ratio: 4 / 3; border: 0; padding: 0; border-radius: 8px; overflow: hidden; background: #e3e7ee; position: relative; }
+.grade img { width: 100%; height: 100%; object-fit: cover; display: block; } .grade button span { position: absolute; left: 5px; bottom: 4px; font-size: 11px; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.7); }
+.grade .falta { display: grid; place-items: center; font-size: 11px; color: var(--cinza); }
+form.entrar { display: grid; gap: 10px; } form.entrar input { font: inherit; padding: 11px 12px; border: 1px solid var(--linha); border-radius: 10px; width: 100%; }
+.botao { font: inherit; font-weight: 600; border: 0; border-radius: 10px; padding: 11px 14px; background: var(--azul); color: #fff; } .botao.claro { background: var(--fundo); color: var(--texto); border: 1px solid var(--linha); font-weight: 500; }
+.aviso { background: #fff7e6; border: 1px solid #f6d99b; border-radius: 12px; padding: 10px 12px; font-size: 14px; }
+#ver { position: fixed; inset: 0; z-index: 20; background: #0b0f17; color: #fff; display: flex; flex-direction: column; }
+#ver[hidden] { display: none; }
+#ver .topo { display: flex; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 12px 8px; } #ver .topo div { flex: 1; min-width: 0; } #ver .topo b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #ver .topo small { color: #aab3c5; }
+#ver .topo button, #ver .pe button, #ver .pe a { background: rgba(255,255,255,.14); color: #fff; border: 0; border-radius: 9px; padding: 8px 12px; font: inherit; font-size: 14px; text-decoration: none; }
+#ver .foto { flex: 1; display: grid; place-items: center; overflow: hidden; touch-action: pan-y pinch-zoom; } #ver .foto img { max-width: 100%; max-height: 100%; object-fit: contain; } #ver .foto p { color: #aab3c5; padding: 20px; text-align: center; }
+#ver .foto.lado { display: flex; gap: 6px; padding: 0 6px; align-items: center; } #ver .foto.lado figure { flex: 1 1 0; min-width: 0; min-height: 0; height: 100%; margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; } #ver .foto.lado img { max-width: 100%; max-height: calc(100% - 22px); min-height: 0; object-fit: contain; } #ver .foto.lado figcaption { order: -1; color: #aab3c5; font-size: 12px; } #ver .pe button, #ver .pe a { white-space: nowrap; } @media (max-width: 430px) { #ver .pe { gap: 5px; padding-left: 6px; padding-right: 6px; } #ver .pe button, #ver .pe a { padding: 8px 9px; } } @media (orientation: portrait) { #ver .foto.lado { flex-direction: column; padding: 6px 0; } #ver .foto.lado figure { width: 100%; } }
+#ver .pe { display: flex; justify-content: center; gap: 8px; padding: 8px 12px calc(12px + env(safe-area-inset-bottom)); } #ver .pe button[aria-pressed=true] { background: #fff; color: #0b0f17; }
+.mais { width: 100%; }
+.dias { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 14px; } .dias input { width: 76px; font: inherit; padding: 7px 9px; border: 1px solid var(--linha); border-radius: 9px; }
+@media (min-width: 620px) { .grade { grid-template-columns: repeat(4, 1fr); } .nums { grid-template-columns: repeat(4, 1fr); } }
+</style>
+</head>
+<body>
+<header><img src="icone-192.png" alt=""><h1>Dashboard<small id="quando">Carregando…</small></h1><button id="atualizar" type="button" aria-label="Atualizar agora">↻</button><button id="sair" type="button" hidden>Sair</button></header>
+<main id="painel"></main>
+<main id="galeria" hidden></main>
+<nav id="abas" hidden>
+  <button type="button" data-aba="painel" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Painel</button>
+  <button type="button" data-aba="galeria"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="8.5" cy="8.5" r="1.8"/><path d="m21 15-5-5L5 21"/></svg>Galeria</button>
+</nav>
+<div id="ver" hidden></div>
+<script type="module">
+import { createClient } from "./supabase.mjs";
+// A dashboard da Central de imagens: lê do Supabase (central_celular, só para a equipe) e mostra a galeria que cada Central guarda no bucket "galeria".
+// A sessão é a mesma do IFC Merger neste aparelho (ifm-nuvem-equipe): quem já entrou no aplicativo aqui não precisa entrar de novo.
+const $ = (i) => document.getElementById(i);
+const h = (t, a = {}, ...f) => { const e = document.createElement(t); for (const [k, v] of Object.entries(a)) { if (v == null || v === false) continue; if (k.startsWith("on")) e[k] = v; else if (k === "className") e.className = v; else e.setAttribute(k, v === true ? "" : v); } e.append(...f.flat().filter((x) => x != null && x !== false).map((x) => (typeof x === "object" ? x : String(x)))); return e; };
+const RES = { 1138: "Muito baixa", 1422: "Baixa", 1707: "HD", 1920: "FULL HD", 2276: "FULL HD+", 2560: "QHD 2K", 3840: "4K", 5120: "SUPERWIDE" };
+const res = (w) => RES[w] ?? (w ? `${w} px` : "");
+const hora = (t) => new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+const dia = (t) => { const d = new Date(t), hoje = new Date(); if (d.toDateString() === hoje.toDateString()) return `hoje, ${hora(t)}`; const o = new Date(hoje); o.setDate(o.getDate() - 1); if (d.toDateString() === o.toDateString()) return `ontem, ${hora(t)}`; return d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); };
+const tempo = (s) => { s = Math.max(0, Math.round(s)); if (s < 60) return `${s} s`; const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`; };
+const quem = (e) => (e || "").split("@")[0];
+let sb, D = null, aba = "painel", filtro = "", mostrar = 20, urls = new Map();
+
+async function iniciar() {
+  try {
+    const c = await (await fetch("../nuvem.json", { cache: "no-cache" })).json();
+    sb = createClient(c.url, c.chave, { auth: { storageKey: "ifm-nuvem-equipe", detectSessionInUrl: false, persistSession: true, autoRefreshToken: true } });
+  } catch { $("painel").replaceChildren(h("p", { className: "aviso" }, "Não consegui ler a configuração do servidor. Tente de novo mais tarde.")); return; }
+  const { data } = await sb.auth.getSession();
+  if (!data.session) return entrar();
+  $("sair").hidden = false; $("abas").hidden = false; await ler(); setInterval(() => { if (!document.hidden) ler(); }, 20000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) ler(); });
+}
+function entrar(msg) {
+  $("abas").hidden = true; $("sair").hidden = true; $("quando").textContent = "Entre com a conta da equipe";
+  const email = h("input", { type: "email", autocomplete: "username", placeholder: "E-mail", required: true }), senha = h("input", { type: "password", autocomplete: "current-password", placeholder: "Senha", required: true }), erro = h("p", { className: "mal", role: "alert" }, msg || "");
+  $("painel").hidden = false; $("galeria").hidden = true;
+  $("painel").replaceChildren(h("section", { className: "cartao" }, h("h2", {}, "Entrar"), h("form", { className: "entrar", onsubmit: async (e) => {
+    e.preventDefault(); erro.textContent = "Entrando…";
+    const { error } = await sb.auth.signInWithPassword({ email: email.value.trim(), password: senha.value });
+    if (error) { erro.textContent = error.message === "Invalid login credentials" ? "E-mail ou senha incorretos." : error.message; return; }
+    location.reload();
+  } }, email, senha, h("button", { className: "botao", type: "submit" }, "Entrar"), erro),
+    h("p", { className: "vazio", style: "margin-top:10px" }, "Só a conta da equipe vê a Central. A senha fica guardada só neste aparelho, como no IFC Merger.")));
+}
+async function ler() {
+  const { data, error } = await sb.rpc("central_celular", { p_dias: 365 });
+  if (error) {
+    if (/equipe/i.test(error.message)) { await sb.auth.signOut(); return entrar("Esta conta não é da equipe."); }
+    if (/JWT|token/i.test(error.message)) return entrar("Entre de novo.");
+    $("quando").textContent = /central_celular/.test(error.message) ? "Falta aplicar a base_20 no Supabase" : `Sem conexão: ${error.message}`; return;
+  }
+  const lk = await sb.rpc("links_compartilhados"); data.links = lk.error ? null : lk.data;
+  D = data; $("quando").textContent = `Atualizado ${hora(data.agora)}`; desenhar();
+}
+function desenhar() { if (aba === "painel") painel(); else galeria(); }
+
+function painel() {
+  const agora = new Date(D.agora).getTime(), todos = [...D.fila, ...D.recentes], achar = (id) => todos.find((p) => p.id === id);
+  const pcs = D.computadores.map((c) => {
+    const a = c.andamento || {}, on = c.visto && agora - new Date(c.visto).getTime() < 180000, p = a.pedido && achar(a.pedido);
+    let o;
+    if (!on) o = h("div", { className: "o-que" }, `desligado ou sem internet · visto ${c.visto ? dia(c.visto) : "nunca"}`);
+    else if (a.pedido && (a.etapa === "calculando" || a.etapa === "baixando" || a.etapa === "montando" || a.etapa === "enviando")) {
+      const pct = Math.round((a.pct || 0) * 100);
+      o = [h("div", { className: "o-que" }, h("b", {}, p ? p.titulo : "pedido"), a.ajuda ? ` · ajudando, imagem ${a.imagem}` : ` · imagem ${a.imagem || "–"} de ${a.vistas || "?"} · ${a.prontas || 0} prontas`),
+        h("div", { className: "barra" }, h("div", { style: `width:${pct}%` })), h("div", { className: "o-que" }, `${a.etapa === "calculando" ? `${pct}%` : a.etapa}${a.falta ? ` · faltam cerca de ${tempo(a.falta)}` : ""}${a.placa ? ` · ${a.placa === "processador" ? "no processador" : a.placa}` : ""}`)];
+    } else o = h("div", { className: "o-que" }, a.pausa ? h("span", { className: "esp" }, "pausado") : "livre, esperando pedidos");
+    return h("div", { className: "pc" }, h("div", { className: "nome" }, h("i", { className: on ? "on" : "" }), c.nome, h("em", {}, on ? (a.pausa ? "pausado" : a.pedido ? "calculando" : "livre") : "fora")), o);
+  });
+  const naFila = D.fila.filter((p) => p.estado === "fila"), imgsFila = naFila.reduce((s, p) => s + p.vistas, 0);
+  const mes = (p) => new Date(p.fim || p.criado).getTime() > agora - 30 * 86400000, prontos = D.recentes.filter((p) => p.estado === "pronto" && mes(p)), falhas = D.recentes.filter((p) => p.estado === "falhou" && mes(p));
+  const hojeStr = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }), hoje = (D.por_dia.find((x) => x.dia === hojeStr) || { imagens: 0, pedidos: 0 });
+  const dias = [...Array(14)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - 13 + i); const k = d.toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }); return { k, n: (D.por_dia.find((x) => x.dia === k) || {}).imagens || 0, d }; }), max = Math.max(1, ...dias.map((x) => x.n));
+  const item = (p) => h("li", {}, h("div", { className: "t" }, p.titulo, h("span", { className: p.estado === "pronto" ? "ok" : p.estado === "falhou" ? "mal" : p.estado === "fazendo" ? "" : "esp" }, p.estado === "pronto" ? `✓ ${dia(p.fim)}` : p.estado === "falhou" ? "falhou" : p.estado === "fazendo" ? "calculando" : "na fila")),
+    h("div", { className: "s" }, `${quem(p.email)} · ${p.vistas} ${p.vistas > 1 ? "imagens" : "imagem"} · ${res(p.largura)}${p.computador ? ` · ${p.computador}` : ""}${p.estado === "falhou" && p.erro ? ` · ${p.erro}` : ""}`));
+  $("painel").replaceChildren(
+    h("section", { className: "cartao" }, h("h2", {}, "Computadores", h("span", {}, `${pcs.length} ligado${pcs.length === 1 ? "" : "s"} à Central`)), pcs.length ? pcs : h("p", { className: "vazio" }, "Nenhum computador autorizado.")),
+    h("section", { className: "cartao" }, h("h2", {}, "Números"), h("div", { className: "nums" },
+      h("div", { className: "num" }, h("small", {}, "Na fila"), h("b", {}, imgsFila), h("span", {}, ` imagens · ${naFila.length} pedidos`)),
+      h("div", { className: "num" }, h("small", {}, "Hoje"), h("b", {}, hoje.imagens), h("span", {}, ` imagens · ${hoje.pedidos} pedidos`)),
+      h("div", { className: "num" }, h("small", {}, "30 dias"), h("b", {}, prontos.reduce((s, p) => s + p.vistas, 0)), h("span", {}, ` imagens · ${prontos.length} pedidos`)),
+      h("div", { className: "num" }, h("small", {}, "Falhas · 30 dias"), h("b", { className: falhas.length ? "mal" : "" }, falhas.length), h("span", {}, " pedidos"))),
+      h("div", { className: "grafico", role: "img", "aria-label": "Imagens por dia nos últimos 14 dias" }, dias.map((x, i) => h("div", { className: i === 13 ? "hoje" : "", title: `${x.d.toLocaleDateString("pt-BR")}: ${x.n} imagens` }, x.n ? h("span", {}, x.n) : null, h("i", { style: `height:${Math.round((x.n / max) * 70)}px` }), x.d.getDate())))),
+    h("section", { className: "cartao" }, h("h2", {}, "Fila", h("span", {}, `${D.fila.length} pedido${D.fila.length === 1 ? "" : "s"}`)), D.fila.length ? h("ul", { className: "lista" }, D.fila.map(item)) : h("p", { className: "vazio" }, "A fila está vazia.")),
+    linksCartao(),
+    h("section", { className: "cartao" }, h("h2", {}, "Últimos pedidos"), D.recentes.length ? h("ul", { className: "lista" }, D.recentes.slice(0, 15).map(item)) : h("p", { className: "vazio" }, "Nenhum pedido ainda.")));
+}
+
+const SITE = "https://projestrutural.github.io/ifc-merger-fragments/";
+async function estender(x) {
+  const v = prompt(`Estender "${x.titulo}", que vale até ${new Date(x.expira).toLocaleDateString("pt-BR")}. Quantos dias a mais? (1 a 3650)`, "30");
+  if (v === null) return; const n = Math.round(Number(v)); if (!(n >= 1 && n <= 3650)) return alert("Escreva um número de 1 a 3650.");
+  const { error } = await sb.rpc("estender_link", { p_codigo: x.codigo, p_dias: n });
+  if (error) return alert(/estender_link|PGRST202|Could not find/i.test(error.message) ? "Falta aplicar a atualização base_22 no Supabase." : error.message);
+  await ler();
+}
+function linksCartao() {
+  if (!D.links) return h("section", { className: "cartao" }, h("h2", {}, "Links de compartilhamento"), h("p", { className: "vazio" }, "Falta aplicar a base_21 no Supabase."));
+  const agora = Date.now(), por = new Map(); D.links.forEach((x) => { if (!por.has(x.email)) por.set(x.email, []); por.get(x.email).push(x); });
+  const linha = (x) => { const d = Math.ceil((new Date(x.expira) - agora) / 86400000), url = `${SITE}?v=${x.codigo}${x.tour ? "&tour=1" : ""}`;
+    return h("li", {}, h("div", { className: "t" }, x.titulo, h("span", { className: d <= 3 ? "mal" : "" }, d <= 0 ? "vence hoje" : `faltam ${d} dia${d > 1 ? "s" : ""}`)),
+      h("div", { className: "s" }, `${x.download ? "Download" : x.tour ? "Tour virtual" : "Modelo 3D"} · válido até ${new Date(x.expira).toLocaleDateString("pt-BR")} · ${Number(x.mb).toLocaleString("pt-BR")} MB${x.ao_vivo ? " · ao vivo agora" : ""} · `, h("a", { href: url, target: "_blank", rel: "noopener" }, "abrir"), " · ", h("a", { href: "#", onclick: (e) => { e.preventDefault(); estender(x); } }, "estender prazo"))); };
+  return h("section", { className: "cartao" }, h("h2", {}, "Links de compartilhamento", h("span", {}, `${D.links.length} no ar`)),
+    D.links.length ? [...por].map(([e, l]) => h("div", { style: "margin-bottom:8px" }, h("div", { style: "font-weight:600;font-size:13px;margin:6px 0 2px" }, e), h("ul", { className: "lista" }, l.map(linha)))) : h("p", { className: "vazio" }, "Nenhum link no ar."));
+}
+async function assinar(caminhos) {
+  const faltam = caminhos.filter((c) => !urls.has(c));
+  for (let i = 0; i < faltam.length; i += 100) {
+    const { data } = await sb.storage.from("galeria").createSignedUrls(faltam.slice(i, i + 100), 3600);
+    (data || []).forEach((x, k) => urls.set(faltam[i + k], x && !x.error && x.signedUrl ? x.signedUrl : null));
+  }
+  return caminhos.map((c) => urls.get(c));
+}
+// Miniaturas guardadas neste celular (IndexedDB): continuam aqui mesmo depois de sair da nuvem, até passar o prazo escolhido em "Miniaturas neste aparelho".
+const PRAZO = "central-miniaturas-dias", diasThumbs = () => { try { return Math.max(1, Math.min(3650, Number(localStorage.getItem(PRAZO)) || 90)); } catch { return 90; } };
+let banco = null; const ourl = new Map();
+function abrirBanco() {
+  if (banco) return banco;
+  banco = new Promise((ok) => { try { const r = indexedDB.open("central-celular", 1); r.onupgradeneeded = () => { r.result.createObjectStore("minis", { keyPath: "k" }); r.result.createObjectStore("pedidos", { keyPath: "id" }); }; r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); } catch { ok(null); } });
+  return banco;
+}
+async function loja(nome, modo, fn) { const db = await abrirBanco(); if (!db) return null; return new Promise((ok) => { try { const t = db.transaction(nome, modo), st = t.objectStore(nome); let r = null; const q = fn(st); if (q) q.onsuccess = () => { r = q.result; }; t.oncomplete = () => ok(r); t.onerror = t.onabort = () => ok(null); } catch { ok(null); } }); }
+const todos = (nome) => loja(nome, "readonly", (st) => st.getAll()).then((x) => x || []);
+async function limparThumbs() {
+  const antes = Date.now() - diasThumbs() * 86400000, velhos = (await todos("minis")).filter((m) => m.t < antes).map((m) => m.k), peds = (await todos("pedidos")).filter((p) => p.t < antes).map((p) => p.id);
+  if (velhos.length) await loja("minis", "readwrite", (st) => { velhos.forEach((k) => { st.delete(k); const u = ourl.get(k); if (u) { URL.revokeObjectURL(u); ourl.delete(k); } }); });
+  if (peds.length) await loja("pedidos", "readwrite", (st) => { peds.forEach((k) => st.delete(k)); });
+}
+async function guardarThumb(k, url) { try { const r = await fetch(url); if (!r.ok) return; const b = await r.blob(); if (!/^image\//.test(b.type) || b.size < 100) return; await loja("minis", "readwrite", (st) => st.put({ k, b, t: Date.now() })); } catch {} }
+async function galeria() {
+  await limparThumbs();
+  const vivos = [...D.fila.filter((p) => p.estado === "fazendo"), ...D.recentes.filter((p) => p.estado === "pronto")], ids = new Set(vivos.map((p) => p.id));
+  const salvos = new Map((await todos("pedidos")).map((p) => [p.id, p])), agora = Date.now();
+  const novos = D.recentes.filter((p) => p.estado === "pronto").map((p) => ({ ...p, t: salvos.get(p.id)?.t ?? agora }));
+  if (novos.length) await loja("pedidos", "readwrite", (st) => { novos.forEach((p) => st.put(p)); });
+  const minis = new Map((await todos("minis")).map((m) => [m.k, m.b]));
+  const guardado = (k) => { if (!minis.has(k)) return null; if (!ourl.has(k)) ourl.set(k, URL.createObjectURL(minis.get(k))); return ourl.get(k); };
+  const peds = [...vivos, ...[...salvos.values()].filter((p) => !ids.has(p.id))].sort((x, y) => (y.estado === "fazendo") - (x.estado === "fazendo") || new Date(y.fim || y.criado) - new Date(x.fim || x.criado));
+  const emails = [...new Set(peds.map((p) => p.email))], vis = peds.filter((p) => !filtro || p.email === filtro), lista = vis.slice(0, mostrar);
+  const chips = h("div", { className: "chips" }, [["", "Todos"], ...emails.map((e) => [e, quem(e)])].map(([v, t]) => h("button", { type: "button", "aria-pressed": String(filtro === v), onclick: () => { filtro = v; mostrar = 20; galeria(); } }, t)));
+  const ajuste = h("section", { className: "cartao" }, h("h2", {}, "Miniaturas neste aparelho", h("span", {}, `${minis.size} guardada${minis.size === 1 ? "" : "s"}`)),
+    h("label", { className: "dias" }, "Apagar deste aparelho depois de ", h("input", { type: "number", min: 1, max: 3650, value: diasThumbs(), inputmode: "numeric", "aria-label": "Dias que as miniaturas ficam no celular", onchange: async (e) => { const n = Math.max(1, Math.min(3650, Math.round(Number(e.target.value) || 90))); e.target.value = n; try { localStorage.setItem(PRAZO, String(n)); } catch {} await galeria(); } }), " dias"),
+    h("p", { className: "vazio", style: "font-size:12px;margin:6px 0 0" }, "As miniaturas ficam guardadas neste aparelho mesmo depois que saem da nuvem. As imagens grandes só abrem enquanto estão na nuvem."),
+    h("button", { className: "botao claro", type: "button", style: "margin-top:8px", onclick: async () => { if (!confirm("Apagar todas as miniaturas guardadas neste aparelho?")) return; await loja("minis", "readwrite", (st) => st.clear()); await loja("pedidos", "readwrite", (st) => st.clear()); ourl.forEach((u) => URL.revokeObjectURL(u)); ourl.clear(); await galeria(); } }, "Apagar todas agora"));
+  if (!lista.length) { $("galeria").replaceChildren(chips, h("p", { className: "vazio cartao" }, "Nenhuma imagem na galeria."), ajuste); return; }
+  const caminhos = lista.flatMap((p) => [...Array(p.vistas)].map((_, i) => `${p.id}/mini-${i + 1}.jpg`)), faltam = caminhos.filter((c) => !minis.has(c)), assinadas = new Map();
+  if (faltam.length) (await assinar(faltam)).forEach((u, i) => { if (u) { assinadas.set(faltam[i], u); guardarThumb(faltam[i], u); } });
+  const src = (c) => guardado(c) || assinadas.get(c) || null;
+  const secoes = lista.map((p) => {
+    const cs = [...Array(p.vistas)].map((_, i) => `${p.id}/mini-${i + 1}.jpg`);
+    if (p.estado !== "fazendo" && !cs.some(src)) return null;  // nem na nuvem nem no celular
+    return h("section", { className: "cartao ped" }, h("h3", {}, p.titulo),
+      h("p", { className: "s" }, `${quem(p.email)} · ${p.estado === "fazendo" ? "calculando" : dia(p.fim)} · ${p.vistas} ${p.vistas > 1 ? "imagens" : "imagem"} · ${res(p.largura)}${ids.has(p.id) ? "" : " · só a miniatura"}`),
+      h("div", { className: "grade" }, cs.map((c, i) => { const s = src(c); return s ? h("button", { type: "button", "aria-label": `Abrir imagem ${i + 1} de ${p.titulo}`, onclick: () => abrir(p, i + 1, lista, src) }, h("img", { src: s, alt: "", loading: "lazy", decoding: "async" }), h("span", {}, i + 1)) : h("button", { type: "button", className: "falta", disabled: true }, p.estado === "fazendo" ? "calculando" : "ainda não chegou"); })));
+  }).filter(Boolean);
+  $("galeria").replaceChildren(...[chips, ...secoes,
+    vis.length > mostrar ? h("button", { className: "botao claro mais", type: "button", onclick: () => { mostrar += 20; galeria(); } }, `Mostrar mais (${vis.length - mostrar} pedidos)`) : null,
+    ajuste,
+    h("p", { className: "vazio", style: "text-align:center;font-size:12px" }, "As imagens aparecem aqui depois que o computador que as calculou as envia para a nuvem (até 1 minuto). Na nuvem, ficam pelo prazo escolhido nas Configurações de cada Central.")].filter(Boolean));
+}
+async function abrir(p, n, lista, mini) {
+  let modo = (() => { try { return localStorage.getItem("central-modo-ver") || "depois"; } catch { return "depois"; } })(); const ver = $("ver"), muda = (m) => { modo = m; try { localStorage.setItem("central-modo-ver", m); } catch {} mostrarFoto(); };
+  const mostrarFoto = async () => {
+    const [img, ant] = await assinar([`${p.id}/imagem-${n}.jpg`, `${p.id}/previa-${n}.jpg`]), s = modo === "antes" ? ant : img;
+    ver.replaceChildren(h("div", { className: "topo" }, h("div", {}, h("b", {}, p.titulo), h("small", {}, `imagem ${n} de ${p.vistas} · ${quem(p.email)} · ${res(p.largura)}`)), h("button", { type: "button", onclick: () => { ver.hidden = true; document.body.style.overflow = ""; } }, "Fechar")),
+      modo === "lado" ? h("div", { className: "foto lado" }, [["Antes", ant], ["Depois", img || mini?.(`${p.id}/mini-${n}.jpg`)]].map(([t, u]) => h("figure", {}, u ? h("img", { src: u, alt: `${t}: imagem ${n} de ${p.titulo}` }) : h("p", {}, t === "Antes" ? "Sem a foto de antes na nuvem." : "Ainda não chegou na nuvem."), h("figcaption", {}, t)))) : h("div", { className: "foto" }, s ? h("img", { src: s, alt: `${modo === "antes" ? "Antes" : "Depois"}: imagem ${n} de ${p.titulo}` }) : modo === "depois" && mini?.(`${p.id}/mini-${n}.jpg`) ? h("div", { style: "display:grid;gap:10px;justify-items:center" }, h("img", { src: mini(`${p.id}/mini-${n}.jpg`), alt: `Miniatura da imagem ${n} de ${p.titulo}` }), h("p", { style: "padding:0" }, "A imagem grande já saiu da nuvem. Esta é a miniatura guardada neste aparelho.")) : h("p", {}, modo === "antes" ? "A foto de antes desta imagem não está na nuvem." : "Esta imagem ainda não chegou na nuvem.")),
+      h("div", { className: "pe" }, h("button", { type: "button", "aria-label": "Imagem anterior", disabled: n <= 1, onclick: () => { n--; mostrarFoto(); } }, "‹"),
+        h("button", { type: "button", "aria-pressed": String(modo === "antes"), onclick: () => muda("antes") }, "Antes"), h("button", { type: "button", "aria-pressed": String(modo === "depois"), onclick: () => muda("depois") }, "Depois"), h("button", { type: "button", "aria-pressed": String(modo === "lado"), onclick: () => muda("lado") }, "Lado a lado"),
+        img ? h("a", { href: `${img}&download=${encodeURIComponent(`${p.titulo}-${n}.jpg`)}` }, "Baixar") : null,
+        h("button", { type: "button", "aria-label": "Próxima imagem", disabled: n >= p.vistas, onclick: () => { n++; mostrarFoto(); } }, "›")));
+    let x0 = null; const f = ver.querySelector(".foto"); f.ontouchstart = (e) => { x0 = e.touches.length === 1 ? e.touches[0].clientX : null; };
+    f.ontouchend = (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 60) { if (dx < 0 && n < p.vistas) { n++; mostrarFoto(); } else if (dx > 0 && n > 1) { n--; mostrarFoto(); } } };
+  };
+  ver.hidden = false; document.body.style.overflow = "hidden"; await mostrarFoto();
+}
+document.querySelectorAll("#abas button").forEach((b) => { b.onclick = () => { aba = b.dataset.aba; document.querySelectorAll("#abas button").forEach((x) => x.setAttribute("aria-current", String(x === b ? "page" : false))); $("painel").hidden = aba !== "painel"; $("galeria").hidden = aba !== "galeria"; window.scrollTo(0, 0); if (D) desenhar(); }; });
+$("atualizar").onclick = () => { urls.clear(); ler(); };
+$("sair").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+iniciar();
+</script>
+</body>
+</html>

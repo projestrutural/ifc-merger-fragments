@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "assets": "node scripts/copy-assets.mjs && node scripts/celular.mjs",
+    "assets": "node scripts/copy-assets.mjs && node scripts/dashboard.mjs",
     "dev": "npm run assets && vite",
     "build": "npm run assets && node scripts/acg-mirror.mjs && node scripts/ceus-mirror.mjs && node scripts/moveis-mirror.mjs && tsc --noEmit && vite build && node scripts/manual-pdf.mjs",
     "preview": "vite preview --port 4173",
