@@ -60,7 +60,7 @@ h2 { font-size: 15px; line-height: 20px; } h3 { font-size: 15px; line-height: 20
 .chave { position: relative; display: inline-block; width: 36px; height: 20px; vertical-align: middle; } .chave input { opacity: 0; width: 100%; height: 100%; margin: 0; position: absolute; cursor: pointer; z-index: 1; }
 .chave i { position: absolute; inset: 0; background: #cfd5dd; border-radius: 99px; transition: background .15s; } .chave i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
 .chave input:checked + i { background: var(--azul); } .chave input:checked + i::after { transform: translateX(16px); } .chave input:focus-visible + i { outline: 3px solid #93b4ff; outline-offset: 1px; } .chave input:disabled + i { opacity: .5; }
-.pr-tab .diz { font-size: 11px; white-space: nowrap; } .pr-tab .diz.ok { color: var(--verde); } .pr-tab .diz.mal { color: var(--erro); }
+.pr-links { flex: 0 0 auto; max-height: 34vh; margin-top: 10px; } .pr-tab .diz { font-size: 11px; white-space: nowrap; } .pr-tab .diz.ok { color: var(--verde); } .pr-tab .diz.mal { color: var(--erro); }
 #pr-hist { width: min(640px, calc(100vw - 32px)); height: fit-content !important; max-height: calc(100vh - 64px); background: #fff; color: inherit; padding: 16px; } #pr-hist ul { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; max-height: 60vh; overflow: auto; } #pr-hist li { border-top: 1px solid var(--linha); padding-top: 6px; }
 header .versoes { display: grid; font-size: 12px; line-height: 16px; color: var(--cinza); white-space: nowrap; } header .versoes b { font-weight: 600; color: inherit; }
 </style></head><body>
@@ -242,7 +242,7 @@ async function premium() {
   if (!$("premium").firstChild) {
     const q = h("input", { type: "search", placeholder: "Buscar pelo e-mail", value: PR.busca, "aria-label": "Buscar conta pelo e-mail", oninput: (e) => { PR.busca = e.target.value; clearTimeout(PR.t); PR.t = setTimeout(() => prLer(), 300); } });
     $("premium").replaceChildren(h("div", { className: "pr-topo" }, h("h2", {}, "Recursos Premium"), q, h("span", { className: "cinza mini", id: "pr-n" }), h("span", { className: "fim" }, h("button", { className: "liso", onclick: () => prHist(null) }, "Histórico de mudanças"), " ", h("button", { className: "liso", onclick: () => prLer() }, "Atualizar"))),
-      h("p", { className: "cinza mini", id: "pr-padrao" }), h("div", { className: "pr-tab", id: "pr-tab" }, h("p", { className: "cinza", style: "padding:12px" }, "Carregando as contas…")),
+      h("p", { className: "cinza mini", id: "pr-padrao" }), h("div", { className: "pr-tab", id: "pr-tab" }, h("p", { className: "cinza", style: "padding:12px" }, "Carregando as contas…")), h("div", { className: "pr-tab pr-links", id: "pr-links" }),
       h("dialog", { id: "pr-hist" }));
   }
   await prLer();
@@ -259,6 +259,23 @@ function prDesenhar() {
   const th = (t, sub, c) => h("th", { className: c ? "c" : "" }, t, sub && h("small", {}, sub));
   $("pr-tab").replaceChildren(l.length ? h("table", {}, h("thead", {}, h("tr", {}, th("Conta"), th("Links", "total · já criados"), th("Espaço (MB)", "ao mesmo tempo · em uso"), th("Envios de imagens", "por período · usados"), th("Renovar limites", "a cada (dias)"), th("Validade do link", "dias, links novos"), th("IFC", "no link", 1), th("Unreal", "", 1), th("Imagens", "por e-mail", 1), th("Resolução", "por imagem"), th("Sem", "marca d'água", 1), th("Ações"), th(""))),
     h("tbody", {}, prPadrao(p), l.map(prLinha))) : h("p", { className: "cinza", style: "padding:12px" }, PR.busca ? "Nenhuma conta com esse e-mail." : "Nenhuma conta ainda."));
+  prLinks();
+}
+const LINK_SITE = "https://projestrutural.github.io/ifc-merger-fragments/";
+const linkEnd = (x) => `${LINK_SITE}?v=${x.codigo}${x.tour ? "&tour=1" : ""}`;
+function prLinks() {
+  const el = $("pr-links"); if (!el) return;
+  const todos = PR.d.links;
+  if (!todos) { el.replaceChildren(h("p", { className: "cinza", style: "padding:10px 12px" }, "Links de compartilhamento: falta aplicar a base_21 no Supabase.")); return; }
+  const b = (PR.busca || "").toLowerCase(), l = todos.filter((x) => !b || x.email.toLowerCase().includes(b)), agora = Date.now();
+  const resta = (x) => { const d = Math.ceil((new Date(x.expira) - agora) / 86400000); return h("span", { className: d <= 3 ? "ruim-t mini" : "cinza mini" }, d <= 0 ? " · vence hoje" : ` · faltam ${pl(d, "dia", "dias")}`); };
+  const quando = (t) => new Date(t).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+  el.replaceChildren(h("table", {}, h("thead", {}, h("tr", {}, h("th", { colSpan: 8 }, `Links de compartilhamento · ${pl(l.length, "link", "links")}${b ? " desta busca" : ""}`, h("small", {}, "Os que estão no ar, do que vence primeiro ao último. A validade de cada conta muda acima; os links que já existem não mudam."))),
+    h("tr", {}, ["Conta", "Projeto", "Tipo", "Criado", "Válido até", "Tamanho", "Ao vivo", "Link"].map((t) => h("th", {}, t)))),
+    h("tbody", {}, l.length ? l.map((x) => h("tr", {}, h("td", { className: "quem" }, x.email), h("td", { style: "white-space:normal" }, x.titulo, x.pronto ? null : h("span", { className: "cinza mini" }, " · enviando")),
+      h("td", {}, x.download ? "Download" : x.tour ? "Tour virtual" : "Modelo 3D"), h("td", {}, quando(x.criado)), h("td", {}, quando(x.expira), resta(x)), h("td", {}, `${Number(x.mb).toLocaleString("pt-BR")} MB`),
+      h("td", { className: "c" }, x.ao_vivo ? "sim" : "—"),
+      h("td", {}, h("button", { className: "liso mini", onclick: async (e) => { try { await navigator.clipboard.writeText(linkEnd(x)); e.target.textContent = "✓ Copiado"; } catch { prompt("Copie o link:", linkEnd(x)); } } }, "Copiar"), " ", h("a", { href: linkEnd(x), target: "_blank", rel: "noopener", className: "mini" }, "Abrir")))) : [h("tr", {}, h("td", { colSpan: 8, className: "cinza" }, "Nenhum link no ar."))])));
 }
 function prPadrao(p) {
   const d = PR.diz["(padrão)"];

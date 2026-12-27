@@ -1,6 +1,7 @@
 -- base_21: validade do link de compartilhamento como recurso Premium. Cada conta pode ter a sua (contas.dias_link, de 1 a 3650 dias);
 -- vazia, vale o padrão (merger.config dias_link, 30 de início), que agora também muda na linha Padrão da aba Recursos Premium.
 -- Vale para os links criados depois da mudança; os que já existem continuam com a data que tinham.
+-- E a lista dos links de compartilhamento que existem, com a validade de cada um: na aba Recursos Premium da Central (premium_contas) e no painel do celular (links_compartilhados).
 alter table merger.contas add column dias_link int check (dias_link between 1 and 3650);
 comment on column merger.contas.dias_link is 'Dias que um link novo desta conta fica válido. Vazio: merger.config dias_link.';
 
@@ -38,6 +39,19 @@ create or replace function public.minha_conta() returns jsonb language sql stabl
     'imagensEnvios', merger.envios_de(auth.uid()),
     'recursos', jsonb_build_object('ifc', merger.tem_recurso('ifc'), 'unreal', merger.tem_recurso('unreal'), 'imagens', merger.tem_recurso('imagens'))) $$;
 
+/* Os links que existem (os vencidos são apagados pela limpeza), do que vence primeiro ao último. */
+create function merger.links_lista() returns jsonb language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('codigo', l.codigo, 'titulo', l.titulo, 'email', coalesce(u.email, '(conta apagada)'), 'criado', l.criado, 'expira', l.expira, 'pronto', l.pronto,
+      'download', l.cena ? 'arquivo', 'tour', coalesce(jsonb_typeof(l.cena -> 'tour') = 'object', false), 'mb', round(coalesce((select sum(f.tamanho) from merger.link_arquivos f where f.link = l.codigo), 0) / 1048576.0, 1),
+      'ao_vivo', exists (select 1 from merger.salas s where s.link = l.codigo and s.expira > now())) order by l.expira), '[]')
+  from merger.links l left join auth.users u on u.id = l.dono where l.expira > now() $$;
+revoke execute on function merger.links_lista() from public, anon, authenticated;
+create function public.links_compartilhados() returns jsonb language plpgsql stable security definer set search_path = '' as $$ begin
+  if not (merger.eh_equipe() or merger.eh_computador()) then perform merger.erro(403, 'Só a equipe vê os links de compartilhamento.'); end if;
+  return merger.links_lista();
+end $$;
+revoke execute on function public.links_compartilhados() from public, anon; grant execute on function public.links_compartilhados() to authenticated;
+
 /* Iguais às da base_18, com a validade do link. */
 create or replace function merger.conta_premium(c merger.contas) returns jsonb language sql stable security definer set search_path = '' as $$
   select jsonb_build_object('email', c.email, 'criado', c.criado, 'equipe', exists (select 1 from merger.equipe e where e.uid = c.uid),
@@ -53,6 +67,7 @@ create or replace function public.premium_contas(p_busca text default '') return
   return jsonb_build_object('padrao', jsonb_build_object('links', merger.cfg('links_por_conta'), 'mb_por_link', merger.cfg('mb_por_link'), 'largura', merger.cfg('imagens_largura'), 'envios', merger.cfg('imagens_por_mes'), 'dias', coalesce(merger.cfg('renovar_dias'), 30), 'dias_link', coalesce(merger.cfg('dias_link'), 30), 'por_envio', 24, 'imagens_gratis', coalesce(merger.cfg('imagens_gratis'), 0) = 1,
       'ifc', coalesce(merger.cfg('padrao_ifc'), 0) = 1, 'unreal', coalesce(merger.cfg('padrao_unreal'), 0) = 1, 'sem_marca', coalesce(merger.cfg('padrao_sem_marca'), 0) = 1,
       'mudou', (select jsonb_build_object('quando', h.quando, 'computador', h.computador) from merger.premium_historico h where h.email = '(padrão)' order by h.quando desc limit 1)),
+    'links', merger.links_lista(),
     'contas', coalesce((select jsonb_agg(merger.conta_premium(c) order by c.criado desc) from (select * from merger.contas c where c.email is not null and c.email ilike '%' || replace(replace(replace(coalesce(trim(p_busca), ''), '\', '\\'), '%', '\%'), '_', '\_') || '%' order by c.criado desc limit 300) c), '[]'));
 end $$;
 

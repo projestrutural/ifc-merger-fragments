@@ -111,6 +111,7 @@ async function ler() {
     if (/JWT|token/i.test(error.message)) return entrar("Entre de novo.");
     $("quando").textContent = /central_celular/.test(error.message) ? "Falta aplicar a base_20 no Supabase" : `Sem conexão: ${error.message}`; return;
   }
+  const lk = await sb.rpc("links_compartilhados"); data.links = lk.error ? null : lk.data;
   D = data; $("quando").textContent = `Atualizado ${hora(data.agora)}`; desenhar();
 }
 function desenhar() { if (aba === "painel") painel(); else galeria(); }
@@ -143,9 +144,20 @@ function painel() {
       h("div", { className: "num" }, h("small", {}, "Falhas · 30 dias"), h("b", { className: falhas.length ? "mal" : "" }, falhas.length), h("span", {}, " pedidos"))),
       h("div", { className: "grafico", role: "img", "aria-label": "Imagens por dia nos últimos 14 dias" }, dias.map((x, i) => h("div", { className: i === 13 ? "hoje" : "", title: `${x.d.toLocaleDateString("pt-BR")}: ${x.n} imagens` }, x.n ? h("span", {}, x.n) : null, h("i", { style: `height:${Math.round((x.n / max) * 70)}px` }), x.d.getDate())))),
     h("section", { className: "cartao" }, h("h2", {}, "Fila", h("span", {}, `${D.fila.length} pedido${D.fila.length === 1 ? "" : "s"}`)), D.fila.length ? h("ul", { className: "lista" }, D.fila.map(item)) : h("p", { className: "vazio" }, "A fila está vazia.")),
+    linksCartao(),
     h("section", { className: "cartao" }, h("h2", {}, "Últimos pedidos"), D.recentes.length ? h("ul", { className: "lista" }, D.recentes.slice(0, 15).map(item)) : h("p", { className: "vazio" }, "Nenhum pedido ainda.")));
 }
 
+const SITE = "https://projestrutural.github.io/ifc-merger-fragments/";
+function linksCartao() {
+  if (!D.links) return h("section", { className: "cartao" }, h("h2", {}, "Links de compartilhamento"), h("p", { className: "vazio" }, "Falta aplicar a base_21 no Supabase."));
+  const agora = Date.now(), por = new Map(); D.links.forEach((x) => { if (!por.has(x.email)) por.set(x.email, []); por.get(x.email).push(x); });
+  const linha = (x) => { const d = Math.ceil((new Date(x.expira) - agora) / 86400000), url = `${SITE}?v=${x.codigo}${x.tour ? "&tour=1" : ""}`;
+    return h("li", {}, h("div", { className: "t" }, x.titulo, h("span", { className: d <= 3 ? "mal" : "" }, d <= 0 ? "vence hoje" : `faltam ${d} dia${d > 1 ? "s" : ""}`)),
+      h("div", { className: "s" }, `${x.download ? "Download" : x.tour ? "Tour virtual" : "Modelo 3D"} · válido até ${new Date(x.expira).toLocaleDateString("pt-BR")} · ${Number(x.mb).toLocaleString("pt-BR")} MB${x.ao_vivo ? " · ao vivo agora" : ""} · `, h("a", { href: url, target: "_blank", rel: "noopener" }, "abrir"))); };
+  return h("section", { className: "cartao" }, h("h2", {}, "Links de compartilhamento", h("span", {}, `${D.links.length} no ar`)),
+    D.links.length ? [...por].map(([e, l]) => h("div", { style: "margin-bottom:8px" }, h("div", { style: "font-weight:600;font-size:13px;margin:6px 0 2px" }, e), h("ul", { className: "lista" }, l.map(linha)))) : h("p", { className: "vazio" }, "Nenhum link no ar."));
+}
 async function assinar(caminhos) {
   const faltam = caminhos.filter((c) => !urls.has(c));
   for (let i = 0; i < faltam.length; i += 100) {

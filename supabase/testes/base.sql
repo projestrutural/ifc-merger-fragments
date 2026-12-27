@@ -348,6 +348,9 @@ do $$ declare r jsonb; begin
   reset role; update merger.contas set limite_links = limite_links + 1, limite_mb = null where email = 'outra@e'; set role authenticated; perform teste.sou('outra@e');
   r := public.criar_link('Validade', teste.lista('v.ifc', 'v.frag'), teste.cena('v'));
   perform teste.ok((r->>'expira')::timestamptz between now() + interval '7 days' - interval '1 minute' and now() + interval '7 days' + interval '1 minute', 'link novo vale os dias da conta'); end $$;
+select teste.nega('select public.links_compartilhados()', 'PT403', 'só a equipe vê a lista de links');
+select teste.sou('pc@e'); select teste.ok(exists (select 1 from jsonb_array_elements(public.premium_contas()->'links') x where x->>'titulo' = 'Validade' and x->>'email' = 'outra@e'), 'a Central vê os links e de quem são');
+select teste.sou('ana@e'); select teste.ok(exists (select 1 from jsonb_array_elements(public.links_compartilhados()) x where x->>'titulo' = 'Validade' and (x->>'expira')::timestamptz > now() + interval '6 days'), 'a equipe vê os links com a validade');
 select teste.sou('pc@e'); select public.premium_alterar('outra@e', '{"dias_link": null}');
 select teste.sou('outra@e'); select teste.ok((public.minha_conta()->>'diasLink')::int = 45, 'sem validade própria, vale o padrão');
 select teste.sou('pc@e'); select public.premium_padrao('{"dias_link": 30}');
