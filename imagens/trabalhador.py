@@ -807,8 +807,9 @@ def data_da_minha():
     """A data da versão instalada, do versao.json que vem no zip (vale só se for desta versão: os arquivos podem ter sido trocados à mão)."""
     try:
         d = json.load(open(os.path.join(AQUI, "versao.json"), encoding="utf-8"))
-        return str(d.get("data") or "") if d.get("versao") == VERSAO else ""
-    except (OSError, ValueError): return ""
+        if d.get("versao") == VERSAO and d.get("data"): return str(d["data"])
+    except (OSError, ValueError): pass
+    return NOVA["data"] if NOVA.get("versao") == VERSAO and NOVA.get("data") else ""  # instalada à mão, sem o versao.json: se é a do site, a data é a dele
 ATUALIZAR = {"pedida": False, "erro": ""}
 def atualizar():
     """Baixa a versão nova do site, confere que é a anunciada, troca os arquivos do programa (o config.json e o iniciar.bat ficam) e fecha.
@@ -885,7 +886,7 @@ def estado():
         c = {"hoje": contas(hoje), "7": contas(agora - 7 * 86400), "30": g, "tudo": contas(0)}; hist = HISTORICO[-400:][::-1]
     fila = [p for p in pedidos if p.get("estado") == "fila"]; livre = shutil.disk_usage(PASTA).free; livre = livre if livre < 5e14 else None  # discos de nuvem dizem um tamanho sem sentido
     return {"agora": agora, "placa": PLACA, "pausa": PAUSA.is_set(), "atual": at, "pedidos": pedidos, "contas": c, "dias": dias, "atividade": hist, "espera": (sum(int(p["vistas"]) for p in fila) * media + (at["falta"] or 0 if at else 0)) if media else None,
-            "servidor": {"visto": LISTA["visto"], "erro": LISTA["erro"], "velho": LISTA["velho"]}, "computadores": computadores(), "versao": VERSAO, "ultima": NOVA["versao"] or VERSAO, "nova": dict(NOVA) if NOVA["versao"] and NOVA["versao"] != VERSAO else None, "atualizar": dict(ATUALIZAR), "sem_computadores": COMPS["velho"], "dupla": time.time() - COMPS["dupla"] < 120, "configurado": preenchido(), "livre": livre, "guardar_dias": CF.get("guardar_dias", 30), "sem_pasta": SEM_PASTA, "depois": [*(CF.get("depois") or {})], "pasta_depois": (CF.get("depois") or {}).get("pasta"), "pasta": PASTA, "windows": os.name == "nt"}
+            "servidor": {"visto": LISTA["visto"], "erro": LISTA["erro"], "velho": LISTA["velho"]}, "computadores": computadores(), "versao": VERSAO, "ultima": NOVA["versao"] or VERSAO, "versoes": {"instalada": VERSAO, "data": data_da_minha(), "ultima": NOVA["versao"], "data_ultima": NOVA["data"]}, "nova": dict(NOVA) if NOVA["versao"] and NOVA["versao"] != VERSAO else None, "atualizar": dict(ATUALIZAR), "sem_computadores": COMPS["velho"], "dupla": time.time() - COMPS["dupla"] < 120, "configurado": preenchido(), "livre": livre, "guardar_dias": CF.get("guardar_dias", 30), "sem_pasta": SEM_PASTA, "depois": [*(CF.get("depois") or {})], "pasta_depois": (CF.get("depois") or {}).get("pasta"), "pasta": PASTA, "windows": os.name == "nt"}
 CAMPOS = {"conta": ("email",), "email": ("servidor", "porta", "usuario", "remetente", "responder", "avisar", "capturas"), "": ("amostras", "clarear", "placa", "largura_maxima", "guardar_dias", "garantir_contratada", "atualizar_sozinho", "intervalo_atualizacao", "enviar_primeiras")}
 def mostrar_config():
     r = {"conta": {k: CF["conta"].get(k, "") for k in CAMPOS["conta"]}, "email": {k: CF["email"].get(k, "") for k in CAMPOS["email"]}, **{k: CF.get(k, {"guardar_dias": 30, "largura_maxima": 3840, "placa": "auto", "garantir_contratada": True, "atualizar_sozinho": False, "intervalo_atualizacao": 0, "enviar_primeiras": 3}.get(k, 0)) for k in CAMPOS[""]}}
