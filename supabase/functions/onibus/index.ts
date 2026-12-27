@@ -1,5 +1,5 @@
 // IA que desenha o micro-ônibus com a marca de quem apresenta. A chave fica nos segredos e nunca vai para o navegador.
-// Segredos: IA_IMAGEM_PROVEDOR (gemini ou openai), IA_IMAGEM_CHAVE e, se quiser, IA_IMAGEM_MODELO.
+// Segredos: IA_IMAGEM_PROVEDOR (gemini, openai ou cloudflare), IA_IMAGEM_CHAVE e, se quiser, IA_IMAGEM_MODELO. Na Cloudflare, IA_IMAGEM_CONTA é o número da conta, dispensável quando a chave pode consultá-lo.
 import { ajustes, conferir, desenhar, pronta } from "./onibus.mjs";
 import { Erro } from "./util.mjs";
 
