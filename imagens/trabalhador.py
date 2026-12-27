@@ -75,6 +75,50 @@ def ler_imagem(a):
             if jpeg_inteiro(c): return c
         except OSError: pass
     return b
+def jpeg_ok(a):
+    """Sem ler a imagem toda: começo e fim de um JPEG."""
+    try:
+        with open(a, "rb") as f:
+            h = f.read(2); f.seek(0, 2); t = f.tell(); f.seek(max(0, t - 4096)); fim = f.read()
+        return h == b"\xff\xd8" and fim.rstrip(b"\0")[-2:] == b"\xff\xd9"
+    except OSError: return False
+def faltantes():
+    """Os pedidos prontos deste computador com alguma imagem que sumiu, ficou vazia ou cortada na pasta compartilhada (e sem cópia inteira aqui)."""
+    r = []; base = os.path.join(PASTA, SUB)
+    try: ids = [x for x in os.listdir(base) if re.fullmatch(r"[0-9a-f]{32}", x)]
+    except OSError: return r
+    for i in ids:
+        d = os.path.join(base, i)
+        if not os.path.exists(os.path.join(d, "pronto")): continue
+        f = ficha(i); v = int(f.get("vistas") or 0)
+        if not v or f.get("sem_cena") or int(f.get("refazer_falhas") or 0) >= 2: continue
+        falta = [k for k in range(1, v + 1) if not any(jpeg_ok(os.path.join(x, f"imagem-{k}.jpg")) for x in [*pastas(i), local(i, False)])]
+        if falta: r.append((i, falta))
+    return r
+REFAZ = {"proximo": 0.0, "agora": False}
+def refazer(n):
+    """Imagem que não pode ser encontrada volta para a fila deste computador, que a calculou: quando não há pedido, ele a calcula de novo, com a cena que guardou.
+    Sem novo e-mail (as imagens já foram enviadas); "Reenviar" no painel manda de novo, se for preciso."""
+    global AGORA
+    if not REFAZ["agora"] and time.time() < REFAZ["proximo"]: return False
+    REFAZ["proximo"] = time.time() + 600; REFAZ["agora"] = False
+    for i, falta in faltantes():
+        f = ficha(i); cena = os.path.join(local(i, False), "cena.gz"); titulo = f.get("titulo") or "pedido"
+        if not os.path.exists(cena):
+            ficha(i, sem_cena=True); anotar("falha", f"{len(falta)} imagem(ns) de “{titulo}” sumiram ou ficaram vazias na pasta compartilhada e não dá para calcular de novo: a cena deste pedido já foi apagada", f); continue
+        p = {k: v for k, v in f.items() if not k.startswith("_") and k not in ("tempos", "estado", "erro")}; p["id"] = i
+        anotar("aviso", f"{len(falta)} imagem(ns) de “{titulo}” não foram encontradas na pasta compartilhada: voltaram para a fila deste computador ({', '.join(map(str, falta))})", p)
+        AGORA = {**p, "etapa": "montando", "imagem": falta[0], "parte": 0.0, "tempos": {}, "desde": time.time(), "parar": False, "ajuda": True}; acordado(True)
+        try:
+            renderizar(p, cena, pasta(i), int(f.get("feita") or largura_de(p)), falta, perguntar=lambda k: "sim", ambiente={"IMAGENS_ORDEM": "asc"})
+            ainda = [k for k in falta if not jpeg_ok(os.path.join(pasta(i), f"imagem-{k}.jpg"))]
+            if ainda: raise RuntimeError(f"o Blender não entregou a(s) imagem(ns) {', '.join(map(str, ainda))}")
+            anotar("aviso", f"Calculadas de novo: {len(falta)} imagem(ns) de “{titulo}”", p)
+        except Cancelado: anotar("aviso", "Cálculo das imagens que faltavam interrompido", p)
+        except Exception as e: ficha(i, refazer_falhas=int(f.get("refazer_falhas") or 0) + 1); anotar("falha", f"Não deu para calcular de novo as imagens que faltavam: {e}", p)
+        finally: AGORA = None; acordado(False)
+        return True
+    return False
 def reparar():
     """As imagens deste computador que ficaram vazias ou cortadas na pasta compartilhada voltam da cópia do trabalho local, enquanto ela existir."""
     n = 0; base = os.path.join(PASTA, SUB)
@@ -346,12 +390,8 @@ def faxina_local():
     for d in l:
         a = os.path.join(LOCAL, d)
         if not (re.fullmatch(r"[0-9a-f]{32}", d) and os.path.isdir(a)) or (AGORA and AGORA["id"] == d): continue
-        if os.path.getmtime(a) < time.time() - 7 * 86400: shutil.rmtree(a, ignore_errors=True)
-        elif tem_pronto(d):  # pronto: a cena e o cálculo saem; as imagens ficam 7 dias, para refazer as que a pasta compartilhada estragar (reparar)
-            for x in os.listdir(a):
-                if not re.fullmatch(r"(imagem|mini|limpa)-\d{1,2}\.jpg", x):
-                    p_ = os.path.join(a, x)
-                    shutil.rmtree(p_, ignore_errors=True) if os.path.isdir(p_) else (os.remove(p_) if os.path.exists(p_) else None)
+        if os.path.getmtime(a) < time.time() - 7 * 86400 or (not tem_pronto(d) and os.path.getmtime(a) < time.time() - 2 * 86400): shutil.rmtree(a, ignore_errors=True)
+        # pronto: a cena e as imagens ficam 7 dias, para refazer a que a pasta compartilhada estragar (reparar) ou perder (refazer)
 def faxina():
     """guardar_dias: quanto tempo as imagens ficam aqui depois de enviadas; 0 = para sempre."""
     faxina_local(); reparar(); dias = 0 if CF.get("guardar") is True else float(CF.get("guardar_dias", 30))
@@ -809,6 +849,10 @@ def trabalhar():
                 largados = largados and getattr(e, "codigo", 0) != 404
                 t = f"Sem resposta do servidor: {e}" if hasattr(e, "codigo") or isinstance(e, (urllib.error.URLError, TimeoutError, ConnectionError)) else f"Algo deu errado neste computador: {e}"
                 if t != avisou: avisou = t; anotar("aviso", t)
+        if not fez and not PAUSA.is_set() and not ATUALIZAR["pedida"]:  # não depende do servidor: a cena e a fila destas imagens estão neste computador
+            try:
+                with MUDANDO: fez = refazer(None)
+            except Exception as e: anotar("aviso", f"Algo deu errado ao procurar imagens que faltam: {e}")
         if not fez:
             if "--uma-vez" in args: return
             try: faxina()
@@ -1030,7 +1074,7 @@ def agir(m):
         for c in COMPS["lista"]:
             if c.get("id") == pc: c["comando"] = cmd  # aparece já, antes da próxima leitura
     elif a == "recarregar":  # "Recarregar tudo", na Galeria: esquece o que guardou das fichas e dos recursos e relê as pastas de todos os computadores
-        FICHAS.clear(); RECURSOS.clear(); reparar()
+        FICHAS.clear(); RECURSOS.clear(); reparar(); REFAZ["agora"] = True; ACORDA.set()
         for d in subpastas():
             try: [os.listdir(os.path.join(d, x)) for x in os.listdir(d) if re.fullmatch(r"[0-9a-f]{32}", x)]
             except OSError: pass
