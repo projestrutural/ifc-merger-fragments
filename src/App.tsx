@@ -10,7 +10,7 @@ import { answerShare } from "./server/make-link";
 import ShareDialog, { linkUrl } from "./server/ShareDialog";
 import { PALETTE } from "./server/make-link";
 import ToolIcon from "./ToolIcon";
-import SendLinkDialog, { FileLinkScreen } from "./server/SendLinkDialog";
+import SendLinkDialog, { ArrivingScreen, FileLinkScreen } from "./server/SendLinkDialog";
 import { AccountButton, useServer } from "./server/context";
 import LiveBar from "./server/LiveBar";
 import { useTour, type TourHook } from "./server/useTour";
@@ -759,6 +759,7 @@ export default function App() {
     </div></div>
   );
 
+  const arriving = share.arriving.some((a) => a.passo !== "pronto" && a.passo !== "falhou");
   return (
     <div
       className={`app ${share.info ? "has-server" : ""} ${share.live ? "live-on" : ""} ${tour.run ? "touring" : ""} ${share.direct ? "tour-direct" : ""}`}
@@ -803,14 +804,14 @@ export default function App() {
       <main className="stage" onClick={onPick} onPointerDownCapture={(e) => { pressed.current = { x: e.clientX, y: e.clientY }; }} onClickCapture={closeMenus}>
         <div ref={host} className="canvas" />
         {tour.view}
-        {share.direct && !tour.run && !share.openErr && <div className="tour-frame tour-wait" role="status">Abrindo o Tour virtual…</div>}
+        {share.direct && !share.openErr && (!tour.run || arriving) && <div className="tour-frame tour-wait"><div className="drop share-msg"><ArrivingScreen list={share.arriving} tour /></div></div>}
         {geoS.credit && <div className="sat-credit">{geoS.credit}</div>}
         {geoS.fit && geoS.geo?.show && <GeoFitPanel run={geoS.fitRun} geo={geoS.geo} onChange={(g) => { geoS.setGeoTurn(g); geoS.recenter(); }} onUndo={geoS.undoFit} onLog={say} onClose={() => geoS.setFit(false)}
           transp={geoS.transp} onTransp={geoS.setTransp} mapTransp={geoS.mapTransp} onMapTransp={geoS.setMapTransp} siteElev={geoS.siteElev} viewer={() => viewer.current} models={models} setPick={(f) => { geoPick.current = f; }} />}
-        {!models.length && share.code && (
-          <div className="empty"><div className="drop share-msg" role="status">{share.fileLink ? <FileLinkScreen link={share.fileLink} onFetch={share.fetchFileLink} /> : share.openErr
+        {(!models.length || arriving) && share.code && (!share.direct || share.openErr) && (
+          <div className={`empty${share.openErr || share.fileLink ? "" : " arr"}`}><div className="drop share-msg" role="status">{share.fileLink ? <FileLinkScreen link={share.fileLink} onFetch={share.fetchFileLink} /> : share.openErr
             ? <><b>Não foi possível abrir este link</b><span className="muted">{share.openErr}</span><a className="ghost" href={location.pathname}>Abrir o aplicativo</a></>
-            : <><b>Abrindo a vista compartilhada…</b><span className="muted">Recebendo os modelos do servidor</span></>}</div></div>
+            : <ArrivingScreen list={share.arriving} />}</div></div>
         )}
         {!models.length && !share.code && (
           <div className="empty">

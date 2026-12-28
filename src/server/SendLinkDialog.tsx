@@ -1,5 +1,6 @@
 // "Enviar…" when the device cannot hand the file to another app, translated from IFC Merger Online's SendFileDialog:
 // with the person's agreement the file is kept on the server and a 30-day download link is made to send.
+import type { Arrival } from "./useShare";
 import { useEffect, useState } from "react";
 import { CopyButton, QrBox, linkUrl, type OwnLink } from "./ShareDialog";
 import type { ServerInfo } from "./api";
@@ -47,6 +48,17 @@ export default function SendLinkDialog({ info, file, onCreate, onClose }: {
 }
 
 /** What whoever opens a download link sees: the file's name and a button that saves it on this device. */
+const STEP: Record<Arrival["passo"], (pct: number) => string> = { fila: () => "Na fila", baixando: (p) => `${p}%`, abrindo: () => "Abrindo…", pronto: () => "✓", falhou: () => "Não chegou" };
+/** While the models of a link arrive: which ones, how far each one is, and all of them together. */
+export function ArrivingScreen({ list, tour }: { list: Arrival[]; tour?: boolean }) {
+  const n = list.length, got = list.filter((a) => a.passo === "pronto" || a.passo === "falhou").length, all = n ? Math.floor(list.reduce((s, a) => s + (a.passo === "falhou" ? 100 : a.passo === "abrindo" ? 96 : a.passo === "pronto" ? 100 : a.pct * 0.95), 0) / n) : 0;
+  return <>
+    <b>{tour ? "Abrindo o Tour virtual…" : "Abrindo a vista compartilhada…"}</b>
+    <span className="muted">{n ? `Baixando ${n === 1 ? "o modelo" : `os modelos: ${Math.min(n, got + 1)} de ${n}`}` : "Procurando os modelos no servidor"}</span>
+    <div className={`arr-bar${n ? "" : " wait"}`} role="progressbar" aria-label="Modelos recebidos" aria-valuemin={0} aria-valuemax={100} {...(n ? { "aria-valuenow": all } : {})}><i style={{ width: `${n ? all : 30}%` }} /></div>
+    {n > 0 && <ul className="arr-list">{list.map((a) => <li key={a.sha} className={a.passo}><span title={a.nome}>{a.nome}</span><small>{STEP[a.passo](a.pct)}</small>{n > 1 && <div className="arr-bar"><i style={{ width: `${a.passo === "fila" ? 0 : a.passo === "baixando" ? a.pct : 100}%` }} /></div>}</li>)}</ul>}
+  </>;
+}
 export function FileLinkScreen({ link, onFetch }: { link: { nome: string; expira: string }; onFetch: (onPct: (pct: number) => void) => Promise<void> }) {
   const [pct, setPct] = useState<number | null>(null), [err, setErr] = useState(""), [done, setDone] = useState(false);
   const go = async () => {

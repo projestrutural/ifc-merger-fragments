@@ -31,6 +31,8 @@ export interface Parts { modelos?: SceneModel[]; corte?: SectionState | null; ra
 export interface FloorPart { piso: FloorState; tex?: FloorTex & Pick<TexShare, "simples" | "cor"> }
 export interface LiveSession { code: string; id: string; chave: string; expira: string; sessao: string; dono?: string; pin?: string; projeto?: string }
 export interface Sel { sha: string; id: number }
+/** A model of a link on its way to this screen. */
+export interface Arrival { sha: string; nome: string; pct: number; passo: "fila" | "baixando" | "abrindo" | "pronto" | "falhou" }
 /** A download link ("Enviar…"): the generated IFC or the package, nothing to show in 3D. */
 export interface FileLink { nome: string; sha: string; expira: string }
 
@@ -172,19 +174,23 @@ export function useShare(a: Args) {
   /** Files already received for the tour, which the merger takes when the person goes to it. */
   const got3d = useRef(new Map<string, Promise<Blob>>());
   const receive = (sha: string, access: Access, pct?: (p: number) => void) => { const c = got3d.current.get(sha); if (c) got3d.current.delete(sha); return c ?? downloadFile(sha, access, pct); };
+  /** The models of a link on their way, for the screen that waits for them. */
+  const [arriving, setArriving] = useState<Arrival[]>([]);
+  const coming = (l: SceneModel[]) => setArriving(l.map((m) => ({ sha: m.frag, nome: m.nome, pct: 0, passo: "fila" })));
+  const arrive = (sha: string, x: Partial<Arrival>) => setArriving((l) => { const o = l.find((a) => a.sha === sha); return !o || Object.entries(x).every(([k, v]) => o[k as keyof Arrival] === v) ? l : l.map((a) => (a === o ? { ...a, ...x } : a)); });
   const addShared = async (sm: SceneModel, access: Access, first: boolean) => {
     const x = ar.current, id = newId();
     const old = sm.sha !== sm.frag; // link from the time when the IFC was sent too
     const m: Model = { id, name: sm.nome, size: sm.tamanho, ifc: new Blob([]), awaitIfc: old, placement: sm.placement, color: sm.cor, visible: sm.visible, opacity: sm.opacity, ghost: sm.ghost ?? [], filters: sm.filters, excluded: [], out: 0, elements: 0, status: "Baixando", pct: 0, ...(sm.light ? { light: true, skipTypes: sm.skipTypes ?? [] } : {}) };
     x.setModels((l) => [...l, m]);
     try {
-      const frag = await receive(sm.frag, access, (pct) => x.patch(id, { pct }));
+      arrive(sm.frag, { passo: "baixando" }); const frag = await receive(sm.frag, access, (pct) => { x.patch(id, { pct }); arrive(sm.frag, { pct }); }); arrive(sm.frag, { passo: "abrindo", pct: 100 });
       const metaBlob = sm.meta ? await downloadFile(sm.meta, access) : undefined, got = metaBlob ? JSON.parse(await metaBlob.text()) as ElementMeta[] | LeanFile : undefined, meta = Array.isArray(got) ? got : got?.meta;
       const lean = old ? undefined : (got && !Array.isArray(got) ? got.info : { hints: { doors: {}, site: {} }, storeys: [], elev: null }), more = { ...(meta ? { meta } : {}), ...(lean ? { lean } : {}), ...(old && got && !Array.isArray(got) ? { hints: got.info.hints } : {}) };
       known.current.set(id, { frag, sha: sm.sha, fragSha: sm.frag, ...(sm.meta ? { metaSha: sm.meta, metaBlob } : {}), up: true });
       x.patch(id, { frag, status: "Abrindo", pct: undefined, ...more });
-      await ar.current.show({ ...m, frag, ...more }, new Uint8Array(await frag.arrayBuffer()), first);
-    } catch (e) { known.current.delete(id); x.patch(id, { status: "Falhou", pct: undefined, awaitIfc: false }); x.say(`⚠️ ${sm.nome}: não foi possível receber — ${e instanceof Error ? e.message : e}`, "err"); return; }
+      await ar.current.show({ ...m, frag, ...more }, new Uint8Array(await frag.arrayBuffer()), first); arrive(sm.frag, { passo: "pronto" });
+    } catch (e) { arrive(sm.frag, { passo: "falhou" }); known.current.delete(id); x.patch(id, { status: "Falhou", pct: undefined, awaitIfc: false }); x.say(`⚠️ ${sm.nome}: não foi possível receber — ${e instanceof Error ? e.message : e}`, "err"); return; }
     if (old) ifcChain.current = ifcChain.current.then(async () => {
       if (!known.current.has(id)) return;
       for (let k = 0; k < 3; k++) try { const ifc = await downloadFile(sm.sha, access); ar.current.patch(id, { ifc, awaitIfc: false }); return; } catch { await new Promise((ok) => setTimeout(ok, 1500 * (k + 1))); }
@@ -201,6 +207,7 @@ export function useShare(a: Args) {
       for (const m of ar.current.modelsRef.current) if (m.frag && !m.awaitIfc && !valid(m) && p.modelos.some((sm) => sm.tamanho === m.size && !bySha(sm.sha))) { const k = await describe(m), sm = p.modelos.find((x) => x.frag === k.fragSha); if (sm) { k.sha = sm.sha; if (sm.meta) k.metaSha = sm.meta; k.up = true; } }
       for (const m of ar.current.modelsRef.current.slice()) { const k = valid(m); if (k?.up && !want.has(k.sha)) { known.current.delete(m.id); await ar.current.removeQuiet(m.id); if (liveNow) ar.current.say(`🗑️ O apresentador removeu ${m.name}.`); } }
       await settle();
+      if (!liveNow) coming(p.modelos.filter((sm) => { const m = bySha(sm.sha); return !m || valid(m)!.fragSha !== sm.frag; }));
       for (const sm of p.modelos) {
         let m = bySha(sm.sha);
         if (m && valid(m)!.fragSha !== sm.frag) { known.current.delete(m.id); await ar.current.removeQuiet(m.id); await settle(); m = undefined; } // 3D generated again by the presenter
@@ -237,9 +244,9 @@ export function useShare(a: Args) {
   const leaveTour = () => { setDirect(false); void openScene().catch((e) => ar.current.say(`⚠️ ${e instanceof Error ? e.message : e}`, "err")); };
   const straight = async (c: Parts, t: TourPart, access: Access) => {
     const list = t.modelos.map((x) => ({ x, sm: c.modelos?.find((m) => m.sha === x.sha) })); if (!list.length || list.some((l) => !l.sm)) return false;
-    rest.current = c; setDirect(true); await settle();
+    rest.current = c; setDirect(true); coming([...new Map(list.map((l) => [l.sm!.frag, l.sm!])).values()]); await settle();
     await ar.current.tour.current?.openDirect(t, () => Promise.all(list.map(async ({ x, sm }) => {
-      const f = downloadFile(sm!.frag, access); got3d.current.set(sm!.frag, f); f.catch(() => got3d.current.delete(sm!.frag));
+      const sha = sm!.frag; arrive(sha, { passo: "baixando" }); const f = downloadFile(sha, access, (pct) => arrive(sha, { pct })); f.then(() => arrive(sha, { passo: "pronto", pct: 100 }), () => arrive(sha, { passo: "falhou" })); got3d.current.set(sm!.frag, f); f.catch(() => got3d.current.delete(sm!.frag));
       return { name: sm!.nome, size: sm!.tamanho, frag: await f, placement: x.placement, filters: x.filters, hints: x.hints, layer: x.camada, key: x.sha };
     })), c.rascunhos);
     return true;
@@ -266,7 +273,7 @@ export function useShare(a: Args) {
       setOpening(false);
     })();
   }, [code, srv.ready, srv.info]); // eslint-disable-line react-hooks/exhaustive-deps
-  const leaveShare = useCallback(() => { rest.current = null; got3d.current.clear(); setDirect(false); setLive(null); setLeft(null); setCode(null); setOpenErr(""); setOpening(false); history.replaceState(null, "", location.pathname); }, []);
+  const leaveShare = useCallback(() => { rest.current = null; got3d.current.clear(); setArriving([]); setDirect(false); setLive(null); setLeft(null); setCode(null); setOpenErr(""); setOpening(false); history.replaceState(null, "", location.pathname); }, []);
 
   // ---- live presentation ----
   const queue = useRef<Promise<void>>(Promise.resolve());
@@ -284,7 +291,7 @@ export function useShare(a: Args) {
     if (r.faltam.length) ar.current.say(`✅ ${m.name} enviado; os participantes vão recebê-lo.`, "ok");
   };
   const selOf = (p: { modelId: string; localId: number } | null): Sel | null => { const m = p && ar.current.modelsRef.current.find((x) => x.id === p.modelId), k = m && upOf(m); return k ? { sha: k.sha, id: p!.localId } : null; };
-  return { info: srv.info, code, direct, leaveTour, opening, openErr, fileLink, createFileLink, fetchFileLink, liveRunning, live, setLive, rev, create, remove, start, join, endLive, left, stepOut, rejoin, forget: () => setLeft(null), ensureIfc, leaveShare, camera, parts, applyLive, pending, loading, sendModel, selOf, modelIdOf };
+  return { info: srv.info, code, direct, leaveTour, opening, openErr, arriving, fileLink, createFileLink, fetchFileLink, liveRunning, live, setLive, rev, create, remove, start, join, endLive, left, stepOut, rejoin, forget: () => setLeft(null), ensureIfc, leaveShare, camera, parts, applyLive, pending, loading, sendModel, selOf, modelIdOf };
 }
 export type Share = ReturnType<typeof useShare>;
 const newSession = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");

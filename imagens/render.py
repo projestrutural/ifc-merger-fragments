@@ -1032,6 +1032,19 @@ def vestido(quem, i, tipo, f):
     if m is None:
         base = roupas(quem, i, tipo, 0); m = de_feitio[chave] = base.copy(); im = next(x for x in m.node_tree.nodes if x.type == "TEX_IMAGE"); a = pinta(quem, tipo, pontos(im.image), f); nova = bpy.data.images.new(f"{quem}_{i}_{len(de_feitio)}", a.shape[1], a.shape[0], alpha=True); nova.pixels.foreach_set(a[::-1].astype(np.float32).ravel()); nova.update(); im.image = nova
     return m
+def celular(n, M):
+    """O telefone na mão de quem o olha (medidas de sitting.ts): caixa com os cantos quebrados e a tela acesa."""
+    w, h, d, r = .0365, .075, .0045, .009; A = np.array([(sx * (w - r) + r * np.cos(a), sy * (h - r) + r * np.sin(a)) for sx, sy, a0 in ((1, 1, 0), (-1, 1, 1), (-1, -1, 2), (1, -1, 3)) for a in np.linspace(a0, a0 + 1, 5) * np.pi / 2]); k = len(A)
+    P = np.r_[np.c_[A, np.full(k, d)], np.c_[A, np.full(k, -d)], np.c_[A, np.full(k, d)], np.c_[A, np.full(k, -d)], [(x * .92 * w, y * .95 * h, d + .0004) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]]
+    T = [(0, i, i + 1) for i in range(1, k - 1)] + [(k, k + i + 1, k + i) for i in range(1, k - 1)] + [t for i in range(k) for j in [(i + 1) % k] for t in ((2 * k + i, 3 * k + i, 3 * k + j), (2 * k + i, 3 * k + j, 2 * k + j))] + [(4 * k, 4 * k + 1, 4 * k + 2), (4 * k, 4 * k + 2, 4 * k + 3)]
+    if not telefones:
+        for nome, cor in (("escuro", (.012, .014, .018)), ("claro", (.6, .62, .64)), ("azul", (.03, .06, .12))): telefones.append(liso(f"celular {nome}", cor, .35, .3))
+        for i, (fundo, faixa) in enumerate((((.8, .85, .9), (.05, .22, .34)), ((.85, .85, .82), (.35, .3, .2)), ((.02, .03, .04), (.12, .3, .55)))): # telas claras, com faixas: conversa, fotos e vídeo
+            m = bpy.data.materials.new(f"tela de celular {i}"); m.use_nodes = True; t = m.node_tree; t.nodes.clear(); N, K = t.nodes.new, t.links.new; u = N("ShaderNodeUVMap"); u.uv_map = "UV"; x = N("ShaderNodeSeparateXYZ"); K(u.outputs[0], x.inputs[0]); q = N("ShaderNodeMath"); q.operation = "MULTIPLY"; K(x.outputs[1], q.inputs[0]); q.inputs[1].default_value = (7, 2, 1.6)[i]; f = N("ShaderNodeMath"); f.operation = "FRACT"; K(q.outputs[0], f.inputs[0]); c = N("ShaderNodeMath"); c.operation = "GREATER_THAN"; K(f.outputs[0], c.inputs[0]); c.inputs[1].default_value = (.7, .4, .55)[i]
+            e = N("ShaderNodeEmission"); K(misturar(t, "MIX", fundo, faixa, c.outputs[0]), e.inputs[0]); e.inputs[1].default_value = 1.4; o = N("ShaderNodeOutputMaterial"); K(e.outputs[0], o.inputs[0]); telefones.append(m)
+    uv = np.zeros((len(P), 2)); uv[-4:] = ((0, 0), (1, 0), (1, 1), (0, 1)); mi = np.zeros(len(T), int); mi[-2:] = 1
+    o = malha(f"celular {n}", eixos((np.c_[P, np.ones(len(P))] @ M.T)[:, :3]), np.array(T).ravel(), [telefones[n % 3], telefones[3 + n % 3]], uv=uv, mi=mi); o.data.polygons.foreach_set("use_smooth", np.zeros(len(T), dtype=bool)); return o
+telefones = []
 def povo(vista):
     l = []
     for n, h in enumerate(vista["pessoas"][:80]):
@@ -1041,6 +1054,7 @@ def povo(vista):
             P /= np.maximum(s, 1e-6)[:, None]; mi = np.zeros(len(p["idx"]) // 3, int)
             for a, q, m in p["h"]["groups"]: mi[a // 3:(a + q) // 3] = m
             l.append(malha(f"pessoa {n}", eixos(P), p["idx"], [vestido(h["quem"], i, x, f) if f else roupas(h["quem"], i, x, int(h["tinta"]) % 7) for i, x in enumerate(p["h"]["mats"])], uv=p["uv"], mi=mi))
+            if h.get("celular"): l.append(celular(n, np.array(h["celular"], float).reshape(4, 4).T))
         except (OSError, ValueError, IndexError) as e: aviso("pessoa:", e)
     return l
 
