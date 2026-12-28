@@ -754,15 +754,70 @@ def roupas(quem, i, tipo, tinta):
     if tipo == "head" and "Subsurface Weight" in b.inputs: b.inputs["Subsurface Weight"].default_value = .12; b.inputs["Subsurface Radius"].default_value = (.01, .004, .002)
     if tipo == "opacity": K(im.outputs[1], b.inputs["Alpha"]); b.inputs["Specular IOR Level"].default_value = .12  # cabelo: o brilho das luminárias o deixava branco
     roupa[chave] = m; return m
+# O feitio de cada pessoa (variety.ts do tour): traços de outro rosto, pele, cabelo, barba, porte e cores da roupa. Contas iguais às da tela.
+feitos = {}; rostos_ = []
+def rostos():
+    if not rostos_:
+        try: b = open(baixar("pessoas/rostos1.bin"), "rb").read(); n = int.from_bytes(b[:4], "little"); rostos_.append((json.loads(b[4:4 + n]), b[4 + n:]))
+        except (OSError, ValueError) as e: aviso("rostos:", e); rostos_.append(None)
+    return rostos_[0]
+def pontos(im): w, h = im.size; a = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(a); return a.reshape(h, w, 4)[::-1]
+def recorte(par, nome):
+    p = os.path.join(CACHE, "pessoas", f"{nome}_{par[0]}_{par[1]}.webp")
+    if not os.path.exists(p): open(p, "wb").write(rostos()[1][par[0]:par[0] + par[1]])
+    im = bpy.data.images.load(p, check_existing=True); return pontos(im)[..., :3]
+def amplia(a, h, w):
+    y = np.clip((np.arange(h) + .5) * a.shape[0] / h - .5, 0, a.shape[0] - 1); x = np.clip((np.arange(w) + .5) * a.shape[1] / w - .5, 0, a.shape[1] - 1); y0 = y.astype(int); x0 = x.astype(int); y1 = np.minimum(y0 + 1, a.shape[0] - 1); x1 = np.minimum(x0 + 1, a.shape[1] - 1); fy = (y - y0)[:, None, None]; fx = (x - x0)[None, :, None]
+    return (a[y0][:, x0] * (1 - fx) + a[y0][:, x1] * fx) * (1 - fy) + (a[y1][:, x0] * (1 - fx) + a[y1][:, x1] * fx) * fy
+para_lin = lambda q: np.where(q <= .04045, q / 12.92, ((q + .055) / 1.055) ** 2.4); para_tela = lambda q: np.where(q <= .0031308, q * 12.92, 1.055 * np.maximum(q, 1e-9) ** (1 / 2.4) - .055); CLARO = np.array([.2126, .7152, .0722])
+def sobe(a, b, v): u = np.clip((v - a) / (b - a), 0, 1); return u * u * (3 - 2 * u)
+def pinta(quem, tipo, a, f):
+    """A imagem da cabeça, do corpo ou das mechas, já com o feitio."""
+    J = rostos()[0]; g = J["gente"][quem]; q = para_lin(a[..., :3].astype(float)); h, w = q.shape[:2]; pele = np.array(f["pele"]) / np.array(g["pele"]); fio = np.array(f["cabelo"]); lum = lambda c: c @ CLARO
+    if tipo == "opacity": l = lum(q) / max(.004, g.get("mecha", g["fio"])); q = fio * np.minimum(l, 1.9)[..., None] ** .85
+    elif tipo == "head":
+        mk = amplia(recorte(g["cabeca"], quem + "_mk"), h, w); y, x = np.mgrid[0:h, 0:w]; x = (x + .5) / w; y = (y + .5) / h; e = lambda cx, cy, sx, sy, p: np.exp(-(np.abs((x - cx) / sx) ** p + np.abs((y - cy) / sy) ** p)); r = int(f["rosto"])
+        if 0 <= r < len(J["rostos"]):
+            o = J["rostos"][r]; c = para_lin(recorte(o["img"], "rosto").astype(float)); u = np.clip((x - .325) / .35, .01, .99); v = np.clip((y - .135) / .4, .01, .99); X = u * c.shape[1] - .5; Y = v * c.shape[0] - .5; x0 = np.clip(X.astype(int), 0, c.shape[1] - 2); y0 = np.clip(Y.astype(int), 0, c.shape[0] - 2); fx = np.clip(X - x0, 0, 1)[..., None]; fy = np.clip(Y - y0, 0, 1)[..., None]
+            t = (c[y0, x0] * (1 - fx) + c[y0, x0 + 1] * fx) * (1 - fy) + (c[y0 + 1, x0] * (1 - fx) + c[y0 + 1, x0 + 1] * fx) * fy; i = e(.5, .335, .128, .125, 4)[..., None]; q = q * (1 - i) + t * (np.array(g["pele"]) / np.array(o["pele"])) * i
+        q = q * (1 + (pele - 1) * mk[..., :1]); l = np.minimum(lum(q) / max(.004, g["fio"]), 1.9)[..., None] ** .85; q = q + (fio * l - q) * mk[..., 1:2]
+        if f["barba"]: z = np.clip(e(.5, .462, .118, .062, 4) + .9 * e(.5, .381, .056, .012, 2), 0, 1) * (1 - e(.5, .407, .052, .017, 4)); grao = np.random.default_rng(3).random((h, w)); k = np.minimum(z * f["barba"] * (.72 + .5 * grao), .93)[..., None]; q = q + (fio * .8 - q) * k
+    else:
+        mk = amplia(recorte(g["corpo"], quem + "_mk"), h, w); l = lum(q)[..., None]; q = q * (1 + (pele - 1) * mk[..., :1]); k = sobe(0, .5, l); tom = (.4 + 3.6 * l) * (1 - k) + (.68 + .5 * l) * k
+        for cor, i in ((f.get("cima"), 1), (f.get("baixo"), 2)):
+            if cor: q = q + (np.array(cor) * tom - q) * mk[..., i:i + 1] * (1 - mk[..., :1]) * .94
+    b = a.copy(); b[..., :3] = para_tela(np.clip(q, 0, 1)); return b
+def molde(quem, f):
+    """Os pontos do corpo com o porte e o formato do rosto do feitio."""
+    p = pessoa(quem); h = p["h"]; P = p["pos"].astype(float).copy(); X0 = p["pos"].astype(float)
+    if "empurra" not in p:
+        b = open(baixar(f"pessoas/{quem}.bin"), "rb").read(); n = int.from_bytes(b[:4], "little"); N = np.frombuffer(b, np.int8, h["off"]["nor"][1], 4 + n + h["off"]["nor"][0]).reshape(-1, 3) / 127.; _, inv = np.unique(np.round(X0, 2), axis=0, return_inverse=True); S = np.zeros((inv.max() + 1, 3)); np.add.at(S, inv.ravel(), N); S /= np.maximum(np.linalg.norm(S, axis=1), 1e-6)[:, None]; S = S[inv.ravel()]
+        def peso(o): return 1 if re.search("Pelvis|Spine", o) else .8 if "Thigh" in o else .6 if "UpperArm" in o else .4 if re.search("Calf|Clavicle", o) else .3 if re.search("Fore[Aa]rm", o) else 0
+        g = np.array([peso(x["n"]) for x in h["bones"]]); w = (p["sw"] * g[p["si"]]).sum(1) / np.maximum(p["sw"].sum(1), 1e-6); w *= 1 - np.clip((X0[:, 1] - 126) / 14, 0, 1) * np.clip((24 - np.abs(X0[:, 0])) / 6, 0, 1); p["empurra"] = S * w[:, None]; p["barriga"] = np.where(np.abs(X0[:, 0]) < 26, np.maximum(0, S[:, 2]) * w * np.exp(-((X0[:, 1] - 108) / 13) ** 2) * np.exp(-(X0[:, 0] / 15) ** 2), 0)
+        u = p["uv"][:, 0] % 1; v = 1 - p["uv"][:, 1] % 1; G = lambda cx, cy, sx, sy: np.exp(-(((u - cx) / sx) ** 2 + ((v - cy) / sy) ** 2)); olho = 1 - np.maximum(G(.43, .281, .042, .022), G(.57, .281, .042, .022)); cab = np.zeros(len(P))
+        for a, q, m in h["groups"]:
+            if h["mats"][m] == "head": cab[p["idx"][a:a + q]] = 1
+        p["traco"] = np.stack([G(.5, .342, .04, .026), G(.5, .485, .13, .045) * (1 - G(.5, .405, .06, .03)), G(.5, .405, .05, .02), np.maximum(G(.4, .37, .05, .05), G(.6, .37, .05, .05)) * olho, G(.5, .238, .1, .02) * olho], 1) * cab[:, None]
+    t = p["traco"]; n, q, b, m, s = f["forma"]; P += p["empurra"] * f["corpo"][0]; P[:, 2] += p["barriga"] * f["corpo"][1]; P[:, 0] += X0[:, 0] * (t[:, 0] * n * .30 + t[:, 1] * q * .13 + t[:, 2] * b * .10 + t[:, 3] * m * .11); P[:, 1] -= t[:, 1] * q * .45 + t[:, 0] * n * .10
+    P[:, 2] += t[:, 0] * abs(n) * .22 + t[:, 2] * b * .22 + t[:, 3] * m * .25 + t[:, 1] * q * .22 + t[:, 4] * s * .22; return P
+def feitio(h):
+    f = h.get("feitio"); ok = isinstance(f, dict) and f.get("pele") and f.get("cabelo") and rostos() and h["quem"] in rostos()[0]["gente"]; return f if ok else None
+def vestido(quem, i, tipo, f):
+    """O material de `roupas`, com a imagem do feitio."""
+    if tipo not in ("head", "body", "opacity"): return roupas(quem, i, tipo, 0)
+    chave = (quem, i, json.dumps({k: v for k, v in f.items() if k not in ("chave", "forma", "corpo")}, sort_keys=True)); m = feitos.get(chave)
+    if m is None:
+        base = roupas(quem, i, tipo, 0); m = feitos[chave] = base.copy(); im = next(x for x in m.node_tree.nodes if x.type == "TEX_IMAGE"); a = pinta(quem, tipo, pontos(im.image), f); nova = bpy.data.images.new(f"{quem}_{i}_{len(feitos)}", a.shape[1], a.shape[0], alpha=True); nova.pixels.foreach_set(a[::-1].astype(np.float32).ravel()); nova.update(); im.image = nova
+    return m
 def povo(vista):
     l = []
     for n, h in enumerate(vista["pessoas"][:80]):
         try:
-            p = pessoa(h["quem"]); O = ler(h["ossos"], int(h["n"]) * 12, np.float32).reshape(-1, 3, 4); X = np.c_[p["pos"], np.ones(len(p["pos"]))]; P = np.zeros((len(X), 3)); s = p["sw"].sum(1)
+            p = pessoa(h["quem"]); f = feitio(h); O = ler(h["ossos"], int(h["n"]) * 12, np.float32).reshape(-1, 3, 4); X = np.c_[molde(h["quem"], f) if f else p["pos"], np.ones(len(p["pos"]))]; P = np.zeros((len(X), 3)); s = p["sw"].sum(1)
             for k in range(4): P += p["sw"][:, k:k + 1] * np.einsum("nij,nj->ni", O[p["si"][:, k]], X)
             P /= np.maximum(s, 1e-6)[:, None]; mi = np.zeros(len(p["idx"]) // 3, int)
             for a, q, m in p["h"]["groups"]: mi[a // 3:(a + q) // 3] = m
-            l.append(malha(f"pessoa {n}", eixos(P), p["idx"], [roupas(h["quem"], i, x, int(h["tinta"]) % 7) for i, x in enumerate(p["h"]["mats"])], uv=p["uv"], mi=mi))
+            l.append(malha(f"pessoa {n}", eixos(P), p["idx"], [vestido(h["quem"], i, x, f) if f else roupas(h["quem"], i, x, int(h["tinta"]) % 7) for i, x in enumerate(p["h"]["mats"])], uv=p["uv"], mi=mi))
         except (OSError, ValueError, IndexError) as e: aviso("pessoa:", e)
     return l
 
