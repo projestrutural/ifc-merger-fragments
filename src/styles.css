@@ -33,7 +33,7 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
 .card { background: var(--card); border: 1px solid var(--rule); border-radius: 12px; box-shadow: var(--shadow); }
 .empty { position: absolute; inset: 0; display: grid; place-content: center; gap: 16px; justify-items: center; }
 /* The card sits under the origin, so the axes and the grid show. */
-.stage:not(.nogl) .empty { place-content: start center; padding-top: 58vh; } .stage:not(.nogl) .empty .drop { padding: 20px 36px; background: color-mix(in srgb, var(--card) 78%, transparent); }
+.stage:not(.nogl) .empty { place-content: start center; padding-top: 58vh; pointer-events: none; } .stage:not(.nogl) .empty > * { pointer-events: auto; } .stage:not(.nogl) .empty .drop { padding: 20px 36px; background: color-mix(in srgb, var(--card) 78%, transparent); }
 .drop { display: grid; gap: 6px; justify-items: center; padding: 40px 56px; border: 2px dashed var(--rule); border-radius: 16px; background: var(--card); cursor: pointer; }
 .drop b { color: var(--accent); font-size: 16px; }
 .side { position: absolute; left: 16px; top: 16px; width: 300px; max-height: calc(100% - 96px); display: flex; flex-direction: column; overflow: hidden; z-index: 3; }
