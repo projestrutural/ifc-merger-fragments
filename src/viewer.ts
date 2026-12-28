@@ -39,6 +39,17 @@ export type Background = "theme" | "sky" | "grey" | "white" | "black";
 
 const BG: Record<Exclude<Background, "theme">, string> = { sky: "#cfe0f2", grey: "#8a919b", white: "#ffffff", black: "#000000" };
 
+/** Background of the theme: a soft glow over a blue-black, as in IFC Merger Online; a little noise keeps the dark tones from showing bands. */
+function glow(dark: boolean): THREE.Texture {
+  const W = 256, H = 256, d = new Uint8Array(W * H * 4), a = dark ? [18, 36, 46] : [251, 252, 253], b = dark ? [4, 7, 14] : [228, 233, 238];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const u = x / (W - 1) - 0.5, v = 1 - y / (H - 1) - 0.32, t = Math.min(1, Math.hypot(u, v) / 0.84), n = Math.random() - 0.5, i = (y * W + x) * 4;
+    for (let k = 0; k < 3; k++) d[i + k] = Math.round(a[k]! + (b[k]! - a[k]!) * t + n);
+    d[i + 3] = 255;
+  }
+  const t = new THREE.DataTexture(d, W, H); t.colorSpace = THREE.SRGBColorSpace; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}
+
 export class Viewer {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -76,7 +87,7 @@ export class Viewer {
   moveTarget: string | null = null;
   onModelDrag?: (id: string, d: { dx: number; dy: number; dz: number }, phase: "start" | "move" | "end") => void;
   private grab: { id: string; plane: THREE.Plane; p0: THREE.Vector3; vertical: boolean } | null = null;
-  private gridKey = "";
+  private gridKey = "200|2"; private gridStart = true; private dark = true; private startAxes!: THREE.AxesHelper;
   private sceneRadius = 50;
   private dirty = true;
   private moving = false;
@@ -137,7 +148,7 @@ export class Viewer {
     this.renderer.setPixelRatio(this.fullRatio);
     host.appendChild(this.renderer.domElement);
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 5000);
-    this.camera.position.set(40, 30, 40);
+    this.camera.position.set(30, 25, 30);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     // Same navigation as IFC Merger Online: left turns, wheel-button and right button pan, wheel zooms toward the cursor.
     this.controls.enableDamping = true;
@@ -192,8 +203,10 @@ export class Viewer {
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
     sun.position.set(50, 80, 30);
     this.scene.add(sun);
-    this.grid = Viewer.makeGrid(40, 1);
-    this.scene.add(this.grid);
+    // Start screen as in IFC Merger Online: 200 m in squares of 2 m, cyan lines through the origin and 5 m axes.
+    this.grid = Viewer.makeGrid(200, 2, true, true);
+    this.startAxes = new THREE.AxesHelper(5); this.startAxes.layers.set(OVERLAY); this.startAxes.renderOrder = 1; Object.assign(this.startAxes.material, { transparent: true, depthTest: false }); // over the cyan lines, which they share
+    this.scene.add(this.grid, this.startAxes);
     const groundMat = () => new THREE.MeshBasicMaterial({ polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 });
     this.floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), groundMat());
     this.floor.material.map = floorTexture("plain");
@@ -752,8 +765,10 @@ export class Viewer {
   }
 
   setLook(bg: Background, dark: boolean, showGrid: boolean) {
-    this.scene.background = new THREE.Color(bg === "theme" ? (dark ? "#0e131a" : "#eef1f4") : BG[bg]);
-    this.grid.visible = showGrid;
+    const old = this.scene.background; if (old instanceof THREE.Texture) old.dispose();
+    this.scene.background = bg === "theme" ? glow(dark) : new THREE.Color(BG[bg]);
+    if (dark !== this.dark) { this.dark = dark; const [size, cell] = this.gridKey.split("|").map(Number); this.newGrid(size!, cell!); }
+    this.grid.visible = showGrid; this.startAxes.visible = showGrid && this.gridStart;
     this.request();
   }
 
@@ -1133,18 +1148,27 @@ export class Viewer {
   /** How many draw calls the last frame took (for the status line). */
   get drawCalls() { return this.renderer.info.render.calls; }
 
-  private static makeGrid(size: number, cell: number) {
-    const g = new THREE.GridHelper(size, Math.round(size / cell), 0x8a94a3, 0xc9ced8);
+  /** Colours of IFC Merger Online. The two middle lines stand out only on the start screen, where they are the axes of the project. */
+  private static makeGrid(size: number, cell: number, dark: boolean, start: boolean) {
+    const line = dark ? 0x2a3844 : 0xb4bdc7, g = new THREE.GridHelper(size, Math.round(size / cell), start ? (dark ? 0x2aa7c9 : 0x2b7fa8) : line, line);
     (g.material as THREE.Material).transparent = true;
-    (g.material as THREE.Material).opacity = 0.45;
+    (g.material as THREE.Material).opacity = dark ? 0.9 : 0.6;
     g.layers.set(OVERLAY);
     return g;
+  }
+  private newGrid(size: number, cell: number) {
+    const g = Viewer.makeGrid(size, cell, this.dark, this.gridStart); g.visible = this.grid.visible; g.position.copy(this.grid.position);
+    this.scene.remove(this.grid); this.grid.geometry.dispose(); (this.grid.material as THREE.Material).dispose();
+    this.grid = g; this.scene.add(g); this.gridKey = `${size}|${cell}`;
   }
 
   /** Grid under the visible models: their footprint plus a margin, lines on whole metres of the project coordinates. */
   placeGrid() {
     const box = new THREE.Box3();
     for (const [, m] of this.fragments.models.list) if (m.object.visible) { m.object.updateMatrixWorld(true); box.union(m.box.clone()); }
+    const start = !this.fragments.models.list.size, turned = start !== this.gridStart;
+    this.gridStart = start; this.startAxes.visible = start && this.grid.visible;
+    if (start && turned) { this.newGrid(200, 2); this.grid.position.set(0, 0, 0); } // the last model left: the start screen again
     if (box.isEmpty()) { this.floor.visible = this.floorImg.visible = false; if (this.groundAuto) { this.groundAuto = null; this.onGround?.(null); } this.request(); return; }
     const o = this.origin ?? new THREE.Vector3(), sz = box.getSize(new THREE.Vector3());
     // Ground: buried structure and foundations go below it, so the architecture's lowest point sets it.
@@ -1165,12 +1189,7 @@ export class Viewer {
     // Snap the centre so the lines fall on whole cells of the project coordinates (scene 0 = file origin).
     const snap = (v: number, off: number) => Math.round((v - off) / cell) * cell + off;
     const key = `${size}|${cell}`;
-    if (key !== this.gridKey) {
-      const vis = this.grid.visible;
-      this.scene.remove(this.grid); this.grid.geometry.dispose(); (this.grid.material as THREE.Material).dispose();
-      this.grid = Viewer.makeGrid(size, cell); this.grid.visible = vis; this.scene.add(this.grid);
-      this.gridKey = key;
-    }
+    if (key !== this.gridKey || turned) this.newGrid(size, cell);
     const half = (size / cell) % 2 ? cell / 2 : 0; // odd number of cells: lines sit half a cell from the centre
     this.grid.position.set(snap(c.x, o.x) + half, gy, snap(c.z, o.z) + half);
     // Floor: twice the grid (at least 200 m) under it; the picture sits in project coordinates.

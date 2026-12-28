@@ -62,7 +62,7 @@ export default function ManualPage({ onClose }: { onClose?: () => void }) {
   const chapters = useMemo(() => searchManual(MANUAL, query), [query]);
   const numberOf = (id: string) => MANUAL.findIndex((c) => c.id === id) + 1;
   const found = chapters.reduce((n, c) => n + c.sections.length, 0);
-  useEffect(() => { if (onClose) return; document.title = `${MANUAL_TITLE} · ${MANUAL_APP}`; try { document.documentElement.dataset.theme = localStorage.getItem("ifm-theme") === "dark" ? "dark" : "light"; } catch { /* none */ } }, []);
+  useEffect(() => { if (onClose) return; document.title = `${MANUAL_TITLE} · ${MANUAL_APP}`; try { document.documentElement.dataset.theme = (localStorage.getItem("ifm-theme-set") !== "1" || localStorage.getItem("ifm-theme") === "dark") ? "dark" : "light"; } catch { /* none */ } }, []);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") { if (document.querySelector(".m-zoom")) setZoom(null); else onClose?.(); } }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, []);
   /** PDF: every screenshot is loaded first, then the browser's print dialog (Salvar como PDF). */
   /** The PDF built with the site (scripts/manual-pdf.mjs); without it, the browser's print dialog (Salvar como PDF). */

@@ -97,7 +97,7 @@ export default function App() {
   const [tab, setTab] = useState<"models" | "elements" | "materials">("models");
   const [log, setLog] = useState<Log[]>([]);
   const [logOpen, setLogOpen] = useState(false);
-  const [dark, setDark] = useState(() => localStorage.getItem("ifm-theme") === "dark");
+  const [dark, setDark] = useState(() => localStorage.getItem("ifm-theme-set") !== "1" || localStorage.getItem("ifm-theme") === "dark"); // dark unless light is chosen; before this version every browser had "light" written down without asking
   const [bg, setBg] = useState<Background>(() => (localStorage.getItem("ifm-bg") as Background) || "theme");
   const [grid, setGrid] = useState(() => localStorage.getItem("ifm-grid") !== "0");
   const [tint, setTint] = useState(true);
@@ -200,7 +200,7 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
-    localStorage.setItem("ifm-theme", dark ? "dark" : "light");
+    localStorage.setItem("ifm-theme", dark ? "dark" : "light"); localStorage.setItem("ifm-theme-set", "1");
     localStorage.setItem("ifm-bg", bg);
     localStorage.setItem("ifm-grid", grid ? "1" : "0");
     viewer.current?.setLook(bg, dark, grid);
