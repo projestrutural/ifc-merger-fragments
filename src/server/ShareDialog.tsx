@@ -1,6 +1,7 @@
 // "Compartilhar vista", translated from IFC Merger Online's ShareDialog.tsx; the links made in this browser stay listed,
 // so they can be copied or deleted later.
 import { useEffect, useState } from "react";
+import { useQr } from "../lib/qr";
 import { copyText, type ServerInfo } from "./api";
 import { AccountLine, granted, NO_LINKS, noLinksLeft, useServer } from "./context";
 
@@ -20,6 +21,11 @@ export function CopyButton({ text, label, primary }: { text: string; label: stri
   const [st, setSt] = useState<"" | "ok" | "fail">("");
   return <button className={primary ? "primary sm" : "ghost-btn"} onClick={() => void copyText(text).then((ok) => { setSt(ok ? "ok" : "fail"); setTimeout(() => setSt(""), 1800); })}>{st === "ok" ? "✓ Copiado" : st === "fail" ? "Selecione e copie" : label}</button>;
 }
+/** The QR code of a link, to save, send or copy as a picture. */
+export function QrBox({ url, title, until: end }: { url: string; title: string; until?: string }) {
+  const qr = useQr(url, title, end ? `Vale até ${day(end)}` : undefined), [st, setSt] = useState(""); useEffect(() => setSt(""), [url]); if (!qr) return null;
+  return <div className="qr-box"><img src={qr.src} alt={`QR code do link de ${title}`} /><div><button className="ghost-btn" onClick={qr.save}>Salvar QR code</button>{qr.send && <button className="ghost-btn" onClick={() => void qr.send!()}>Enviar QR code…</button>}{qr.copy && !qr.send && <button className="ghost-btn" onClick={() => void qr.copy!().then((ok) => setSt(ok ? "✓ Imagem copiada" : "Use Salvar QR code"))}>{st || "Copiar imagem"}</button>}</div></div>;
+}
 export default function ShareDialog({ info, count, left, busy: appBusy, onCreate, onDelete, onClose, noIfc, pinOf, tour }: {
   /** of the Tour virtual opened by itself */ tour?: boolean;
   /** code still held by this tab, for links made before the list kept it */ pinOf: (code: string) => { pin?: string; expira: string } | null;
@@ -29,7 +35,7 @@ export default function ShareDialog({ info, count, left, busy: appBusy, onCreate
   const { refresh, premium } = useServer(), spent = noLinksLeft(info);
   useEffect(() => { void refresh(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [step, setStep] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [live, setLive] = useState(false), [ifc, setIfc] = useState(false);
-  const [made, setMade] = useState<Created | null>(null), [list, setList] = useState(ownLinks);
+  const [made, setMade] = useState<Created | null>(null), [list, setList] = useState(ownLinks), [shown, setShown] = useState("");
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !busy) onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose, busy]);
   const create = async () => {
     setBusy(true); setErr("");
@@ -60,13 +66,15 @@ export default function ShareDialog({ info, count, left, busy: appBusy, onCreate
         </>}
         {made && <>
           <div className="share-url"><input readOnly value={url} aria-label="Link" onFocus={(e) => e.currentTarget.select()} /><CopyButton primary text={url} label="Copiar link" /></div>
+          {"share" in navigator && <div className="row-btns"><button className="ghost-btn" onClick={() => void navigator.share({ title: made.link.title, url }).catch(() => undefined)}>Enviar link…</button></div>}
+          <QrBox url={url} title={made.link.title} until={made.link.expires} />
           <p className="muted small">Vale até {day(made.link.expires)}.</p>
           {made.pin && <div className="pin-box"><span className="muted small">Código de acesso da apresentação</span><b className="pin" data-testid="share-pin">{made.pin}</b><CopyButton text={made.pin} label="Copiar código" />
             <span className="muted small">Envie o código por outro meio (WhatsApp, e-mail, mensagem privada). Quem tem só o link não entra.{made.pinExpires ? ` Vale até ${until(made.pinExpires)}.` : ""} Ele continua nesta janela enquanto valer.</span></div>}
           <div className="row-btns"><button className="ghost-btn danger" disabled={busy} onClick={() => void del(made.link)}>Apagar link</button>{!spent && <button className="ghost-btn" disabled={busy} onClick={() => setMade(null)}>Criar outro</button>}</div>
         </>}
         {err && <p role="alert" className="err-text small">{err}</p>}
-        {others.length > 0 && <div className="own-links"><b className="small">Links criados neste navegador</b>{others.map((l) => <div key={l.code} className="own-link"><span className="txt"><span title={l.title}>{l.title}</span><small className="muted">criado {day(l.made)} · vale até {day(l.expires)}</small></span><CopyButton text={linkUrl(l.code, info, l.tour)} label="Copiar" /><button className="ghost-btn danger" disabled={busy} onClick={() => void del(l)}>Apagar</button><Access l={l} pinOf={pinOf} info={info} /></div>)}</div>}
+        {others.length > 0 && <div className="own-links"><b className="small">Links criados neste navegador</b>{others.map((l) => <div key={l.code} className="own-link"><span className="txt"><span title={l.title}>{l.title}</span><small className="muted">criado {day(l.made)} · vale até {day(l.expires)}</small></span><CopyButton text={linkUrl(l.code, info, l.tour)} label="Copiar" /><button className="ghost-btn" aria-expanded={shown === l.code} onClick={() => setShown((c) => (c === l.code ? "" : l.code))}>QR code</button><button className="ghost-btn danger" disabled={busy} onClick={() => void del(l)}>Apagar</button>{shown === l.code && <QrBox url={linkUrl(l.code, info, l.tour)} title={l.title.replace(/^📤\s*/, "")} until={l.expires} />}<Access l={l} pinOf={pinOf} info={info} /></div>)}</div>}
       </div>
     </div>
   );

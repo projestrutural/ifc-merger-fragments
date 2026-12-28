@@ -1,7 +1,7 @@
 // "Enviar…" when the device cannot hand the file to another app, translated from IFC Merger Online's SendFileDialog:
 // with the person's agreement the file is kept on the server and a 30-day download link is made to send.
 import { useEffect, useState } from "react";
-import { CopyButton, linkUrl, type OwnLink } from "./ShareDialog";
+import { CopyButton, QrBox, linkUrl, type OwnLink } from "./ShareDialog";
 import type { ServerInfo } from "./api";
 import { AccountLine, NO_LINKS, noLinksLeft, useServer } from "./context";
 
@@ -37,6 +37,7 @@ export default function SendLinkDialog({ info, file, onCreate, onClose }: {
         {link && <>
           <div className="share-url"><input readOnly value={url} aria-label="Link de download" onFocus={(e) => e.currentTarget.select()} /><CopyButton primary text={url} label="Copiar link" /></div>
           <p className="muted small">Quem abrir o link baixa o arquivo. Vale até {new Date(link.expires).toLocaleDateString("pt-BR")}. O link fica na lista de Compartilhar vista, onde pode ser apagado.</p>
+          <QrBox url={url} title={file.name} until={link.expires} />
           {canShare && <div className="row-btns"><button className="ghost-btn" onClick={share}>Compartilhar link…</button></div>}
         </>}
         {err && <p role="alert" className="err-text small">{err}</p>}
