@@ -27,12 +27,12 @@ export const PART2: Chapter[] = [
       sec("perfis", "Perfis de filtro",
         p("Um perfil guarda um conjunto de filtros para reaplicar em outros modelos."),
         list(
-          "**Ligar tudo**: volta a mostrar tudo o que estava desligado ou ocultado, inclusive mobiliário e espaços. Na guia **Árvore** vale para todos os modelos; nas outras, para o modelo escolhido.",
-          "**Só estrutura**: mantém pilares, vigas, lajes, fundações, estacas, perfis e armaduras.",
+          "**Ligar tudo**: volta a mostrar tudo o que estava desligado ou ocultado, inclusive mobiliário e espaços.",
+          "**Só estrutura**: mantém pilares, vigas, lajes, fundações, estacas, perfis e armaduras. Se o modelo não tem nenhum desses e só traz elementos genéricos, eles continuam ligados.",
           "**Sem mobiliário**: desliga mobiliário, equipamentos elétricos e espaços.",
         ),
         steps(
-          "Para aplicar, clique em **Aplicar** ao lado do perfil.",
+          "Para aplicar, clique em **Aplicar** ao lado do perfil. Na guia **Árvore** ele vale para todos os modelos; nas outras, só para o modelo escolhido.",
           "Para criar o seu, ajuste os filtros, digite um nome em **Nome do perfil** e clique em **Salvar perfil**.",
           "Para apagar um perfil seu, use a lixeira ao lado dele.",
         ),

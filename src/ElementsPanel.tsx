@@ -56,8 +56,8 @@ export default function ElementsPanel({ models, picked, onPick, onGhost, profile
     ? onChange(id, shownTree.reduce((a, n) => setStorey(setStorey(a, n.storey, true), n.storey, false), f))
     : set([...new Set([...off, ...shown.map((g) => g.key)])]));
 
-  // The tree lists every model, so there "Ligar tudo" is for all of them; the other tabs work on the chosen one.
-  const apply = (p: FilterProfile) => { for (const m of p.everything && mode === "tree" ? models : cur ? [cur] : []) if (m.meta) onChange(m.id, p.everything ? { ...EMPTY_FILTERS } : applyProfile(p, m.meta)); };
+  // The tree lists every model, so there a profile is for all of them; the other tabs work on the chosen one.
+  const apply = (p: FilterProfile) => { for (const m of mode === "tree" ? models : cur ? [cur] : []) if (m.meta) onChange(m.id, p.everything ? { ...EMPTY_FILTERS } : applyProfile(p, m.meta)); };
 
   if (!models.length) return <p className="muted small pad">Adicione arquivos IFC para escolher os elementos.</p>;
   const badge = (g: { sub: string; noGeom?: boolean }) => g.noGeom && <span className="chip">{g.sub === "IFCOPENINGELEMENT" ? "vazio · sem volume" : "sem geometria"}</span>;
@@ -132,7 +132,7 @@ export default function ElementsPanel({ models, picked, onPick, onGhost, profile
         {profiles.map((p) => (
           <div key={p.name} className="grow-row">
             <span className="txt">{p.name}</span>
-            <button className="ghost" disabled={!list} onClick={() => apply(p)}>Aplicar</button>
+            <button className="ghost" disabled={mode === "tree" ? !models.some((m) => m.meta) : !list} title={mode === "tree" && models.length > 1 ? "Vale para todos os modelos" : undefined} onClick={() => apply(p)}>Aplicar</button>
             <button className="icon sm" aria-label={`Excluir perfil ${p.name}`} disabled={p.builtin} onClick={() => onDeleteProfile(p.name)}>✕</button>
           </div>
         ))}

@@ -47,8 +47,10 @@ export function applyProfile(p: FilterProfile, meta: ElementMeta[]): ElementFilt
   const types = [...new Set(meta.map((m) => m.type))];
   const storeys = new Set(meta.map((m) => m.storey));
   const fams = new Set(meta.map(familyKey));
+  // A model made only of generic elements (steel exports) would vanish whole: its proxies stay, as when it is opened.
+  const only = p.onlyTypes && (types.some((t) => p.onlyTypes!.includes(t)) ? p.onlyTypes : [...p.onlyTypes, "IFCBUILDINGELEMENTPROXY"]);
   return {
-    types: p.onlyTypes ? types.filter((t) => !p.onlyTypes!.includes(t)) : types.filter((t) => (p.offTypes ?? []).includes(t)),
+    types: only ? types.filter((t) => !only.includes(t)) : types.filter((t) => (p.offTypes ?? []).includes(t)),
     storeys: (p.offStoreys ?? []).filter((s) => storeys.has(s)),
     families: (p.offFamilies ?? []).filter((f) => fams.has(f)),
   };
