@@ -570,6 +570,7 @@ def trocar_arvores(dg):
         if ok and not o.name.startswith("árvores"): b = Vector((b.x, b.y, h.z))  # no chão ou no vaso, se houver
         r.append((b, max(1.5, topo - b.z), a["raio"]))
     return r
+PLANTADAS = []  # (x, y) das árvores em volta do prédio
 def plantar():
     if not H["vistas"]: return 0
     bpy.context.view_layer.update(); dg0 = bpy.context.evaluated_depsgraph_get()
@@ -577,7 +578,7 @@ def plantar():
     except Exception as e: do_modelo = []; aviso("árvores do modelo: ficaram como estão,", e)
     galhos, folhas_, n = [[], [], 0], [[], [], [], [], 0], 0; rng0 = np.random.default_rng(11)
     def pôr(rng, base, alt, raio=None):
-        nonlocal n
+        nonlocal n; PLANTADAS.append((base.x, base.y))
         seg, pontas = arvore(rng, base, alt, raio); P, I = tubos(seg); galhos[0].append(P); galhos[1].append(I + galhos[2]); galhos[2] += len(P)
         P, I, U, C = copa(rng, seg, pontas, base, alt); folhas_[0].append(P); folhas_[1].append(I + folhas_[4]); folhas_[2].append(U); folhas_[3].append(C); folhas_[4] += len(P); n += 1
     for b, alt, raio in do_modelo: pôr(rng0, b, alt, raio)
@@ -742,7 +743,7 @@ def bairro():
     for v in H["vistas"]:
         x, y, z = eixos(np.array([v["p"]], float))[0]; u, w = x * ca + y * sa, -x * sa + y * ca; olhos.append((float(x), float(y), float(z), u0 - 3 < u < u1 + 3 and v0 - 3 < w < v1 + 3))
     larg_mod = max(u1 - u0, v1 - v0) / 2
-    def livre(x, y, r, h):
+    def livre(x, y, r, h, frente=False):
         """Nem em cima de um vizinho de verdade, nem em cima de uma câmera, nem entre ela e o modelo."""
         if any(math.hypot(x - a, y - b) < r + 13 for a, b, _, _ in VIZ["partes"]): return False
         for ex, ey, ez, dentro in olhos:
@@ -751,7 +752,8 @@ def bairro():
             if dentro: continue
             D = math.hypot(X - ex, Y - ey); fx, fy = (X - ex) / max(D, 1e-6), (Y - ey) / max(D, 1e-6); al = (x - ex) * fx + (y - ey) * fy
             if not 0 < al < D: continue
-            if abs((x - ex) * fy - (y - ey) * fx) - r < larg_mod * al / D + 4 and chao + h > ez + (chao - ez) * al / D - 1: return False
+            if frente and al < 9: return False
+            if abs((x - ex) * fy - (y - ey) * fx) - r * (.4 if frente else 1) < (larg_mod * .5 if frente else larg_mod) * al / D + (0 if frente else 4) and chao + h > ez + (chao - ez) * al / D - 1: return False  # as da frente emolduram o prédio: só o meio dele fica livre
         return True
     casas = [m for m in MODELOS if 3.4 <= m["altura"] <= 9.5 and max(m["largura"], m["fundo"]) <= 22 and min(m["largura"], m["fundo"]) >= 5.5]; medios = [m for m in MODELOS if 9.5 < m["altura"] <= 30 and max(m["largura"], m["fundo"]) <= 42 and min(m["largura"], m["fundo"]) >= 8]
     tr = torres(); medios = medios + tr[:6]; altos = tr[6:]; casas = casas_simples() * 4 + casas; copas = arvores_de_longe(); folhudas = []
@@ -819,6 +821,7 @@ def bairro():
             for me, x, y, g, e, _, _ in quadra(r_, z):
                 o = bpy.data.objects.new(me.name, me); o.location = (x, y, 0); o.rotation_euler = (0, 0, g); o.scale = (e, e, e); c.objects.link(o)
         return prontas[k]
+    feitas_ = list(PLANTADAS)
     def pôr_peca(me, px, py, zp, g, e):
         ms = folhudas[int(rng.integers(0, len(folhudas)))][0] if me in copas and any(math.hypot(px - x, py - y) < 150 and z < chao + 60 for x, y, z, _ in olhos) else (me,)
         for m in ms: o = bpy.data.objects.new(m.name, m); o.location = (px, py, zp); o.rotation_euler = (0, 0, g + RUMO); o.scale = (e, e, e); col.objects.link(o)
@@ -828,7 +831,29 @@ def bairro():
         for t in np.arange(6, c - 4, 9.0):
             if rng.random() > .8: continue
             nx, ny = (0, 1) if lado == 0 else (-1, 0) if lado == 1 else (0, -1) if lado == 2 else (1, 0); e = rng.uniform(.7, 1.25); px, py = mundo(p + (q - p) * t / c + nx * rng.uniform(2, 5), r + (s_ - r) * t / c + ny * rng.uniform(2, 5))
-            if livre(px, py, 2.4 * e, 6.4 * e): z = altura(px, py); pôr_peca(copas[0], px, py, (chao if z is None else z) - .05, rng.uniform(0, 6.283), e)
+            if livre(px, py, 2.4 * e, 6.4 * e): z = altura(px, py); pôr_peca(copas[0], px, py, (chao if z is None else z) - .05, rng.uniform(0, 6.283), e); feitas_.append((px, py))
+    # Na frente do prédio, do lado de onde se olha: árvores no gramado entre a câmera e ele, sem tapar o meio; do alto, em todo o terreno.
+    def gramado(x, y):
+        ok, h, nor, _, o, _ = sc.ray_cast(dg, Vector((x, y, topo)), Vector((0, 0, -1)), distance=topo - base_mod + 80); return h.z if ok and nor.z > .8 and ("site" in o.name.split() or o.name.startswith("piso de fundo")) else None
+    ja = [p for p in list(feitas_)]; fora_ = [q for q in olhos if not q[3]]
+    def plantar_na_frente(x, y, longe_=6.5):
+        u, w = x * ca + y * sa, -x * sa + y * ca
+        if not (a0i + 2 < u < a1i - 2 and b0i + 2 < w < b1i - 2) or (u0 - 4.5 < u < u1 + 4.5 and v0 - 4.5 < w < v1 + 4.5) or any(math.hypot(x - a, y - b) < longe_ for a, b in ja): return False
+        e = rng.uniform(.75, 1.35); z = gramado(x, y)
+        if z is None or not livre(x, y, 2.4 * e, 6.4 * e, True) or any(gramado(x + a, y + b) is None for a, b in ((1.5, 0), (-1.5, 0), (0, 1.5), (0, -1.5))): return False
+        pôr_peca(copas[0], x, y, z - .05, rng.uniform(0, 6.283), e); ja.append((x, y)); return True
+    na_frente = 0
+    for ex, ey, ez, _ in fora_:
+        D = math.hypot(X - ex, Y - ey); fx, fy = (X - ex) / max(D, 1e-6), (Y - ey) / max(D, 1e-6); k = 0
+        for _ in range(160):
+            if k >= (14 if ez > chao + 8 else 8) or na_frente > 120: break
+            t = rng.uniform(.12, .9); lado = rng.normal(0, 1) * (larg_mod * 1.1 + 8) * (.35 + t * .8); q = plantar_na_frente(ex + fx * D * t - fy * lado, ey + fy * D * t + fx * lado); k += q; na_frente += q
+    area_ = (a1i - a0i) * (b1i - b0i)
+    if fora_:
+        for _ in range(int(min(400, area_ / 30))):
+            if na_frente > 150: break
+            na_frente += plantar_na_frente(*mundo(rng.uniform(a0i, a1i), rng.uniform(b0i, b1i)), 9.5)
+    aviso("árvores à frente do prédio:", na_frente)
     for i in range(-int(G / PU) - 1, nu + int(G / PU) + 1):
         for j in range(-int(G / PV) - 1, nv + int(G / PV) + 1):
             if 0 <= i < nu and 0 <= j < nv: continue
