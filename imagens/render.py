@@ -439,6 +439,7 @@ def preparar_cenario():
         c = d["cobertura"]; CEN["cobertura"] = fachada("cobertura", baixar_cenario(c["id"] + ".jpg"), float(c["largura"]), float(c["altura"]), .8, .9)
         return bool(CEN["fachadas"])
     except Exception as e: aviso("cenário sem fachadas:", e); return False
+COM_DEFEITO = {"europeu_01", "europeu_03", "europeu_04", "europeu_05", "europeu_08", "cidade_01", "cidade_02", "bairro_05"}  # saem pretos no cálculo, são só um telhado ou várias peças soltas
 MODELOS = []  # prédios de verdade para o fundo (cenario/predios, CC BY 4.0): {"me", "largura", "fundo", "altura"}
 def preparar_predios():
     if CF.get("predios_modelos") is False: return 0
@@ -450,7 +451,7 @@ def preparar_predios():
             novos = [o for o in bpy.data.objects if o not in antes]; por = {x["id"]: x for x in pac["predios"]}
             for o in novos:
                 x = por.get(o.name.split(".")[0])
-                if o.type == "MESH" and x: me = o.data.copy(); me.transform(Matrix.Translation(-o.matrix_world.translation) @ o.matrix_world); MODELOS.append({**x, "me": me})
+                if o.type == "MESH" and x and x["id"] not in COM_DEFEITO: me = o.data.copy(); me.transform(Matrix.Translation(-o.matrix_world.translation) @ o.matrix_world); MODELOS.append({**x, "me": me})
             for o in novos: bpy.data.objects.remove(o, do_unlink=True)
         except Exception as e: aviso(f"pacote {pac.get('id')} de prédios não entrou:", e)
     return len(MODELOS)
@@ -489,48 +490,10 @@ def vestir_vizinhos():
         me.polygons.foreach_set("material_index", mi); me.uv_layers["UV"].data.foreach_set("uv", uv.astype(np.float32).ravel()); me.update()
         VIZ["partes"] += [(cx[i], cy[i], lo[i], alt[i]) for i in range(np_)]; n_ += np_
     return n_
-def predios_de_fundo():
-    """Onde não há vizinhos, prédios simples com as mesmas fachadas, entre 140 e 280 m do modelo: o horizonte das vistas externas deixa de ficar vazio."""
-    if CF.get("predios_de_fundo") is False: return 0
-    mod = [m for m in H["malhas"] if (H["materiais"][int(m["m"])].get("tipo") or "") not in ("vizinhos", "site")]
-    if not mod: return 0
-    q = np.array([[*m["de"], *m["ate"]] for m in mod], float); lo = eixos(q[:, :3]); hi = eixos(q[:, 3:]); cx = (lo[:, 0].min() + hi[:, 0].max()) / 2; cy = (np.minimum(lo[:, 1], hi[:, 1]).min() + np.maximum(lo[:, 1], hi[:, 1]).max()) / 2
-    chao = float(np.median([p[2] for p in VIZ["partes"]])) if VIZ["partes"] else float(q[:, 1].min())
-    raio_mod = max(30.0, float(np.hypot(hi[:, 0].max() - lo[:, 0].min(), np.maximum(lo[:, 1], hi[:, 1]).max() - np.minimum(lo[:, 1], hi[:, 1]).min())) / 2)
-    r0, r1 = max(140.0, raio_mod + 90), max(280.0, raio_mod + 230); setores = 24; cheio = np.zeros(setores, bool)
-    for x, y, b_, h in VIZ["partes"]:
-        d = math.hypot(x - cx, y - cy)
-        if d > raio_mod + 40 and h > 4: cheio[int(((math.atan2(y - cy, x - cx) + math.pi) / (2 * math.pi)) * setores) % setores] = True
-    rng = np.random.default_rng(int(abs(cx * 13 + cy * 7)) % 100000); P, I, M, U = [], [], [], []; feitos_ = []; ca, sa = math.cos(RUMO), math.sin(RUMO); n_mod = [0]
-    for s_ in range(setores):
-        if cheio[s_]: continue
-        for _ in range(3):
-            ang = (s_ + rng.uniform(.1, .9)) / setores * 2 * math.pi - math.pi; d = rng.uniform(r0, r1); x, y = cx + d * math.cos(ang), cy + d * math.sin(ang)
-            w, l_ = rng.uniform(14, 34), rng.uniform(14, 30); h = rng.choice([rng.uniform(7, 12), rng.uniform(12, 36), rng.uniform(36, 70)], p=[.35, .45, .2]) * (.7 + .5 * (d - r0) / max(1, r1 - r0))
-            mod = modelo_para(h, rng, 60) if MODELOS and h < 32 and rng.random() < .8 else None
-            if mod: w = max(mod["largura"], mod["fundo"])
-            if any(math.hypot(x - a, y - b) < (w + c) / 1.6 for a, b, c in feitos_): continue
-            feitos_.append((x, y, w))
-            if mod:  # um prédio de verdade, com um dos lados virado para o modelo
-                o = bpy.data.objects.new(f"fundo {mod['id']}", mod["me"]); sc.collection.objects.link(o); o.location = (x, y, chao - .15)
-                o.rotation_euler = (0, 0, math.atan2(cy - y, cx - x) - math.pi / 2 + int(rng.integers(0, 4)) * math.pi / 2); n_mod[0] += 1; continue
-            f = escolher(h, rng.integers(0, 1000)); k = len(P) * 0; base = chao - .3
-            cant = [(-w / 2, -l_ / 2), (w / 2, -l_ / 2), (w / 2, l_ / 2), (-w / 2, l_ / 2)]; cant = [(x + a * ca - b * sa, y + a * sa + b * ca) for a, b in cant]
-            for j in range(4):
-                (x0, y0), (x1, y1) = cant[j], cant[(j + 1) % 4]; L = math.hypot(x1 - x0, y1 - y0); o_ = rng.uniform(0, 20)
-                P.append([[x0, y0, base], [x1, y1, base], [x1, y1, base + h], [x0, y0, base + h]]); U.append([[o_, 0], [o_ + L, 0], [o_ + L, h], [o_, h]]); M.append(f["mat"])
-            P.append([[*c, base + h] for c in cant]); U.append([list(c) for c in cant]); M.append(CEN["cobertura"])
-    if n_mod[0]: aviso("prédios de fundo de verdade:", n_mod[0])
-    if not P: return n_mod[0]
-    mats = list(dict.fromkeys(M)); Pa = np.array(P, float).reshape(-1, 3); Ua = np.array(U, float).reshape(-1, 2)
-    I = np.array([[q * 4 + 0, q * 4 + 1, q * 4 + 2, q * 4 + 0, q * 4 + 2, q * 4 + 3] for q in range(len(P))]).ravel(); mi = np.repeat([mats.index(m) for m in M], 2)
-    malha("prédios de fundo", Pa, I, mats, uv=Ua, mi=mi); return len(P) // 5 + n_mod[0]
 if preparar_cenario():
     try: aviso("prédios vizinhos com fachada:", vestir_vizinhos())
     except Exception as e: aviso("vizinhos sem fachada:", e)
     if CF.get("predios_de_fundo") is not False: aviso("modelos de prédios:", preparar_predios())
-    try: aviso("prédios de fundo:", predios_de_fundo())
-    except Exception as e: aviso("sem prédios de fundo:", e)
 
 # ---- árvores em volta do prédio, no terreno, fora da frente das câmeras (as do modelo ficam como estão)
 def tubos(seg, lados=7):
@@ -684,6 +647,211 @@ try: aviso("árvores:", plantar())
 except Exception as e: aviso("árvores: nenhuma,", e)  # elas não podem impedir a imagem
 try: aviso("capim:", capim())
 except Exception as e: aviso("capim: nenhum,", e)
+
+# ---- o bairro em volta: quadras com casas, prédios, praças e árvores, ruas entre elas, do terreno do modelo até o horizonte.
+# Perto, cada peça é escolhida uma a uma (nenhuma fica entre uma câmera e o modelo); longe, quadras prontas repetidas. Tudo são cópias de poucas malhas: a memória quase não muda.
+QU, QV, RUA = 84.0, 48.0, 12.0  # quadra e rua, em metros
+def arvores_de_longe():
+    """Copas inteiras, sem folhas soltas: de longe parecem iguais e pesam cem vezes menos."""
+    m, t, b, N, K = novo("copa de longe"); n = N("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = 2.2; n.inputs["Detail"].default_value = 6; g = N("ShaderNodeTexCoord"); K(g.outputs["Object"], n.inputs["Vector"])
+    c = N("ShaderNodeValToRGB"); c.color_ramp.elements[0].position = .35; c.color_ramp.elements[1].position = .7; c.color_ramp.elements[0].color = (.008, .022, .006, 1); c.color_ramp.elements[1].color = (.055, .105, .024, 1); K(n.outputs[0], c.inputs[0])
+    i = N("ShaderNodeObjectInfo"); r = N("ShaderNodeMapRange"); r.inputs[3].default_value = .7; r.inputs[4].default_value = 1.35; K(i.outputs["Random"], r.inputs[0]); x = N("ShaderNodeHueSaturation"); K(r.outputs[0], x.inputs["Value"]); K(c.outputs[0], x.inputs["Color"]); K(x.outputs[0], b.inputs["Base Color"])
+    b.inputs["Roughness"].default_value = .85; u = N("ShaderNodeBump"); u.inputs["Strength"].default_value = 1; u.inputs["Distance"].default_value = .35; K(n.outputs[0], u.inputs["Height"]); K(u.outputs[0], b.inputs["Normal"]); tronco = casca(); l = []
+    import bmesh
+    for k in range(6):
+        rng = np.random.default_rng(300 + k); bm = bmesh.new(); bmesh.ops.create_cone(bm, segments=7, radius1=.2, radius2=.13, depth=3.2, matrix=Matrix.Translation((0, 0, 1.5))); nt = len(bm.faces); alto = rng.uniform(.85, 1.25)
+        for j in range(int(rng.integers(6, 10))):
+            d, ang = (0 if j == 0 else rng.uniform(.9, 1.9)), rng.uniform(0, 6.283); raio = rng.uniform(1.1, 1.8) * (1.25 if j == 0 else 1); antes = set(bm.verts)
+            bmesh.ops.create_icosphere(bm, subdivisions=2, radius=raio, matrix=Matrix.Translation((d * math.cos(ang), d * math.sin(ang), 3.6 + rng.uniform(-.7, 1.9) * alto)) @ Matrix.Scale(.82, 4, (0, 0, 1)))
+            for v in bm.verts:
+                if v not in antes: v.co += Vector(rng.normal(0, .13, 3))
+        me = bpy.data.meshes.new(f"árvore de longe {k}"); bm.faces.ensure_lookup_table()
+        for j, f in enumerate(bm.faces): f.material_index = 0 if j < nt else 1; f.smooth = True
+        bm.to_mesh(me); bm.free(); me.materials.append(tronco); me.materials.append(m); l.append(me)
+    return l
+def torres():
+    """Prédios altos com as fotografias de fachada: corpo, casa de máquinas e, às vezes, um embasamento."""
+    l = []; altos = [f for f in CEN["fachadas"] if f.get("alto")] or CEN["fachadas"]; medios = [f for f in CEN["fachadas"] if f.get("medio")] or CEN["fachadas"]
+    for k in range(16):
+        rng = np.random.default_rng(500 + k); w, d, h = rng.uniform(15, 26), rng.uniform(14, 21), (rng.uniform(16, 32) if k < 6 else rng.uniform(34, 78)); P, U, M = [], [], []; f = (medios if k < 6 else altos)[k % len(medios if k < 6 else altos)]
+        def bloco(w, d, z0, z1, mat, cx=0.0, cy=0.0):
+            c = [(cx - w / 2, cy - d / 2), (cx + w / 2, cy - d / 2), (cx + w / 2, cy + d / 2), (cx - w / 2, cy + d / 2)]
+            for j in range(4):
+                (x0, y0), (x1, y1) = c[j], c[(j + 1) % 4]; L = math.hypot(x1 - x0, y1 - y0); P.append([[x0, y0, z0], [x1, y1, z0], [x1, y1, z1], [x0, y0, z1]]); U.append([[0, z0], [L, z0], [L, z1], [0, z1]]); M.append(mat)
+            P.append([[*q, z1] for q in c]); U.append([list(q) for q in c]); M.append(CEN["cobertura"])
+        base = 0.0
+        if k % 3 == 0: base = 6.6; bloco(w + 8, d + 8, -1, base, medios[(k + 1) % len(medios)]["mat"])
+        bloco(w, d, base - 1 if not base else base, h, f["mat"]); bloco(w * .35, d * .4, h, h + 3.2, CEN["cobertura"], w * rng.uniform(-.15, .15), 0)
+        mats = list(dict.fromkeys(M)); I = np.array([[q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3] for q in range(len(P))]).ravel()
+        o = malha(f"torre {k}", np.array(P, float).reshape(-1, 3), I, mats, uv=np.array(U, float).reshape(-1, 2), mi=np.repeat([mats.index(m) for m in M], 2)); me = o.data; bpy.data.objects.remove(o, do_unlink=True)
+        l.append({"me": me, "largura": w + (8 if base else 0), "fundo": d + (8 if base else 0), "altura": h + 3})
+    return l
+def casas_simples():
+    """Casas térreas e sobrados: paredes pintadas, telhado de quatro águas de cerâmica, janelas, porta e muro da frente."""
+    pare = [liso(f"casa parede {i}", rgb(c), .85) for i, c in enumerate(("#efece4", "#e3d3b4", "#d9c39a", "#c9d0cc", "#d8a98a", "#e9dfc9", "#b9c6cf"))]; telhas = [liso(f"casa telha {i}", rgb(c), .8) for i, c in enumerate(("#7d432f", "#8a5039", "#6d3a2a", "#675a52"))]
+    vao = liso("casa vidro", (.03, .038, .045), .12); porta = liso("casa porta", rgb("#6b4a33"), .6); l = []
+    for k in range(14):
+        rng = np.random.default_rng(700 + k); w, d, h = rng.uniform(8, 12.5), rng.uniform(9, 13), (5.9 if k % 3 == 0 else 3.0); P, M = [], []; pa = pare[k % len(pare)]; te = telhas[int(rng.integers(0, len(telhas)))]
+        def q(a, b, c, e, m): P.append([a, b, c, e]); M.append(m)
+        def caixa_(x0, x1, y0, y1, z0, z1, m):
+            c = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+            for j in range(4): (a, b), (c_, e) = c[j], c[(j + 1) % 4]; q((a, b, z0), (c_, e, z0), (c_, e, z1), (a, b, z1), m)
+            q(*[(*x, z1) for x in c], m)
+        X, Y = w / 2, d / 2; caixa_(-X, X, -Y, Y, -1, h, pa); ab = .55; A, B = X + ab, Y + ab; alt = min(A, B) * .5; cu_ = max(0.0, A - B); cv_ = max(0.0, B - A)
+        a, b, c, e = (-A, -B, h), (A, -B, h), (A, B, h), (-A, B, h); t0, t1 = ((-cu_, 0, h + alt), (cu_, 0, h + alt)) if cu_ else ((0, -cv_, h + alt), (0, cv_, h + alt))
+        if cu_: q(a, b, t1, t0, te); q(c, e, t0, t1, te); q(b, c, t1, t1, te); q(e, a, t0, t0, te)
+        else: q(b, c, t1, t0, te); q(e, a, t0, t1, te); q(a, b, t0, t0, te); q(c, e, t1, t1, te)
+        q(a, e, c, b, pa)
+        for z in ([0.0, 3.0] if h > 4 else [0.0]):
+            for lado in (-1, 1):
+                for x in np.linspace(-X + 1.5, X - 1.5, 3 if w > 9.5 else 2): y = lado * (Y + .03); q((x - .7, y, z + 1.0), (x + .7, y, z + 1.0), (x + .7, y, z + 2.2), (x - .7, y, z + 2.2), porta if z == 0 and lado < 0 and abs(x) < 1 else vao)
+                for y in np.linspace(-Y + 2, Y - 2, 3): x = lado * (X + .03); q((x, y - .6, z + 1.0), (x, y + .6, z + 1.0), (x, y + .6, z + 2.2), (x, y - .6, z + 2.2), vao)
+        if k % 2: x0 = X if k % 4 == 1 else -X - 3.2; caixa_(x0, x0 + 3.2, -Y + .6, Y - 3, -1, 2.5, pa); q((x0 + .3, -Y + .57, 0), (x0 + 2.9, -Y + .57, 0), (x0 + 2.9, -Y + .57, 2.1), (x0 + .3, -Y + .57, 2.1), porta)
+        mats = list(dict.fromkeys(M)); I = np.array([[j * 4, j * 4 + 1, j * 4 + 2, j * 4, j * 4 + 2, j * 4 + 3] for j in range(len(P))]).ravel(); o = malha(f"casa {k}", np.array(P, float).reshape(-1, 3), I, mats, mi=np.repeat([mats.index(m) for m in M], 2)); me = o.data
+        me.polygons.foreach_set("use_smooth", np.zeros(len(me.polygons), dtype=bool)); bpy.data.objects.remove(o, do_unlink=True); l.append({"me": me, "largura": w + (6.4 if k % 2 else 1), "fundo": d + 1, "altura": h + alt})
+    return l
+def bairro():
+    if CF.get("predios_de_fundo") is False or not CEN["fachadas"] or not H["vistas"]: return 0
+    tipo = lambda m: H["materiais"][int(m["m"])].get("tipo") or ""
+    mod = [m for m in H["malhas"] if tipo(m) not in ("vizinhos", "site")]
+    if not mod: return 0
+    ca, sa = math.cos(RUMO), math.sin(RUMO)
+    def caixas(l):  # retângulo em planta, nos eixos do bairro
+        q = np.array([[*m["de"], *m["ate"]] for m in l], float); c = np.concatenate([np.stack([q[:, a], -q[:, b]], 1) for a in (0, 3) for b in (2, 5)]); u, v = c[:, 0] * ca + c[:, 1] * sa, -c[:, 0] * sa + c[:, 1] * ca; return u.min(), u.max(), v.min(), v.max()
+    u0, u1, v0, v1 = caixas(mod); cu, cv, raio_mod = (u0 + u1) / 2, (v0 + v1) / 2, math.hypot(u1 - u0, v1 - v0) / 2
+    if raio_mod > 600: return 0  # o modelo já é um bairro
+    mundo = lambda u, v: (u * ca - v * sa, u * sa + v * ca); X, Y = mundo(cu, cv); rng = np.random.default_rng(int(abs(X * 13 + Y * 7)) % 100000)
+    sitio = [m for m in H["malhas"] if tipo(m) == "site"]; base_mod = min(float(m["de"][1]) for m in mod); chao = float(np.median([p[2] for p in VIZ["partes"]])) if VIZ["partes"] else None
+    bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get(); topo = max(float(m["ate"][1]) for m in H["malhas"]) + 60
+    def altura(x, y):
+        """O terreno do modelo naquele ponto; None onde ele não chega."""
+        p = Vector((x, y, topo))
+        for _ in range(12):
+            ok, h, _, _, o, _ = sc.ray_cast(dg, p, Vector((0, 0, -1)), distance=topo - base_mod + 80)
+            if not ok: return None
+            if "site" in o.name.split() or o.name.startswith("piso de fundo"): return h.z
+            p = h - Vector((0, 0, .02))
+        return None
+    margem = 26.0
+    if chao is None:
+        zs = [z for z in (altura(*mundo(cu + (u1 - u0 + 2 * margem) / 2 * a, cv + (v1 - v0 + 2 * margem) / 2 * b)) for a, b in ((-1, -1), (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0))) if z is not None]; chao = float(np.median(zs)) if zs else base_mod
+    # A quadra do modelo: um retângulo inteiro de células, com rua em volta.
+    PU, PV = QU + RUA, QV + RUA; nu, nv = math.ceil((u1 - u0 + 2 * margem + RUA) / PU), math.ceil((v1 - v0 + 2 * margem + RUA) / PV); a0, b0 = cu - nu * PU / 2, cv - nv * PV / 2
+    perto_, longe = raio_mod + 330, raio_mod + 1500
+    olhos = []
+    for v in H["vistas"]:
+        x, y, z = eixos(np.array([v["p"]], float))[0]; u, w = x * ca + y * sa, -x * sa + y * ca; olhos.append((float(x), float(y), float(z), u0 - 3 < u < u1 + 3 and v0 - 3 < w < v1 + 3))
+    larg_mod = max(u1 - u0, v1 - v0) / 2
+    def livre(x, y, r, h):
+        """Nem em cima de um vizinho de verdade, nem em cima de uma câmera, nem entre ela e o modelo."""
+        if any(math.hypot(x - a, y - b) < r + 13 for a, b, _, _ in VIZ["partes"]): return False
+        for ex, ey, ez, dentro in olhos:
+            d = math.hypot(x - ex, y - ey)
+            if d < r + 7 and chao + h > ez - 4: return False
+            if dentro: continue
+            D = math.hypot(X - ex, Y - ey); fx, fy = (X - ex) / max(D, 1e-6), (Y - ey) / max(D, 1e-6); al = (x - ex) * fx + (y - ey) * fy
+            if not 0 < al < D: continue
+            if abs((x - ex) * fy - (y - ey) * fx) - r < larg_mod * al / D + 4 and chao + h > ez + (chao - ez) * al / D - 1: return False
+        return True
+    casas = [m for m in MODELOS if 3.4 <= m["altura"] <= 9.5 and max(m["largura"], m["fundo"]) <= 22 and min(m["largura"], m["fundo"]) >= 5.5]; medios = [m for m in MODELOS if 9.5 < m["altura"] <= 30 and max(m["largura"], m["fundo"]) <= 42 and min(m["largura"], m["fundo"]) >= 8]
+    tr = torres(); medios = medios + tr[:6]; altos = tr[6:]; casas = casas_simples() * 4 + casas; copas = arvores_de_longe(); folhudas = []
+    for k in range(4):  # as que ficam perto de uma câmera têm folhas de verdade
+        r_ = np.random.default_rng(40 + k); seg, pontas = arvore(r_, Vector((0, 0, -.1)), 6.4); mt, mf = (casca(), folha()) if not k else folhudas[0][1]; P, I = tubos(seg); a = malha(f"árvore perto {k}", P, I, [mt]); P, I, U, C = copa(r_, seg, pontas, Vector((0, 0, 0)), 6.4); b = malha(f"copa perto {k}", P, I, [mf], C, U)
+        folhudas.append(((a.data, b.data), (mt, mf))); bpy.data.objects.remove(a, do_unlink=True); bpy.data.objects.remove(b, do_unlink=True)
+    def quadra(rng, zona):
+        """As peças de uma quadra, em volta do centro dela: (malha, x, y, giro, escala, raio, altura)."""
+        l = []; ocup = []
+        def por(m, x, y, g, e=1.0): r = math.hypot(m["largura"], m["fundo"]) / 2; l.append((m["me"], x, y, g, e, r * .8, m["altura"])); ocup.append((x, y, m, g))
+        def plantar_em(x, y, e):
+            for a, b, m, g in ocup:
+                w, d = (m["largura"], m["fundo"]) if abs(math.sin(g)) < .5 else (m["fundo"], m["largura"])
+                if abs(x - a) < w / 2 + 1.3 * e and abs(y - b) < d / 2 + 1.3 * e: return
+            l.append((copas[int(rng.integers(0, len(copas)))], x, y, rng.uniform(0, 6.283), e, 2.4 * e, 6.4 * e))
+        if zona == "casas":
+            for lado in (-1, 1):
+                x = -QU / 2 + rng.uniform(2, 4)
+                while True:
+                    m = casas[int(rng.integers(0, len(casas)))]; g = 0.0 if lado < 0 else math.pi; w, d = m["largura"], m["fundo"]
+                    if d > QV / 2 - 4 or (w > d * 1.4 and rng.random() < .5): g += math.pi / 2; w, d = d, w
+                    if d > QV / 2 - 3 or w > 24: continue
+                    if x + w > QU / 2 - 1.5: break
+                    por(m, x + w / 2, lado * (QV / 2 - rng.uniform(3, 5) - d / 2), g); x += w + rng.uniform(1.6, 4.5)
+        elif zona == "praca":
+            for _ in range(int(rng.integers(34, 52))): plantar_em(rng.uniform(-QU / 2 + 3, QU / 2 - 3), rng.uniform(-QV / 2 + 3, QV / 2 - 3), rng.uniform(.9, 1.7))
+        else:
+            x = -QU / 2 + rng.uniform(3, 6)
+            while True:
+                m = (altos if zona == "altos" and rng.random() < .75 else medios)[int(rng.integers(0, 1000)) % (len(altos) if zona == "altos" else len(medios))] if zona != "altos" else (altos if rng.random() < .75 else medios)[int(rng.integers(0, min(len(altos), len(medios))))]
+                g = 0.0; w, d = m["largura"], m["fundo"]
+                if d > w: g = math.pi / 2; w, d = d, w
+                if x + w > QU / 2 - 2: break
+                cabe2 = d < QV / 2 - 5 and zona == "medios"
+                por(m, x + w / 2, -(QV / 4) if cabe2 else rng.uniform(-3, 3), g)
+                if cabe2:
+                    m2 = casas[int(rng.integers(0, len(casas)))] if rng.random() < .5 else m
+                    if min(m2["largura"], m2["fundo"]) < QV / 2 - 5: g2 = math.pi if m2["fundo"] <= m2["largura"] else math.pi / 2; por(m2, x + w / 2, QV / 4, g2)
+                x += w + rng.uniform(4, 11)
+        if zona != "praca":
+            for _ in range(16 if zona == "casas" else 20): plantar_em(rng.uniform(-QU / 2 + 3, QU / 2 - 3), rng.uniform(-QV / 2 + 3, QV / 2 - 3), rng.uniform(.6, 1.25))
+        for lado in (-1, 1):  # na calçada
+            for x in np.arange(-QU / 2 + rng.uniform(3, 9), QU / 2 - 2, 10.5):
+                if rng.random() < .72: e = rng.uniform(.65, 1.05); l.append((copas[int(rng.integers(0, len(copas)))], x + rng.normal(0, 1), lado * (QV / 2 + 1.0), rng.uniform(0, 6.283), e, 2.4 * e, 6.4 * e))
+        return l
+    sem = rng.uniform(0, 6.283, 4)
+    def zona_de(u, v, d):
+        n = math.sin(u / 190 + sem[0]) * math.cos(v / 230 + sem[1]) + .6 * math.sin(u / 83 + v / 97 + sem[2]) + rng.normal(0, .28)
+        if rng.random() < .07: return "praca"
+        return "altos" if n > .95 and d > raio_mod + 110 else "medios" if n > .45 else "casas"
+    # O bairro fica sobre um chão próprio; onde o terreno do modelo não é plano, cada peça desce ou sobe até ele.
+    plano = True
+    if sitio: plano = max(float(m["ate"][1]) for m in sitio) - min(float(m["de"][1]) for m in sitio) < 1.2
+    asf, cal = liso("asfalto do bairro", (.045, .047, .05), .9), liso("calçada do bairro", (.17, .165, .155), .9); R2 = longe + 700
+    def tapete(nome, l, z, mat):
+        P = np.array([[*mundo(u, v), z] for a, b, c, d in l for u, v in ((a, c), (b, c), (b, d), (a, d))], float); I = np.array([[k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3] for k in range(len(l))]).ravel(); return malha(nome, P, I, [mat])
+    tapete("chão do bairro", [(cu - R2, cu + R2, cv - R2, cv + R2)], chao - (.12 if plano else 2.0), gramado_em_volta())
+    A0, A1, B0, B1 = a0 - RUA / 2, a0 + nu * PU + RUA / 2, b0 - RUA / 2, b0 + nv * PV + RUA / 2; G = longe
+    a0i, a1i, b0i, b1i = A0 + RUA, A1 - RUA, B0 + RUA, B1 - RUA  # o terreno do modelo fica gramado
+    col = bpy.data.collections.new("bairro"); sc.collection.children.link(col); quadras, gramas, n = [], [], [0, 0]; prontas = {}
+    def pronta(z):
+        k = (z, int(rng.integers(0, {"casas": 9, "medios": 6, "altos": 6, "praca": 2}[z])))
+        if k not in prontas:
+            c = prontas[k] = bpy.data.collections.new(f"quadra {k}"); r_ = np.random.default_rng(900 + k[1] * 7 + len(z))
+            for me, x, y, g, e, _, _ in quadra(r_, z):
+                o = bpy.data.objects.new(me.name, me); o.location = (x, y, 0); o.rotation_euler = (0, 0, g); o.scale = (e, e, e); c.objects.link(o)
+        return prontas[k]
+    def pôr_peca(me, px, py, zp, g, e):
+        ms = folhudas[int(rng.integers(0, len(folhudas)))][0] if me in copas and any(math.hypot(px - x, py - y) < 150 and z < chao + 60 for x, y, z, _ in olhos) else (me,)
+        for m in ms: o = bpy.data.objects.new(m.name, m); o.location = (px, py, zp); o.rotation_euler = (0, 0, g + RUMO); o.scale = (e, e, e); col.objects.link(o)
+        n[0] += 1
+    for lado, (p, q, r, s_) in enumerate(((a0i, a1i, b0i, b0i), (a1i, a1i, b0i, b1i), (a1i, a0i, b1i, b1i), (a0i, a0i, b1i, b0i))):  # uma fileira de árvores na borda do terreno do modelo
+        c = math.hypot(q - p, s_ - r)
+        for t in np.arange(6, c - 4, 9.0):
+            if rng.random() > .8: continue
+            nx, ny = (0, 1) if lado == 0 else (-1, 0) if lado == 1 else (0, -1) if lado == 2 else (1, 0); e = rng.uniform(.7, 1.25); px, py = mundo(p + (q - p) * t / c + nx * rng.uniform(2, 5), r + (s_ - r) * t / c + ny * rng.uniform(2, 5))
+            if livre(px, py, 2.4 * e, 6.4 * e): z = altura(px, py); pôr_peca(copas[0], px, py, (chao if z is None else z) - .05, rng.uniform(0, 6.283), e)
+    for i in range(-int(G / PU) - 1, nu + int(G / PU) + 1):
+        for j in range(-int(G / PV) - 1, nv + int(G / PV) + 1):
+            if 0 <= i < nu and 0 <= j < nv: continue
+            u, v = a0 + (i + .5) * PU, b0 + (j + .5) * PV; d = math.hypot(u - cu, v - cv)
+            if d > longe: continue
+            x, y = mundo(u, v); z = zona_de(u, v, d); viz = any(math.hypot(x - a, y - b) < 62 for a, b, _, _ in VIZ["partes"]) if VIZ["partes"] else False
+            if viz: z = "casas"
+            else: (gramas if z == "praca" else quadras).append((u - QU / 2 - 1.8, u + QU / 2 + 1.8, v - QV / 2 - 1.8, v + QV / 2 + 1.8))
+            if d > perto_ and not viz and plano:
+                o = bpy.data.objects.new("quadra", None); o.instance_type = "COLLECTION"; o.instance_collection = pronta(z); o.location = (x, y, chao + .08); o.rotation_euler = (0, 0, RUMO + (math.pi if rng.random() < .5 else 0)); col.objects.link(o); n[1] += 1; continue
+            for me, x_, y_, g, e, r, h in quadra(rng, z):
+                px, py = mundo(u + x_, v + y_)
+                if not livre(px, py, r, h * e if e != 1 else h): continue
+                zp = chao + .08
+                if not plano: q = altura(px, py); zp = zp if q is None else q - .15
+                pôr_peca(me, px, py, zp, g, e)
+    if plano and not VIZ["partes"]:
+        tapete("ruas do bairro", [(cu - G, cu + G, B1 - RUA, cv + G), (cu - G, cu + G, cv - G, B0 + RUA), (cu - G, A0 + RUA, B0 + RUA, B1 - RUA), (A1 - RUA, cu + G, B0 + RUA, B1 - RUA)], chao + .02, asf)
+        calc = quadras + gramas; tapete("calçadas do bairro", calc, chao + .07, cal)
+        verde = lambda l, k: [(a + k, b - k, c + k, d - k) for a, b, c, d in l]; tapete("quintais do bairro", verde(calc, 3.4), chao + .09, gramado_em_volta())
+    aviso("bairro:", n[0], "peças perto,", n[1], "quadras longe"); return n[0] + n[1]
+try: bairro()
+except Exception as e: aviso("sem bairro em volta:", e)
 
 # ---- luminárias: as do modelo acendem; onde não há nenhuma à vista, linhas de luz rentes ao teto, em volta dos pontos de vista.
 # Só iluminam para baixo: rentes ao teto e à parede, para os outros lados fariam manchas brancas.
