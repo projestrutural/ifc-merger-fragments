@@ -3,9 +3,10 @@ import { EMPTY_FILTERS } from "../lib/ifc-categories";
 import { leanOf } from "../lib/lean";
 import { sha256Of } from "../lib/sha256";
 import { viewKeys } from "../lib/sketch";
-import type { SharePack } from "../lib/tour-link";
-import { api, uploadFile, type FileRef } from "./api";
-import { ownLinks, saveOwnLinks, type OwnLink } from "./ShareDialog";
+import type { SharePack, Sharing } from "../lib/tour-link";
+import { api, uploadFile, type FileRef, type ServerInfo } from "./api";
+import { NO_LINKS, noLinksLeft } from "./context";
+import { linkUrl, ownLinks, saveOwnLinks, type OwnLink } from "./ShareDialog";
 import type { Parts } from "./useShare";
 
 export type Outgoing = FileRef & { blob: Blob; name: string };
@@ -37,6 +38,14 @@ export async function linkOfTour(team: Team, p: SharePack, step: (t: string) => 
   try { await sendFiles(files, r, step); step("Finalizando…"); await api(`links/${link.code}/concluir`, { apagar: link.del }); }
   catch (e) { void api(`links/${link.code}/apagar`, { apagar: link.del }).catch(() => undefined); throw e; }
   saveOwnLinks([link, ...ownLinks()]); return link;
+}
+/** The tour asked for a link and shows how it goes in its own panel; only a missing account opens a window here. */
+export async function answerShare(g: { info: () => ServerInfo | null; enter: () => Promise<boolean>; make: (step: (t: string) => void) => Promise<OwnLink> }, back: (x: Sharing) => void) {
+  try {
+    if (!g.info()?.email) { back({ entrar: true }); if (!await g.enter()) { back({ fim: true }); return; } }
+    if (noLinksLeft(g.info())) { back({ erro: NO_LINKS }); return; }
+    back({ etapa: "Preparando…" }); const l = await g.make((etapa) => back({ etapa })); back({ feito: { link: linkUrl(l.code, g.info()!, l.tour), vale: l.expires } });
+  } catch (e) { back({ erro: e instanceof Error ? e.message : "Falha ao criar o link." }); }
 }
 export async function dropLink(l: OwnLink) {
   try { await api(`links/${l.code}/apagar`, { apagar: l.del }); } catch (e) { if ((e as { status?: number }).status !== 404) throw e; } // already gone
