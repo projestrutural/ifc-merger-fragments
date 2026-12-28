@@ -9,7 +9,8 @@ export function ajustes(env) {
   const proprio = env("IA_IMAGEM_PROVEDOR").toLowerCase(), geral = env("IA_PROVEDOR").toLowerCase(), provedor = proprio || (MODELO[geral] ? geral : "");
   return { provedor, chave: env("IA_IMAGEM_CHAVE") || (provedor && provedor === geral ? env("IA_CHAVE") : ""), modelo: env("IA_IMAGEM_MODELO") || MODELO[provedor] || "", conta: env("IA_IMAGEM_CONTA") };
 }
-export const pronta = (a) => !!(MODELO[a.provedor] && a.chave);
+const CONTA = /^[0-9a-f]{32}$/i;
+export const pronta = (a) => !!(MODELO[a.provedor] && a.chave && (a.provedor !== "cloudflare" || CONTA.test(a.conta)));
 export function conferir(c) {
   const m = /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/.exec(texto(c?.logo, 2_500_000)); if (!m) throw new Erro(400, "O logotipo não chegou como imagem.");
   const cores = Array.isArray(c.cores) ? c.cores.filter((x) => typeof x === "string" && /^#[0-9a-f]{6}$/i.test(x)).slice(0, 5) : [];
@@ -24,12 +25,10 @@ Do NOT draw the logo, and do not write any letters, words, numbers, flags, peopl
 
 /** O FLUX desenha o que lê, mesmo depois de um "não": falar em veículo traz uma van inteira. Aqui só se descreve a arte. */
 export const instrucaoFlux = ({ cores, ideia }) => `Abstract corporate background artwork, a seamless wide banner that fills the entire canvas from edge to edge with flat vector graphics. Bold, clean, modern design: large sweeping diagonal bands, overlapping geometric facets and smooth gradients that flow from left to right, inspired by the geometry and colours of the emblem in image 0. ${cores.length ? `Colour palette: ${cores.join(", ")}, white and soft neutral tones. ` : ""}The strongest shapes and contrast are along the lower third; the upper quarter is calm and simple; the area right of the centre in the lower third is a plain, quiet colour field.${ideia ? ` Look wished for: ${ideia}.` : ""} Crisp edges, high resolution, pure abstract pattern, only colour and shape, no text.`;
-/** A conta da Cloudflare entra no endereço: vem do segredo IA_IMAGEM_CONTA ou, sem ele, da própria chave. */
-async function contaDe(a, buscar, sinal) {
+/** A conta da Cloudflare entra no endereço: vem do segredo IA_IMAGEM_CONTA (a chave não a informa). */
+function contaDe(a) {
   if (/^(AIza|AQ\.|sk-)/.test(a.chave)) throw new Erro(502, "A chave guardada em IA_IMAGEM_CHAVE é de outro provedor, não da Cloudflare.");
-  if (/^[0-9a-f]{32}$/i.test(a.conta)) return a.conta;
-  const r = await buscar("https://api.cloudflare.com/client/v4/accounts?per_page=5", { headers: { Authorization: `Bearer ${a.chave}` }, signal: sinal }), v = await r.json().catch(() => null), id = r.ok ? v?.result?.[0]?.id : "";
-  if (!id) { console.error("Conta da Cloudflare:", r.status, JSON.stringify(v?.errors ?? null)?.slice(0, 300)); throw new Erro(502, "Falta o número da conta da Cloudflare. Confira IA_IMAGEM_CONTA e IA_IMAGEM_CHAVE."); } return id;
+  if (!CONTA.test(a.conta)) throw new Erro(502, "Falta o número da conta da Cloudflare. Confira IA_IMAGEM_CONTA."); return a.conta;
 }
 /** Os modelos FLUX.2 recebem um formulário, com o logotipo menor que 512 px. */
 function formulario(p) {
@@ -43,7 +42,7 @@ export async function desenhar(a, corpo, buscar = fetch, prazo = 140_000) {
     ? [`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(a.modelo)}:generateContent`, { "x-goog-api-key": a.chave }, { contents: [{ role: "user", parts: [{ text: instrucao(p) }, { inlineData: { mimeType: p.tipo, data: p.dados } }] }], generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio: "21:9", imageSize: "2K" } } }]
     : ["https://api.openai.com/v1/images/edits", { Authorization: `Bearer ${a.chave}` }, { model: a.modelo, prompt: instrucao(p), images: [{ image_url: `data:${p.tipo};base64,${p.dados}` }], size: "2048x832", quality: "high", output_format: "jpeg" }];
   try {
-    r = nuvem ? await buscar(`https://api.cloudflare.com/client/v4/accounts/${await contaDe(a, buscar, sinal)}/ai/run/${a.modelo}`, { method: "POST", headers: { Authorization: `Bearer ${a.chave}` }, body: formulario(p), signal: sinal })
+    r = nuvem ? await buscar(`https://api.cloudflare.com/client/v4/accounts/${contaDe(a)}/ai/run/${a.modelo}`, { method: "POST", headers: { Authorization: `Bearer ${a.chave}` }, body: formulario(p), signal: sinal })
       : await buscar(pedido[0], { method: "POST", headers: { ...pedido[1], "Content-Type": "application/json" }, body: JSON.stringify(pedido[2]), signal: sinal });
   } catch (e) { if (e instanceof Erro) throw e; throw new Erro(504, e?.name === "TimeoutError" ? "A IA demorou demais para desenhar. Tente de novo." : "Não foi possível falar com a IA de imagens."); }
   const v = await r.json().catch(() => null);
