@@ -333,6 +333,31 @@ def encaixe(V, tipo, alvo):
     if s.max() / s.min() > (1.35 if tipo == "cama" else 1.8): return None, s.max() / s.min()  # cama esticada demais vira outra coisa
     M = Matrix.Translation((ec[0], ec[1], ez0)) @ Matrix.Rotation(ea - math.pi / 2, 4, "Z") @ Matrix.Diagonal((*s, 1)) @ Matrix.Translation((-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2])) @ R
     return M, s.max() / s.min()
+def amostra(P, T, n=1500):
+    """Pontos espalhados pela superfície, na proporção da área."""
+    a, b, c = P[T[:, 0]], P[T[:, 1]], P[T[:, 2]]; ar = np.linalg.norm(np.cross(b - a, c - a), axis=1)
+    if not ar.sum() > 0: return P[:n]
+    g = np.random.default_rng(2); k = g.choice(len(T), n, p=ar / ar.sum()); u, v = g.random(n), g.random(n); f = u + v > 1; u[f], v[f] = 1 - u[f], 1 - v[f]
+    return a[k] + (b[k] - a[k]) * u[:, None] + (c[k] - a[k]) * v[:, None]
+def diferenca(A, B):
+    """Quanto a forma de dois móveis difere, em metros: (média, a dos 10% mais afastados), o pior dos dois sentidos."""
+    from mathutils.kdtree import KDTree
+    pior = [0., 0.]
+    for X, Y in ((A, B), (B, A)):
+        t = KDTree(len(Y))
+        for i, q in enumerate(Y): t.insert(q, i)
+        t.balance(); d = np.array([t.find(q)[2] for q in X]); pior = [max(pior[0], float(d.mean())), max(pior[1], float(np.quantile(d, .9)))]
+    return pior
+PARECIDO = (.035, .075)  # acima disto é outro móvel: fica o do modelo, como a pessoa viu na hora da captura
+def triangulos(me):
+    me.calc_loop_triangles(); P = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", P); T = np.empty(len(me.loop_triangles) * 3, np.int32); me.loop_triangles.foreach_get("vertices", T); return P.reshape(-1, 3).astype(float), T.reshape(-1, 3)
+FORMAS = {}
+def forma(id_):
+    if id_ not in FORMAS:
+        Ps, Ts, n = [], [], 0
+        for me in MOLDES[id_][0]: P, T = triangulos(me); Ps.append(P); Ts.append(T + n); n += len(P)
+        FORMAS[id_] = amostra(np.concatenate(Ps), np.concatenate(Ts))
+    return FORMAS[id_]
 def preparar_moveis():
     if CF.get("moveis") is False: return 0
     grupos = {}
@@ -362,7 +387,7 @@ def preparar_moveis():
     try: lista = [x for x in json.load(open(arq, encoding="utf-8")) if re.fullmatch(r"\w+", str(x.get("id"))) and x.get("arquivos") and all(re.fullmatch(r"[\w][\w./-]*", a_) and ".." not in a_ for a_ in x["arquivos"])]
     except (OSError, ValueError): lista = []
     if not lista: return 0
-    col = bpy.data.collections.new("móveis"); sc.collection.children.link(col); feitos = 0; usado = {}
+    col = bpy.data.collections.new("móveis"); sc.collection.children.link(col); feitos = 0; usado = {}; diferentes = set()
     for g in grupos.values():
         tipo = tipo_movel(g["nome"], g["fam"])
         if not tipo: continue
@@ -375,20 +400,25 @@ def preparar_moveis():
         tras = costas(V, c, a, L, W, z0, z1, tipo) if tipo not in ("mesa", "centro", "banqueta", "criado") else None
         if tras is None: tras = a + math.pi / 2  # sem encosto achado: o lado maior fica de frente
         larg = abs(L * math.sin(tras - a)) + abs(W * math.cos(tras - a)); fundo = abs(L * math.cos(tras - a)) + abs(W * math.sin(tras - a))
-        alvo = (c, tras, larg, fundo, z0, z1); melhor = None
+        alvo = (c, tras, larg, fundo, z0, z1); melhor = None; orig = None
         cands = [x for x in lista if x.get("tipo") == tipo]; cands.sort(key=lambda x: x["id"] != usado.get(tipo))  # o mesmo modelo para os iguais, se servir
         for m_ in cands:
             try: mo = molde(m_)
             except Exception as e: aviso("móvel", m_["id"], "não carregou,", e); MOLDES[m_["id"]] = None; continue
             if not mo: continue
             M, r_ = encaixe(mo[1], tipo, alvo)
-            if M is not None and (melhor is None or r_ < melhor[2] - .15): melhor = (m_, M, r_)
+            if M is None: continue
+            if orig is None: orig = amostra(eixos(np.concatenate([LIDAS[k][0][LIDAS[k][1][t0 * 3:t1 * 3]] for k, t0, t1 in g["partes"]])).astype(float), np.arange(sum(t1 - t0 for _, t0, t1 in g["partes"]) * 3).reshape(-1, 3))
+            Mn = np.array(M); dm, d9 = diferenca(orig, forma(m_["id"]) @ Mn[:3, :3].T + Mn[:3, 3])
+            if dm > PARECIDO[0] or d9 > PARECIDO[1]: diferentes.add(g["nome"].split(":")[0][:40]); continue
+            if melhor is None or r_ < melhor[2] - .15: melhor = (m_, M, r_)
             if melhor and melhor[2] < 1.25: break
         if not melhor: continue
         m_, M, _ = melhor; usado[tipo] = m_["id"]
         for j_, me in enumerate(MOLDES[m_["id"]][0]): o = bpy.data.objects.new(f"móvel {tipo} {m_['id']} {j_}", me); o.matrix_world = M; col.objects.link(o)
         for k, t0, t1 in g["partes"]: MOV_TRI.setdefault(k, np.zeros(len(LIDAS[k][1]) // 3, bool))[t0:t1] = True
         feitos += 1
+    if diferentes: aviso("móveis mantidos como no modelo (nenhum parecido):", ", ".join(sorted(diferentes)[:12]))
     return feitos
 try: aviso("móveis trocados:", preparar_moveis())
 except Exception as e: MOV_TRI.clear(); aviso("móveis: nenhum trocado,", e)
@@ -838,9 +868,9 @@ def bairro():
     ja = [p for p in list(feitas_)]; fora_ = [q for q in olhos if not q[3]]
     def plantar_na_frente(x, y, longe_=6.5):
         u, w = x * ca + y * sa, -x * sa + y * ca
-        if not (a0i + 2 < u < a1i - 2 and b0i + 2 < w < b1i - 2) or (u0 - 4.5 < u < u1 + 4.5 and v0 - 4.5 < w < v1 + 4.5) or any(math.hypot(x - a, y - b) < longe_ for a, b in ja): return False
+        if not (a0i + 2 < u < a1i - 2 and b0i + 2 < w < b1i - 2) or any(math.hypot(x - a, y - b) < longe_ for a, b in ja): return False
         e = rng.uniform(.75, 1.35); z = gramado(x, y)
-        if z is None or not livre(x, y, 2.4 * e, 6.4 * e, True) or any(gramado(x + a, y + b) is None for a, b in ((1.5, 0), (-1.5, 0), (0, 1.5), (0, -1.5))): return False
+        if z is None or not livre(x, y, 2.4 * e, 6.4 * e, True) or any(gramado(x + r_ * a, y + r_ * b) is None for r_ in (1.8, 4.5) for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1), (.7, .7), (-.7, .7), (.7, -.7), (-.7, -.7))): return False  # só no gramado, longe das paredes: um lote com blocos espalhados tem muito chão livre dentro da caixa dele
         pôr_peca(copas[0], x, y, z - .05, rng.uniform(0, 6.283), e); ja.append((x, y)); return True
     na_frente = 0
     for ex, ey, ez, _ in fora_:
@@ -850,8 +880,8 @@ def bairro():
             t = rng.uniform(.12, .9); lado = rng.normal(0, 1) * (larg_mod * 1.1 + 8) * (.35 + t * .8); q = plantar_na_frente(ex + fx * D * t - fy * lado, ey + fy * D * t + fx * lado); k += q; na_frente += q
     area_ = (a1i - a0i) * (b1i - b0i)
     if fora_:
-        for _ in range(int(min(400, area_ / 30))):
-            if na_frente > 150: break
+        for _ in range(int(min(2500, area_ / 12))):
+            if na_frente > min(260, 60 + area_ / 160): break
             na_frente += plantar_na_frente(*mundo(rng.uniform(a0i, a1i), rng.uniform(b0i, b1i)), 9.5)
     aviso("árvores à frente do prédio:", na_frente)
     for i in range(-int(G / PU) - 1, nu + int(G / PU) + 1):
