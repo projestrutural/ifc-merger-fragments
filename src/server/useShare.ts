@@ -98,7 +98,7 @@ export function useShare(a: Args) {
       texturas: Object.fromEntries(ks.map(({ m, k }) => [k.sha, x.textures[texKey(m)] ?? []])), chao: x.floor, tour: x.tour.current?.part((id) => sha.get(id)) ?? null };
   };
 
-  const create = async (step: (t: string) => void, withLive: boolean, projectId: string, withIfc = false): Promise<Created> => {
+  const create = async (step: (t: string) => void, withIfc = false): Promise<Created> => {
     const x = ar.current;
     await ensureIfc();
     const ms = x.modelsRef.current.filter((m) => m.frag);
@@ -118,10 +118,7 @@ export function useShare(a: Args) {
     if (!live) ms.forEach((m) => { const k = of(m); if (k) { k.up = true; known.current.set(m.id, k); } }); bump(); // a presentation under way keeps the names it gave its models
     saveOwnLinks([link, ...ownLinks()]);
     x.say(`🔗 Link criado (vale ${srv.info?.diasLink ?? 30} dias).${r.faltam.length < new Set(files.map((f) => f.sha)).size ? " Parte dos arquivos já estava no servidor." : ""}`, "ok");
-    if (!withLive) return { link };
-    step("Iniciando apresentação…");
-    try { const s = await start(link.code, projectId); return { link, pin: s.pin, pinExpires: s.expira }; }
-    catch (e) { x.say(`⚠️ O link foi criado, mas a apresentação não começou: ${e instanceof Error ? e.message : e}`, "warn"); return { link }; }
+    return { link };
   };
   const start = async (c: string, projectId?: string) => {
     await openScene();

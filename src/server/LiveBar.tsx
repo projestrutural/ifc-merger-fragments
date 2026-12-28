@@ -149,10 +149,11 @@ export default function LiveBar({ tour, share, inputs, selKey, setCamera, getSel
   return <>
     <button className="ghost-btn on" aria-label="Apresentação em andamento" onClick={() => setDialog("room")}>📡<span className="lbl"> {leading ? "Apresentando" : "Seguindo"}</span> {people.length || ""}</button>
     <div role="status" className="live-bar card">
-      {!on ? <span>Conectando à apresentação…</span> : leading ? <span>📡 Você está conduzindo · {others} seguindo</span>
+      {!on ? <span>Conectando à apresentação…</span> : leading ? <span>📡 <span className="lbl">Você está </span>conduzindo · {others} seguindo</span>
         : !leader ? <><span>Ninguém está conduzindo</span><button className="primary sm" onClick={() => send({ t: "pedir" })}>Conduzir</button></>
         : paused ? <><span className="live-name">{tour.run ? "Você está andando livremente" : `Você saiu da vista de ${nameOf(leader)}`}</span><button className="primary sm" onClick={resume}>{back}</button></>
         : <><span className="live-name">Seguindo {nameOf(leader)}</span>{tour.run && <button className="ghost-btn" title="Andar por conta própria, sem sair da apresentação" onClick={free}>🚶 Andar<span className="lbl"> livremente</span></button>}<button className="ghost-btn" aria-label={s.dono ? undefined : "Pedir para conduzir"} disabled={asked && !s.dono} onClick={() => { if (s.dono) send({ t: "retomar" }); else { setAsked(true); send({ t: "pedir" }); } }}>{s.dono ? "Retomar condução" : asked ? "Pedido enviado…" : <>✋<span className="lbl"> Pedir para conduzir</span></>}</button></>}
+      {s.dono && s.pin && <button className="live-pin" title="Código de apresentação: clique para copiar" aria-label={`Código de apresentação ${s.pin}, copiar`} onClick={() => void navigator.clipboard?.writeText(s.pin!).then(() => say("✓ Código de apresentação copiado."), () => undefined)}><small className="lbl">Código</small><b>{s.pin}</b></button>}
       <button className="ghost-btn" onClick={leave}>{s.dono ? "Encerrar" : "Sair"}</button>
     </div>
     {ask && leading && <div role="alertdialog" aria-label="Pedido para conduzir" className="live-ask card"><span><b>{ask.nome}</b> quer conduzir</span><button className="primary sm" onClick={() => { send({ t: "aceitar", uid: ask.uid }); setAsk(null); }}>Aceitar</button><button className="ghost-btn" onClick={() => { send({ t: "recusar", uid: ask.uid }); setAsk(null); }}>Recusar</button></div>}

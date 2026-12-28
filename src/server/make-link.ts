@@ -6,8 +6,8 @@ import { viewKeys } from "../lib/sketch";
 import type { SharePack, ShareRoom, Sharing } from "../lib/tour-link";
 import { api, uploadFile, type FileRef, type ServerInfo } from "./api";
 import { NO_LINKS, noLinksLeft } from "./context";
-import { linkUrl, ownLinks, saveOwnLinks, type OwnLink } from "./ShareDialog";
-import type { Parts } from "./useShare";
+import { keepPin, linkUrl, ownLinks, saveOwnLinks, type OwnLink } from "./ShareDialog";
+import { findLive, newSession, storeLive, type LiveSession, type Parts } from "./useShare";
 
 export type Outgoing = FileRef & { blob: Blob; name: string };
 export const refsOf = (l: FileRef[]) => l.map(({ sha, tipo, tamanho }) => ({ sha, tipo, tamanho }));
@@ -54,6 +54,11 @@ export async function answerRoom(link: string, g: { info: () => ServerInfo | nul
     if (!g.info()?.email) { back({ etapa: "Entre na sua conta…" }); if (!await g.enter()) { back(null); return; } }
     back({ etapa: "Gerando o código…" }); back(await g.start(code));
   } catch (e) { back({ erro: e instanceof Error ? e.message : "Não foi possível gerar o código." }); }
+}
+/** Of a link whose scene is not the one open here: the presentation is made, kept for this tab and goes on where the link opens. */
+export async function startHere(team: Team, code: string): Promise<ShareRoom> {
+  let s = findLive((x) => x.code === code && !!x.pin); if (!s) { s = { code, ...await team<Omit<LiveSession, "code" | "sessao">>(`links/${code}/apresentar`, {}), sessao: newSession() }; storeLive(s); keepPin(code, s.pin, s.expira); }
+  const u = new URL(".", document.baseURI); u.searchParams.set("v", code); u.searchParams.set("tour", "1"); return { codigo: s.pin, vale: s.expira, ir: u.href };
 }
 export async function dropLink(l: OwnLink) {
   try { await api(`links/${l.code}/apagar`, { apagar: l.del }); } catch (e) { if ((e as { status?: number }).status !== 404) throw e; } // already gone

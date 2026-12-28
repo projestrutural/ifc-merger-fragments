@@ -4,9 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { FromVisit, SharePack, ToVisit } from "./lib/tour-link";
 import { ServerProvider, useServer } from "./server/context";
-import { answerRoom, answerShare, dropLink, linkOfTour } from "./server/make-link";
-import ShareDialog, { keepPin } from "./server/ShareDialog";
-import { findLive, newSession, storeLive, type LiveSession } from "./server/useShare";
+import { answerRoom, answerShare, dropLink, startHere, linkOfTour } from "./server/make-link";
+import ShareDialog from "./server/ShareDialog";
 import { answerBus, type BusGate } from "./server/bus";
 import { usePhotos } from "./server/usePhotos";
 import { answerPhotos } from "./server/useTour";
@@ -16,11 +15,6 @@ document.documentElement.dataset.theme = new URLSearchParams(location.search).ge
 type Say<T> = T extends unknown ? Omit<T, "ifcTour"> : never;
 const post = (m: Say<ToVisit>) => window.parent.postMessage({ ifcTour: 1, ...m }, location.origin);
 
-/** This page has no scene to conduct: the presentation is made here, kept for this tab and goes on where the link opens. */
-async function startHere(team: ReturnType<typeof useServer>["team"], code: string) {
-  let s = findLive((x) => x.code === code && !!x.pin); if (!s) { s = { code, ...await team<Omit<LiveSession, "code" | "sessao">>(`links/${code}/apresentar`, {}), sessao: newSession() }; storeLive(s); keepPin(code, s.pin, s.expira); }
-  const u = new URL(".", document.baseURI); u.searchParams.set("v", code); u.searchParams.set("tour", "1"); return { codigo: s.pin, vale: s.expira, ir: u.href };
-}
 function Account() {
   const { info, ready, open, signIn, leave, team, account, refresh } = useServer(), [pack, setPack] = useState<SharePack | null>(null), photos = usePhotos(null, null, () => undefined), user = photos.user();
   const tell = () => { if (ready && info) { post({ t: "conta", email: info.email ?? null, aberta: open || !!pack }); post({ t: "compartilhar", mostra: true, cria: true, apresenta: true, dias: info.diasLink }); } }; // without a server there is no account to offer
@@ -41,6 +35,6 @@ function Account() {
     window.addEventListener("message", hear); return () => window.removeEventListener("message", hear);
   }, []);
   if (!pack || !info) return null;
-  return <ShareDialog tour info={info} count={pack.modelos.length} left={0} busy={false} noIfc={pack.modelos.some((m) => !m.ifc)} pinOf={() => null} onClose={() => setPack(null)} onDelete={dropLink} onCreate={async (step, _live, ifc) => ({ link: await linkOfTour(team, pack, step, ifc) })} />;
+  return <ShareDialog tour info={info} count={pack.modelos.length} left={0} busy={false} noIfc={pack.modelos.some((m) => !m.ifc)} onRoom={(code) => startHere(team, code)} onOther={(code) => startHere(team, code)} onClose={() => setPack(null)} onDelete={dropLink} onCreate={async (step, ifc) => ({ link: await linkOfTour(team, pack, step, ifc) })} />;
 }
 createRoot(document.getElementById("root")!).render(<ServerProvider><Account /></ServerProvider>);

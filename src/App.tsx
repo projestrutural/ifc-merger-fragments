@@ -6,7 +6,7 @@ import ProjectsDialog from "./ProjectsDialog";
 import { useExport } from "./useExport";
 import { sha256Of } from "./lib/sha256";
 import { findLive, useShare } from "./server/useShare";
-import { answerRoom, answerShare } from "./server/make-link";
+import { answerRoom, answerShare, startHere } from "./server/make-link";
 import ShareDialog, { ownLinks, linkUrl } from "./server/ShareDialog";
 import { PALETTE } from "./server/make-link";
 import ToolIcon from "./ToolIcon";
@@ -685,7 +685,7 @@ export default function App() {
   const unreal = useUnreal(), photos = usePhotos(share.code ?? share.live?.code, share.live, say);
   const mailNow = useRef<string | null>(null); mailNow.current = srvInfo?.email ?? null; const infoNow = useRef(srvInfo); infoNow.current = srvInfo;
   const tour = useTour({ modelsRef, site: geoS.tourSite, title: project.title, url: share.info?.tourUrl, project: project.id, sketches, ensureIfc: share.ensureIfc, closed: share.leaveTour, unreal, photos, bus: { user: () => mailNow.current, presents: () => !!share.live?.dono, enter: server.account }, share: { on: !!share.info, link: share.info && (share.code ?? share.live?.code) ? linkUrl((share.code ?? share.live!.code)!, share.info, true) : undefined, presents: !share.live && (!share.code || !!share.info?.equipe || ownLinks().some((l) => l.code === share.code)), room: share.live?.dono && share.live.pin ? { codigo: share.live.pin, vale: share.live.expira } : undefined,
-    present: (link, back) => answerRoom(link, { info: () => infoNow.current, enter: server.account, start: async (code) => { const s = await share.start(code, share.code ? undefined : project.id); return { codigo: s.pin, vale: s.expira }; } }, back), dias: srvInfo?.diasLink, open: () => setShareOpen(true), make: (back) => answerShare({ info: () => infoNow.current, enter: server.account, make: async (step) => (await share.create(step, false, project.id)).link }, back).then(() => server.refresh()) }, say }); tourRef.current = tour;
+    present: (link, back) => answerRoom(link, { info: () => infoNow.current, enter: server.account, start: async (code) => { const s = await share.start(code, share.code ? undefined : project.id); return { codigo: s.pin, vale: s.expira }; } }, back), dias: srvInfo?.diasLink, open: () => setShareOpen(true), make: (back) => answerShare({ info: () => infoNow.current, enter: server.account, make: async (step) => (await share.create(step)).link }, back).then(() => server.refresh()) }, say }); tourRef.current = tour;
   const views = useViews({ viewer, modelsRef, patch, sketches, setSketches, section, setSection, applyFilters, setOpacity, setGhost, say, guest: inShare.current, loaded: !share.opening && !share.direct && !tour.run && models.length > 0, ready: async () => { if (exp.view === "result") exp.setView("models"); await clearPick(); } });
   viewsReset.current = views.reset;
   const saveView = () => { const id = views.save(); if (!id) return; setTool(null); setSkSel(id); setFocusComment((n) => n + 1); say("🔖 Vista salva. Dê um nome e, se quiser, um comentário.", "ok"); };
@@ -1016,8 +1016,8 @@ export default function App() {
         {help && <HelpOverlay onClose={() => setHelp(false)} />}
       </main>
       {sendLink && share.info && <SendLinkDialog info={share.info} file={sendLink} onCreate={(step) => share.createFileLink(sendLink.bytes, sendLink.name, step)} onClose={() => setSendLink(null)} />}
-      {shareOpen && share.info && <ShareDialog pinOf={(c) => findLive((s) => s.code === c && !!s.pin) as { pin?: string; expira: string } | null} info={share.info} count={models.filter((m) => m.frag).length} left={models.filter((m) => m.status === WAIT3D).length} busy={busy || models.some((m) => m.status !== "" && m.status !== WAIT3D && m.status !== "Falhou")} onClose={() => setShareOpen(false)}
-        noIfc={models.some((m) => m.lean)} onCreate={(step, live, ifc) => share.create(step, live, project.id, ifc)} onDelete={share.remove} />}
+      {shareOpen && share.info && <ShareDialog live={share.live?.dono ? share.live : null} onRoom={async (code) => { const l = await share.start(code, share.code ? undefined : project.id); return { codigo: l.pin, vale: l.expira }; }} onOther={(code) => startHere(server.team, code)} info={share.info} count={models.filter((m) => m.frag).length} left={models.filter((m) => m.status === WAIT3D).length} busy={busy || models.some((m) => m.status !== "" && m.status !== WAIT3D && m.status !== "Falhou")} onClose={() => setShareOpen(false)}
+        noIfc={models.some((m) => m.lean)} onCreate={(step, ifc) => share.create(step, ifc)} onDelete={share.remove} />}
       {projOpen && (
         <ProjectsDialog onSaveCopy={share.code ? () => saveCopy(project.title) : undefined} current={project.id} busy={busy} onClose={() => setProjOpen(false)}
           onOpen={(id) => void openProject(id)} onNew={() => void newProject()}
