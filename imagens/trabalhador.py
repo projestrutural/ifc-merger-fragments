@@ -3,7 +3,7 @@ Só precisa do Blender: usa o Python que vem nele.
   blender --background --factory-startup --python trabalhador.py -- config.json --painel  (com a janela para acompanhar: painel.html)
   blender --background --factory-startup --python trabalhador.py -- config.json           (sem janela, para a nuvem)
   blender --background --factory-startup --python trabalhador.py -- config.json --teste   (confere conta e e-mail e sai)"""
-import glob, gzip, hashlib, html, ipaddress, json, math, os, re, secrets, select, shutil, smtplib, socket, ssl, struct, subprocess, sys, threading, time, traceback, unicodedata, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
+import glob, gzip, hashlib, html, io, ipaddress, json, math, os, re, secrets, select, shutil, smtplib, socket, ssl, struct, subprocess, sys, threading, time, traceback, unicodedata, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
 from email.message import EmailMessage
 from email.utils import make_msgid, parseaddr
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -651,6 +651,7 @@ def faxina_local():
         except OSError: pass
     try: l = os.listdir(LOCAL)
     except OSError: return
+    if LISTA["pedidos"] is not None: tirar_cenas({p["id"] for p in LISTA["pedidos"] if p["estado"] in ("fila", "fazendo")})
     vivos = None if LISTA["pedidos"] is None else {p["id"] for p in LISTA["pedidos"] if p["estado"] in ("fila", "fazendo") or p.get("meu")}
     for d in l:
         a = os.path.join(LOCAL, d)
@@ -790,11 +791,88 @@ def mudar_pasta(nova):
                 PASTA, HIST, SEM_PASTA = nova, novo, ""; REDE.update(fora=False, leu=True); HISTORICO.clear(); ler_historico(); return [] if outros else [*l, *gd, *velhos]  # outro computador ainda usa a pasta antiga: nada é apagado dela
         finally: UMA.release()
     finally: MUDANDO_G.release(); MUDANDO.release()
-def baixar_cena(p, n):
-    """Baixa a cena e tira dela as fotos de antes, feitas na tela de quem pediu. A fila é baixada com antecedência: o painel mostra e o cálculo começa logo."""
-    d = local(p["id"]); a = os.path.join(d, "cena.gz")  # fica neste computador: quem ajuda baixa a sua
+# Entre as Centrais, a cena (20 a 30 MB) passa pela pasta compartilhada: quem a baixa do Supabase deixa uma cópia na sua subpasta (cena.gz) e as outras a pegam dali.
+# O cálculo usa sempre a cópia deste computador. Pasta fora do ar, ou cópia que não chega: baixa do Supabase, como antes.
+ESPERA_CENA = 300; COPIAS = {"ids": None}
+def outras(): return [c for c in computadores() if not c.get("eu")]
+def pasta_comum():
+    """Outro computador grava nesta mesma pasta."""
+    return not REDE["fora"] and any(dentro(b, PASTA) and os.path.basename(b) != SUB for b in subpastas())
+def cena_inteira(b):
+    """Numa pasta de rede ou do Drive, a cópia pode estar pela metade ou vazia: descomprime tudo e confere."""
+    try:
+        with gzip.GzipFile(fileobj=io.BytesIO(b)) as f:
+            while f.read(1 << 22): pass
+        return len(b) > 0
+    except (OSError, EOFError, zlib.error): return False
+def cena_da_pasta(id_, vistos):
+    """A cena que outra Central deixou, já conferida. vistos: as que não serviram, para não ler de novo o mesmo arquivo incompleto."""
+    if REDE["fora"]: return None
+    for d in pastas(id_):
+        a = os.path.join(d, "cena.gz")
+        try:
+            s = os.stat(a); k = (s.st_size, s.st_mtime)
+            if not s.st_size or vistos.get(a) == k: continue
+            with open(a, "rb") as f: b = f.read()
+        except OSError: continue
+        if cena_inteira(b): return b
+        vistos[a] = k
+def buscar_cena(p, n, esperar=0):
+    """Da pasta compartilhada, se estiver lá; quem ajuda espera a cópia do dono do pedido chegar; senão, do Supabase."""
+    vistos = {}; fim = time.time() + esperar
+    while True:
+        try: b = com_prazo(lambda: cena_da_pasta(p["id"], vistos), 300)
+        except OSError as e: diga("  A cena não foi lida da pasta compartilhada:", e); break
+        if b: diga(f"  Cena do pedido {p['id'][:6]} copiada da pasta compartilhada ({len(b) / 1e6:.1f} MB)"); return b
+        if time.time() >= fim or REDE["fora"]: break
+        if AGORA and AGORA.get("parar"): raise Cancelado()
+        if ATUALIZAR.get("ja"): raise ParaAtualizar()
+        time.sleep(3)
+    if esperar: anotar("aviso", "A cena não chegou pela pasta compartilhada: baixando do Supabase", p)
+    return n.baixar(p["arquivo"])
+def dividir_cena(id_):
+    """Deixa a cena na pasta compartilhada, sem atrasar o cálculo."""
+    if REDE["fora"] or not outras() or id_ in COPIANDO: return
+    COPIANDO.add(id_)
+    def f():
+        try:
+            with open(os.path.join(local(id_, False), "cena.gz"), "rb") as q: b = q.read()
+            for d in pastas(id_):
+                try:
+                    if os.path.getsize(os.path.join(d, "cena.gz")) == len(b): return  # já está lá
+                except OSError: pass
+            if (livre_na_pasta() or 0) < 5e9: return
+            a = os.path.join(pasta(id_), "cena.gz"); gravar_la(a, b); (COPIAS["ids"] if COPIAS["ids"] is not None else set()).add(id_)
+        except OSError as e: diga("  A cena não foi copiada para a pasta compartilhada:", e)  # as outras baixam do Supabase
+        finally: COPIANDO.discard(id_)
+    threading.Thread(target=f, daemon=True).start()
+COPIANDO = set()
+def tirar_cenas(ativos):
+    """A cópia da pasta compartilhada só serve enquanto o pedido está na fila ou em cálculo."""
+    if REDE["fora"]: return
+    b = os.path.join(PASTA, SUB)
+    if COPIAS["ids"] is None:
+        try: COPIAS["ids"] = {d for d in os.listdir(b) if re.fullmatch(r"[0-9a-f]{32}", d) and os.path.exists(os.path.join(b, d, "cena.gz"))}
+        except OSError: return
+    for d in [x for x in COPIAS["ids"] if x not in ativos and x not in COPIANDO and not (AGORA and AGORA["id"] == x)]:
+        try: os.remove(os.path.join(b, d, "cena.gz"))
+        except FileNotFoundError: pass
+        except OSError: continue  # presa agora: na próxima
+        COPIAS["ids"].discard(d)
+        try: os.rmdir(os.path.join(b, d))
+        except OSError: pass  # há imagens nela
+def vez_de_baixar():
+    """Duas Centrais ocupadas não adiantam a mesma cena: a primeira da lista baixa e deixa na pasta; a outra a pega dali na leitura seguinte."""
+    l = [c for c in computadores() if c["visto"] < 90 and ((c.get("andamento") or {}).get("cena") or c.get("eu"))]; ocupada = lambda c: c.get("eu") or (c.get("andamento") or {}).get("etapa") not in (None, "livre")
+    l = sorted(str(c["id"]) for c in l if ocupada(c)); eu = next((str(c["id"]) for c in COMPS["lista"] if c.get("eu")), None)
+    return not l or eu is None or l[0] == eu or not pasta_comum()
+def baixar_cena(p, n, esperar=0):
+    """Busca a cena e tira dela as fotos de antes, feitas na tela de quem pediu. A fila é baixada com antecedência: o painel mostra e o cálculo começa logo."""
+    d = local(p["id"]); a = os.path.join(d, "cena.gz")
+    b = None if os.path.exists(a) or not esperar else buscar_cena(p, n, esperar)  # a espera não prende os outros arquivos
     with UMA:
-        if not os.path.exists(a): b = n.baixar(p["arquivo"]); gravar(a, b)
+        if not os.path.exists(a): b = b or buscar_cena(p, n); gravar(a, b)
+        dividir_cena(p["id"])
         if not os.path.exists(os.path.join(d, "vistas.json")):
             try: previas(a, d)
             except (ValueError, KeyError, zlib.error, IndexError, TypeError) as e: diga("  Sem as fotos de antes:", e); gravar(os.path.join(d, "vistas.json"), b"[]")
@@ -918,7 +996,7 @@ def aproveitar(p, n, reuso, largura):
     for de, ms in faltam.items():  # o pedido de origem foi cancelado antes, ou a pasta foi limpa: calcula com a cena dele
         a = os.path.join(local(de), "cena.gz")
         if not os.path.exists(a):
-            try: b = n.baixar(de + "/cena")
+            try: b = buscar_cena({"id": de, "arquivo": de + "/cena"}, n)
             except Exception as e: raise RuntimeError(f"a imagem aproveitada do pedido {de[:6]} não existe mais e o modelo dela também não: {e}")
             gravar(a, b)
         diga(f"  Calculando {len(ms)} vista(s) do pedido {de[:6]}, que servem para este"); base_de = max(largura, int(ficha(de).get("largura") or 0)); renderizar(p, a, pasta(de), base_de, sorted(ms), {m: k for k, (x, m) in reuso.items() if x == de}, larguras={m: largura_vista(de, m, base_de) for m in ms}); [os.remove(f) for m in ms for f in [os.path.join(pasta(de), f"imagem-{m}.jpg")] if os.path.exists(f)]
@@ -1077,7 +1155,8 @@ def ajudar(n):
             except Exception as e: diga("  Avisando o dono do pedido de novo:", e); time.sleep(5 * (v + 1))
         minhas[k] = False  # sem aviso, ela volta para o dono no fim
     try:
-        cena = baixar_cena(p, n); AGORA["etapa"] = "montando"
+        dono = any(c.get("nome") == p.get("dono") and (c.get("andamento") or {}).get("cena") for c in outras())
+        cena = baixar_cena(p, n, ESPERA_CENA if dono and pasta_comum() else 0); AGORA["etapa"] = "montando"
         amb = {"IMAGENS_ORDEM": "desc", **({"IMAGENS_AMOSTRAS": str(int(qual[0]))} if len(qual) > 0 else {}), **({"IMAGENS_LIMIAR": str(float(qual[1]))} if len(qual) > 1 else {})}
         renderizar(p, cena, pasta(p["id"]), largura_de(p), list(range(k0, 0, -1)), perguntar=pergunta, pronta=pronta, ambiente=amb)
         anotar("aviso", f"Ajuda terminada: {sum(minhas.values())} imagem(ns) para o pedido de {p.get('dono') or 'outro computador'}", p)
@@ -1175,7 +1254,7 @@ def fazer(n, p, t0):
         elif fim == "fila": AGORA["etapa"] = "esperando"; ACORDA.wait(min(900, 60 * p["tentativa"])); ACORDA.clear()  # um servidor fora do ar não gasta as três tentativas de uma vez
     else:
         shutil.rmtree(local(p["id"], False), ignore_errors=True)
-        try: os.remove(os.path.join(pasta(p["id"]), "cena.gz"))  # de versões antigas
+        try: os.remove(os.path.join(pasta(p["id"]), "cena.gz"))  # a cópia para as outras Centrais
         except OSError: pass
         ficha(p["id"], estado="pronto", fim=time.time()); anotar("email", f"E-mail enviado para {p['email']}, {tempo(time.time() - t0)} depois de começar", p, s=round(time.time() - t0, 1), n=int(p["vistas"]))
         for v in range(5):  # o e-mail já foi: insiste para o pedido não ser calculado de novo
@@ -1211,7 +1290,7 @@ def olhar_fila():
                 m = MARCA["fila"]; l = nuvem().rpc("fila_imagens"); LISTA.update(pedidos=l, visto=time.time(), erro="", velho=False); LIDA_F.update(marca=m, t=time.time()); parar_se_cancelado(l)
                 for p in l if AGORA and not PAUSA.is_set() else []:  # livre, ela pega o pedido e baixa a cena na hora; pausada, talvez outra o pegue
                     try:
-                        if p["estado"] == "fila" and not os.path.exists(os.path.join(local(p["id"], False), "cena.gz")) and not tem_pronto(p["id"]) and (livre_na_pasta() or 0) > 5e9: baixar_cena(p, nuvem())
+                        if p["estado"] == "fila" and not os.path.exists(os.path.join(local(p["id"], False), "cena.gz")) and not tem_pronto(p["id"]) and (livre_na_pasta() or 0) > 5e9 and (vez_de_baixar() or cena_da_pasta(p["id"], {})): baixar_cena(p, nuvem())
                     except Exception as e: diga(f"  A cena do pedido {p['id'][:6]} não foi baixada antes da hora:", e)  # tenta de novo na vez dele
             except Exception as e:
                 if getattr(e, "codigo", 0) == 404: LISTA.update(velho=True, erro="")
@@ -1222,7 +1301,7 @@ def olhar_fila():
             LISTA.update(visto=time.time(), erro="")
 COMPS = {"lista": [], "visto": 0.0, "velho": False, "dupla": 0.0}
 def meu_andamento():
-    a = atual(contas(time.time() - 30 * 86400)["media"]); r = {"maquina": MAQ, "etapa": "livre", "pausa": PAUSA.is_set(), "placa": PLACA[:80], "versao": VERSAO, "versao_data": data_da_minha()[:40], "ajuda": True, "voz": {"serve": VOZ["serve"] and CF.get("retransmitir_voz", True) is not False}}  # ajuda: este aceita ajuda (base_16)
+    a = atual(contas(time.time() - 30 * 86400)["media"]); r = {"maquina": MAQ, "etapa": "livre", "pausa": PAUSA.is_set(), "placa": PLACA[:80], "versao": VERSAO, "versao_data": data_da_minha()[:40], "ajuda": True, "cena": True, "voz": {"serve": VOZ["serve"] and CF.get("retransmitir_voz", True) is not False}}  # ajuda: este aceita ajuda (base_16)
     if a: r.update(ajudando=bool(a.get("ajuda")), dono=a.get("dono"), qualidade=a.get("qualidade"), aguarda=a.get("aguarda") if a["etapa"] == "aguardando" else None)
     if a: r.update(etapa=a["etapa"], pedido=a["id"], imagem=a["imagem"], vistas=int(a["vistas"]), prontas=len(a["tempos"]), parte=round(a["parte"], 2), pct=round(a["pct"], 3), falta=round(a["falta"]) if a.get("falta") else None)
     return r
@@ -1483,7 +1562,7 @@ def sem_pausa_guardada():
 def atualizar():
     """Baixa a versão nova do site, confere que é a anunciada, troca os arquivos do programa (o config.json e o iniciar.bat ficam) e fecha.
     O iniciar.bat abre a Central de novo sozinho, em cerca de 30 segundos, sem abrir outra janela."""
-    import io, zipfile
+    import zipfile
     url = NOVA["zip"]
     if not url or not NOVA["versao"]: raise ValueError("Não há versão nova para baixar.")
     url += ("&" if "?" in url else "?") + "v=" + urllib.parse.quote(NOVA["versao"])  # o site guarda o zip em cache por 10 min: sem isso, logo depois de uma publicação vinha o zip anterior
