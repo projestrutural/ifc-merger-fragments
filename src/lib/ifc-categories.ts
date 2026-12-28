@@ -2,7 +2,7 @@
 /** Per-element facts the viewer reports, used to decide what is shown and merged. */
 export interface ElementMeta { id: number; type: string; storey: string; family: string; name?: string; volume?: number; side?: number; bottom?: number; dims?: [number, number, number]; /** Box centre, IFC axes, model metres. */ center?: [number, number, number]; geom?: boolean; /** Steel members: profile name, shape label, extrusion length (m), section area (m²), material. */ profile?: string; shape?: string; length?: number; section?: number; material?: string }
 export interface ElementFilters { types: string[]; storeys: string[]; families: string[]; ids?: number[]; storeyTypes?: string[] } // switched OFF; storeyTypes = `storey|TYPE`
-export interface FilterProfile { name: string; onlyTypes?: string[]; offTypes?: string[]; offStoreys?: string[]; offFamilies?: string[]; builtin?: boolean }
+export interface FilterProfile { name: string; onlyTypes?: string[]; offTypes?: string[]; offStoreys?: string[]; offFamilies?: string[]; builtin?: boolean; everything?: boolean }
 
 export const EMPTY_FILTERS: ElementFilters = { types: [], storeys: [], families: [] };
 /** Types switched off when a model is added; the user may switch them back on. Spaces too, but they stay in the merge. */
@@ -27,6 +27,7 @@ const LABELS: Record<string, string> = {
 export const typeLabel = (t: string) => LABELS[t.toUpperCase()] ?? t;
 
 export const BUILTIN_PROFILES: FilterProfile[] = [
+  { name: "Ligar tudo", builtin: true, everything: true }, // undoes every filter, also of single hidden elements
   { name: "Só estrutura", builtin: true, onlyTypes: ["IFCCOLUMN", "IFCBEAM", "IFCSLAB", "IFCFOOTING", "IFCPILE", "IFCMEMBER", "IFCREINFORCINGBAR", "IFCREINFORCINGMESH"] },
   { name: "Sem mobiliário", builtin: true, offTypes: ["IFCFURNISHINGELEMENT", "IFCFURNITURE", "IFCSYSTEMFURNITUREELEMENT", "IFCELECTRICAPPLIANCE", "IFCSPACE"] },
 ];

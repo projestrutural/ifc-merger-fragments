@@ -117,6 +117,8 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
 .switch:checked { background: var(--accent); } .switch:checked::after { left: 14px; }
 
 .elements { flex: 1; }
+/* In a short panel (phone) the tree used to shrink to nothing: now it keeps some rows and the panel scrolls. */
+.elements > * { flex-shrink: 0; } .elements > .tree { flex: 1 0 auto; height: 200px; }
 .hidden-groups .link.txt { flex-direction: row; align-items: center; } .hidden-groups .link.txt > span[title] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; } .hidden-groups .link.txt small { flex: none; }
 /* Selection panel (port of IFC Merger Online) */
 .props { width: 380px; display: flex; flex-direction: column; gap: 8px; }
@@ -676,4 +678,4 @@ label.chip { cursor: pointer; }
 .views-panel ul { list-style: none; margin: 0; padding: 0; overflow: auto; display: flex; flex-direction: column; gap: 4px; overscroll-behavior: contain; } .views-panel li { display: flex; align-items: center; gap: 2px; border-radius: 8px; padding-right: 4px; } .views-panel li:hover { background: var(--soft); } .views-panel li.on { background: var(--soft); box-shadow: inset 3px 0 0 var(--accent); }
 .views-go { flex: 1; min-width: 0; display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px; align-items: center; padding: 6px; background: none; color: var(--ink); text-align: left; } .views-go img, .views-none { width: 84px; height: 54px; object-fit: cover; border-radius: 6px; background: var(--soft); display: grid; place-items: center; }
 .views-txt { display: grid; gap: 2px; min-width: 0; } .views-txt b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .views-cmt { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.35; } .views-txt i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; } .views-back { align-self: flex-start; } .stage:has(.views-panel) .shot-camera { right: calc(19rem + 34px); }
-@media (max-width: 767px) { .views-panel { left: 8px; right: 8px; bottom: calc(68px + env(safe-area-inset-bottom)); width: auto; max-width: none; max-height: 42%; } .stage:has(.views-panel) .shot-camera { display: none; } }
+@media (max-width: 767px) { .views-panel { left: 8px; right: 8px; bottom: calc(68px + env(safe-area-inset-bottom)); width: auto; max-width: none; max-height: 42%; } .stage:has(.views-panel) .shot-camera, .stage:has(.side:not(.closed)) .shot-camera { display: none; } }
