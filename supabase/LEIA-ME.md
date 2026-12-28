@@ -69,6 +69,7 @@ Execute os arquivos de `migrations/` em ordem no SQL Editor, publique a função
 ## Quem pode o quê
 
 - As tabelas ficam fora da API. O aplicativo só chama funções do banco, e cada uma confere quem está pedindo.
+- Os recursos Premium mudam na Central de imagens e na dashboard, aba **Premium**. A equipe toda vê; pela dashboard, só muda quem tem `premium` na tabela `merger.equipe`. Quem entra na equipe pelo domínio do e-mail começa sem: `update merger.equipe set premium = true where uid = (select id from auth.users where email = 'pessoa@projestrutural.com.br');`
 - Uma conta só apaga e apresenta os links que criou, e não muda o próprio limite.
 - Um modelo só é baixado por quem abriu um link válido ou entrou na apresentação com o código.
 - Cada participante só fala no próprio canal, e os outros seguem apenas o canal de quem conduz.

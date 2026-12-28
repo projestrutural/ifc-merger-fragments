@@ -405,6 +405,14 @@ do $$ declare c text; antes timestamptz; r jsonb; begin
 select teste.sou('pc@e'); select public.premium_alterar('outra@e', '{"dias_link": null}');
 select teste.sou('outra@e'); select teste.ok((public.minha_conta()->>'diasLink')::int = 45, 'sem validade própria, vale o padrão');
 select teste.sou('pc@e'); select public.premium_padrao('{"dias_link": 30}');
+-- base_27: a dashboard. A equipe vê; só muda quem tem a permissão.
+select teste.sou('ana@e'); select teste.ok(jsonb_array_length(public.premium_contas()->'contas') > 0 and not (public.premium_contas()->>'pode_editar')::boolean, 'a equipe vê os recursos Premium');
+select teste.nega('select public.premium_alterar(''outra@e'', ''{"unreal": true}'')', 'PT403', 'da equipe, sem a permissão, não muda uma conta'); select teste.nega('select public.premium_padrao(''{"dias_link": 9}'')', 'PT403', 'nem o padrão'); select teste.nega('update merger.equipe set premium = true', '42501', 'nem se autoriza');
+reset role; update merger.equipe set premium = true where uid = (select id from auth.users where email = 'ana@e'); set role authenticated; select teste.sou('ana@e');
+select teste.ok((public.premium_contas()->>'pode_editar')::boolean and public.premium_alterar('outra@e', '{"dias_link": 11}')->>'dias_link' = '11', 'com a permissão, muda');
+select teste.ok(public.premium_historico('outra@e')->0->>'computador' = 'dashboard · ana', 'o histórico diz quem mudou pela dashboard'); select public.premium_alterar('outra@e', '{"dias_link": null}');
+reset role; update merger.equipe set premium = false; set role authenticated;
+select teste.sou('conta@e'); select teste.nega('select public.premium_historico()', 'PT403', 'conta comum não vê o histórico'); select teste.sou('pc@e');
 -- ponte de voz (base_26)
 reset role; update merger.links set pronto = true where titulo = 'Validade'; set role authenticated;
 do $$ declare c text; r text; j jsonb; begin
