@@ -961,7 +961,7 @@ def olhar_fila():
         time.sleep(8)
 COMPS = {"lista": [], "visto": 0.0, "velho": False, "dupla": 0.0}
 def meu_andamento():
-    a = atual(contas(time.time() - 30 * 86400)["media"]); r = {"maquina": MAQ, "etapa": "livre", "pausa": PAUSA.is_set(), "placa": PLACA[:80], "versao": VERSAO, "ajuda": True, "voz": {"serve": VOZ["serve"] and CF.get("retransmitir_voz", True) is not False}}  # ajuda: este aceita ajuda (base_16)
+    a = atual(contas(time.time() - 30 * 86400)["media"]); r = {"maquina": MAQ, "etapa": "livre", "pausa": PAUSA.is_set(), "placa": PLACA[:80], "versao": VERSAO, "versao_data": data_da_minha()[:40], "ajuda": True, "voz": {"serve": VOZ["serve"] and CF.get("retransmitir_voz", True) is not False}}  # ajuda: este aceita ajuda (base_16)
     if a: r.update(ajudando=bool(a.get("ajuda")), dono=a.get("dono"), qualidade=a.get("qualidade"), aguarda=a.get("aguarda") if a["etapa"] == "aguardando" else None)
     if a: r.update(etapa=a["etapa"], pedido=a["id"], imagem=a["imagem"], vistas=int(a["vistas"]), prontas=len(a["tempos"]), parte=round(a["parte"], 2), pct=round(a["pct"], 3), falta=round(a["falta"]) if a.get("falta") else None)
     return r

@@ -70,6 +70,7 @@ form.entrar { display: grid; gap: 10px; } form.entrar input { font: inherit; pad
 .grade .bola { position: absolute; left: 6px; top: 6px; bottom: auto; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; background: rgba(11,15,23,.35); box-shadow: 0 1px 3px rgba(0,0,0,.4); display: grid; place-items: center; font-size: 14px; line-height: 1; } .grade button[aria-pressed=true] .bola { background: var(--azul); } .grade button[aria-pressed=true] { outline: 3px solid var(--azul); outline-offset: -3px; } .grade button[aria-pressed=true] img { opacity: .8; }
 .ped .cab-p { display: flex; justify-content: space-between; gap: 10px; align-items: start; } .ped .cab-p button { border: 0; background: none; color: var(--azul); font: inherit; font-size: 13px; padding: 4px 0 8px 8px; white-space: nowrap; }
 #escolha { position: fixed; left: 0; right: 0; bottom: calc(71px + env(safe-area-inset-bottom)); z-index: 6; display: flex; justify-content: center; padding: 0 10px 8px; pointer-events: none; } #escolha > div { pointer-events: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: var(--escuro); color: #fff; border-radius: 14px; padding: 8px 8px 8px 14px; box-shadow: 0 6px 20px rgba(0,0,0,.3); width: min(560px, 100%); } #escolha span { flex: 1; font-size: 14px; } #escolha button { border: 0; border-radius: 9px; font: inherit; font-size: 14px; padding: 10px 12px; background: rgba(255,255,255,.16); color: #fff; } #escolha button.forte { background: var(--azul); font-weight: 600; } #escolha button:disabled { opacity: .4; }
+.versao { font-size: 12px; color: var(--cinza); margin-top: 4px; }
 .pr-busca { width: 100%; font: inherit; padding: 11px 12px; border: 1px solid var(--linha); border-radius: 10px; background: var(--cartao); }
 details.pr { padding: 0; } details.pr > summary { list-style: none; cursor: pointer; padding: 13px 14px; display: grid; grid-template-columns: minmax(0, 1fr) 20px; gap: 2px 8px; align-items: center; } details.pr > summary::-webkit-details-marker { display: none; }
 details.pr > summary b { font-weight: 600; overflow-wrap: anywhere; } details.pr > summary .s { grid-column: 1; font-size: 12px; color: var(--cinza); } details.pr > summary svg { grid-column: 2; grid-row: 1 / span 2; width: 18px; height: 18px; color: var(--cinza); transition: transform .15s; } details.pr[open] > summary svg { transform: rotate(180deg); }
@@ -131,6 +132,20 @@ function entrar(msg) {
   } }, email, senha, h("button", { className: "botao", type: "submit" }, "Entrar"), erro),
     h("p", { className: "vazio", style: "margin-top:10px" }, "Só a conta da equipe vê a Central. A senha fica guardada só neste aparelho, como no IFC Merger.")));
 }
+/* A versão da Central que está no site, para comparar com a de cada computador; perguntada no máximo a cada 5 minutos. */
+let NO_SITE = null, siteEm = 0;
+async function versaoDoSite() {
+  if (Date.now() - siteEm < 300000) return; siteEm = Date.now();
+  try { const r = await fetch(`../central/versao.json?t=${Date.now()}`, { cache: "no-store", signal: AbortSignal.timeout(5000) }); if (r.ok) NO_SITE = await r.json(); } catch { /* sem resposta: mostra só a instalada */ }
+}
+const VERSOES = { d55d692d1c6d: "27/12, 14:00", "5f0eb08c242c": "27/12, 18:46", "0951c0a8148f": "27/12, 21:56", "192cb3af5cba": "28/12, 08:48" }; // as que ainda não informam a própria data
+const semAno = (t) => String(t || "").replace(/\/(\d{4}),/, ",");
+/* A Central informa o código da versão instalada e, desde 28/12/2026, a data dela. */
+function versaoDe(a) {
+  if (!a.versao) return h("div", { className: "versao" }, "Versão da Central: não informada");
+  const igual = NO_SITE && a.versao === NO_SITE.versao, data = a.versao_data || VERSOES[a.versao] || (igual ? NO_SITE.data : "");
+  return h("div", { className: "versao", title: `Código ${a.versao}` }, "Central: ", data ? `versão de ${semAno(data)}` : `versão ${a.versao}`, NO_SITE ? [" · ", igual ? h("span", { className: "ok" }, "✓ em dia") : h("span", { className: "esp" }, `desatualizada; disponível: ${semAno(NO_SITE.data)}`)] : null);
+}
 async function ler() {
   const { data, error } = await sb.rpc("central_celular", { p_dias: 365 });
   if (error) {
@@ -139,6 +154,7 @@ async function ler() {
     $("quando").textContent = /central_celular/.test(error.message) ? "Falta aplicar a base_20 no Supabase" : `Sem conexão: ${error.message}`; return;
   }
   const [lk, gd] = await Promise.all([sb.rpc("links_compartilhados"), sb.rpc("imagens_guardadas")]); data.links = lk.error ? null : lk.data;
+  await versaoDoSite();
   if (!gd.error) G = gd.data; else if (/imagens_guardadas/.test(gd.error.message)) G = null; // null: falta a base_28
   D = data; $("quando").textContent = `Atualizado ${hora(data.agora)}`; desenhar();
 }
@@ -155,7 +171,7 @@ function painel() {
       o = [h("div", { className: "o-que" }, h("b", {}, p ? p.titulo : "pedido"), a.ajuda ? ` · ajudando, imagem ${a.imagem}` : ` · imagem ${a.imagem || "–"} de ${a.vistas || "?"} · ${a.prontas || 0} prontas`),
         h("div", { className: "barra" }, h("div", { style: `width:${pct}%` })), h("div", { className: "o-que" }, `${a.etapa === "calculando" ? `${pct}%` : a.etapa}${a.falta ? ` · faltam cerca de ${tempo(a.falta)}` : ""}${a.placa ? ` · ${a.placa === "processador" ? "no processador" : a.placa}` : ""}`)];
     } else o = h("div", { className: "o-que" }, a.pausa ? h("span", { className: "esp" }, "pausado") : "livre, esperando pedidos");
-    return h("div", { className: "pc" }, h("div", { className: "nome" }, h("i", { className: on ? "on" : "" }), c.nome, h("em", {}, on ? (a.pausa ? "pausado" : a.pedido ? "calculando" : "livre") : "fora")), o);
+    return h("div", { className: "pc" }, h("div", { className: "nome" }, h("i", { className: on ? "on" : "" }), c.nome, h("em", {}, on ? (a.pausa ? "pausado" : a.pedido ? "calculando" : "livre") : "fora")), o, versaoDe(a));
   });
   const naFila = D.fila.filter((p) => p.estado === "fila"), imgsFila = naFila.reduce((s, p) => s + p.vistas, 0);
   const mes = (p) => new Date(p.fim || p.criado).getTime() > agora - 30 * 86400000, prontos = D.recentes.filter((p) => p.estado === "pronto" && mes(p)), falhas = D.recentes.filter((p) => p.estado === "falhou" && mes(p));
