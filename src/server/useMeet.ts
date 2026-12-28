@@ -8,7 +8,7 @@ import type { TourHook } from "./useTour";
 export function useMeet(tour: TourHook, code: string | null | undefined) {
   const room = useRef<{ code: string; m: Meet; on: boolean; list: Guest[] } | null>(null), me = useRef<{ nome: string; who: string } | null>(null), c = useRef(code); c.current = code;
   const { post } = tour, run = tour.run?.id;
-  const state = () => { const r = room.current; post({ ifcTour: 1, t: "juntos", pode: !!c.current && canMeet(), ligado: !!r?.on, ...(r?.m ? { eu: r.m.uid } : {}) }); };
+  const state = () => { const r = room.current; post({ ifcTour: 1, t: "juntos", pode: !!c.current && canMeet(), ligado: !!r?.on, ...(r?.m ? { eu: r.m.uid } : {}), tela: true }); };
   const leave = () => { room.current?.m.close(); room.current = null; };
   const enter = () => {
     const k = c.current, who = me.current; if (!k || !who) return; if (room.current?.code === k) { room.current.m.be(who.nome, who.who); return; }
@@ -25,7 +25,7 @@ export function useMeet(tour: TourHook, code: string | null | undefined) {
     else if (m.t === "juntos") { me.current = { nome: String(m.nome).slice(0, 40), who: String(m.who).slice(0, 40) }; enter(); }
     else if (m.t === "pose") room.current?.m.pose(m.p, m.c);
     else if (m.t === "fala") room.current?.m.say(m.texto);
-    else if (m.t === "voz") room.current?.m.voice(m.mic, m.cam ? 1 : 0);
+    else if (m.t === "voz") room.current?.m.voice(m.mic, m.cam ? 1 : 0, m.tela ? 1 : 0);
     else if (m.t === "sinal") room.current?.m.signal(m.para, m.d);
     else if (m.t === "som") room.current?.m.sound(m.para, m.b);
     else if (m.t === "ponte") room.current?.m.bridge(m.com);

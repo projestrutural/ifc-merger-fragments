@@ -72,7 +72,7 @@ A Central conversa com o servidor a cada 20 segundos. Essa conversa curta diz se
 
 ## Voz do Tour virtual
 
-Quem abre o mesmo link conversa por voz no Tour virtual, direto de um navegador ao outro. Quando a rede de alguém não permite, a Central encaminha a voz entre os dois.
+Quem abre o mesmo link conversa por voz no Tour virtual, direto de um navegador ao outro. Quando a rede de alguém não permite, a Central encaminha a voz, a câmera e a tela compartilhada entre os dois.
 
 - A Central só liga para fora: não abre portas no roteador. Os pacotes passam cifrados de um navegador ao outro; daqui não dá para ouvir, e nada é gravado.
 - Em **Configurações → Voz do Tour virtual**, o botão **Testar retransmissão de voz** diz se a internet deste computador serve. A Central repete o teste ao abrir e a cada meia hora.

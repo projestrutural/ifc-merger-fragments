@@ -1517,7 +1517,7 @@ class Ponte:
             agora = int(time.time()); s.vivo = time.time()
             if agora != s.seg: s.seg, s.soma = agora, 0
             s.soma += len(b)
-            if s.soma > 60_000: continue  # uma voz usa uns 7 kB por segundo
+            if s.soma > 130_000: continue  # uma voz usa uns 7 kB por segundo; a câmera, 12; a tela compartilhada, 45
             if s.quem[1 - k]:
                 try: s.s[1 - k].sendto(b, s.quem[1 - k]); VOZ["bytes"] += len(b)
                 except OSError: pass
