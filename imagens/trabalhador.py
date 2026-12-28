@@ -47,9 +47,9 @@ def escrever(a, dados):
     with open(a, "wb") as f: f.write(dados)
 def gravar(caminho, dados):
     """Troca o arquivo de uma vez. O provisório tem o código do computador: dois podem gravar na mesma pasta.
-    Imagens vão direto, sem provisório: cada uma tem um só autor, e trocar um arquivo por outro numa unidade do Google Drive montada pelo rclone
-    chegou a deixar imagens com 0 bytes. Depois de gravar, confere o tamanho e, se não bateu, grava de novo direto."""
-    if caminho.lower().endswith((".jpg", ".png")): insistir(lambda: escrever(caminho, dados), 3)
+    Imagens, e tudo o que fica na pasta compartilhada, vão direto, sem provisório: cada uma tem um só autor, e trocar um arquivo por outro numa unidade do Google Drive montada pelo rclone
+    chegou a deixar imagens, e depois as fichas dos pedidos, com 0 bytes. Depois de gravar, confere o tamanho e, se não bateu, grava de novo direto."""
+    if caminho.lower().endswith((".jpg", ".png")) or os.path.normcase(os.path.abspath(caminho)).startswith(os.path.normcase(os.path.join(os.path.abspath(PASTA), ""))): insistir(lambda: escrever(caminho, dados), 3)
     else:
         t = f"{caminho}.{MAQ}-{threading.get_ident()}.tmp"
         try: insistir(lambda: escrever(t, dados)); insistir(lambda: os.replace(t, caminho))
@@ -75,6 +75,24 @@ def ler_imagem(a):
             if jpeg_inteiro(c): return c
         except OSError: pass
     return b
+def tamanho_jpeg(a):
+    """Largura e altura, do cabeçalho do JPEG."""
+    try:
+        with open(a, "rb") as f:
+            if f.read(2) != b"\xff\xd8": return None
+            while True:
+                m = f.read(2)
+                if len(m) < 2 or m[0] != 0xFF: return None
+                if m[1] == 0xFF: f.seek(-1, 1); continue
+                n = int.from_bytes(f.read(2), "big")
+                if 0xC0 <= m[1] <= 0xCF and m[1] not in (0xC4, 0xC8, 0xCC): b = f.read(5); return int.from_bytes(b[3:5], "big"), int.from_bytes(b[1:3], "big")
+                f.seek(n - 2, 1)
+    except OSError: return None
+def na_resolucao(a, largura):
+    """A resolução é a largura de uma imagem 16:9: o lado menor é largura × 9/16. SUPERWIDE é sempre 5120 × 1440."""
+    t = tamanho_jpeg(a)
+    if not t: return False
+    return t == (5120, 1440) if int(largura) == 5120 else t != (5120, 1440) and abs(min(t) - int(largura) * 9 / 16) <= 3
 def jpeg_ok(a):
     """Sem ler a imagem toda: começo e fim de um JPEG."""
     try:
@@ -251,6 +269,7 @@ def correio():
     elif porta == 465: s = smtplib.SMTP_SSL(c["servidor"], porta, timeout=60, context=seg)
     else: s = smtplib.SMTP(c["servidor"], porta, timeout=60); s.starttls(context=seg)
     if c.get("usuario"): s.login(c["usuario"], c["senha"])
+    s.sock.settimeout(900)  # o prazo vale para a mensagem inteira: com 60 s, imagens em 4K numa internet lenta caíam com "Server not connected"
     return s
 def partes(fotos, limite=17_000_000):
     """Um e-mail comum leva 25 MB com a codificação: muitas imagens grandes vão em mais de um."""
@@ -262,9 +281,20 @@ def partes(fotos, limite=17_000_000):
     return l
 def enviar(p, fotos, modo=None):
     """modo: ("primeiras", total do pedido) no e-mail das primeiras imagens; ("resto", quantas já foram) no das que faltavam."""
-    l = partes(fotos)
-    with correio() as s:
-        for k, q in enumerate(l): s.send_message(carta(p, q, len(fotos), f" ({k + 1} de {len(l)})" if len(l) > 1 else "", modo))
+    l = partes(fotos); k = 0
+    for vez in range(4):  # a conexão caiu no meio: tenta de novo, sem repetir o que já foi e, se nada foi ainda, em mensagens menores
+        try:
+            with correio() as s:
+                while k < len(l): s.send_message(carta(p, l[k], len(fotos), f" ({k + 1} de {len(l)})" if len(l) > 1 else "", modo)); k += 1
+            return
+        except (smtplib.SMTPServerDisconnected, smtplib.SMTPConnectError, TimeoutError, ConnectionError, ssl.SSLError, socket.gaierror) as e:
+            if k >= len(l): return  # só a despedida falhou
+            motivo = " · ".join(dict.fromkeys(str(x) for x in (e, e.__context__) if x and str(x)))
+            if vez == 3: raise RuntimeError(f"as imagens estão prontas, mas o e-mail não saiu: {motivo}") from e
+            diga(f"  O e-mail caiu no meio do envio ({motivo}); tentando de novo")
+            if k == 0: l = partes(fotos, 17_000_000 // 2 ** (vez + 1))
+            time.sleep(ESPERA_EMAIL * (vez + 1))
+ESPERA_EMAIL = 20
 PARCIAL = {}  # pedido -> envio das primeiras imagens, em andamento
 def parcial(p):
     """Com as primeiras imagens prontas ("enviar_primeiras" nas Configurações; 0 desliga), quem pediu já as recebe; as outras vão num segundo e-mail."""
@@ -382,6 +412,10 @@ def pastas(id_):
 def achar(id_, nome):
     """O arquivo do pedido, de preferência o deste computador."""
     return next((a for a in (os.path.join(d, nome) for d in pastas(id_)) if os.path.exists(a)), None)
+def livre_na_pasta():
+    """Espaço livre, ou None: a unidade de rede pode estar fora do ar por um instante."""
+    try: return shutil.disk_usage(PASTA).free
+    except OSError: return None
 def tem_pronto(id_): return achar(id_, "pronto") is not None
 # O que é só deste computador fica fora da pasta compartilhada (Google Drive, rede): a cena, o cálculo do Blender e as prévias da fila.
 # Na pasta compartilhada cada arquivo tem um só autor: a ficha de cada computador, as imagens de quem as calculou e o resto, do computador que pegou o pedido.
@@ -412,6 +446,7 @@ def ler_historico():
         HISTORICO.extend(q)
     HISTORICO.sort(key=lambda e: e.get("t", 0))
 PENDENTE = {}  # o que não coube gravar na ficha: vale daqui até a próxima gravação
+def copia_da_ficha(id_): return os.path.join(LOCAL, "fichas", f"{id_}.json")
 FICHA = f"pedido-{MAQ}.json"  # cada computador grava só a sua: dois nunca mexem no mesmo arquivo da pasta compartilhada
 def fichas_de(id_):
     """A ficha do pedido juntando a de cada computador (e a antiga, pedido.json), da mais velha para a mais nova; os tempos de todos se somam."""
@@ -422,6 +457,9 @@ def fichas_de(id_):
         for x in nomes:
             try: l.append(ficha_rapida(os.path.join(d, x)))
             except (OSError, ValueError): pass
+    if os.path.isdir(pasta(id_)):  # a deste computador tem uma cópia fora da pasta compartilhada: vale quando a de lá estiver vazia, cortada ou mais velha
+        try: l.append(ficha_rapida(copia_da_ficha(id_)))
+        except (OSError, ValueError): pass
     r = {}; tempos = {}
     for f in sorted(l, key=lambda f: f.get("_t", 0)): r.update(f); tempos.update(f.get("tempos") or {})
     if l: r["tempos"] = tempos
@@ -431,9 +469,14 @@ def ficha(id_, **muda):
     a = os.path.join(pasta(id_), FICHA)
     with TRANCA:
         if muda:
-            try: f = dict(ler_json(a))
-            except (OSError, ValueError): f = {}
+            f = {}
+            for x in (a, copia_da_ficha(id_)):
+                try: g = dict(ler_json(x))
+                except (OSError, ValueError): continue
+                if g.get("_t", 0) >= f.get("_t", 0): f = g
             f.update(PENDENTE.get(id_, {})); f.update(muda); f["_t"] = time.time()
+            try: os.makedirs(os.path.dirname(copia_da_ficha(id_)), exist_ok=True); gravar(copia_da_ficha(id_), json.dumps(f, ensure_ascii=False).encode())
+            except OSError as e: diga("  A cópia da ficha não foi gravada:", e)
             try: os.makedirs(pasta(id_), exist_ok=True); gravar(a, json.dumps(f, ensure_ascii=False).encode()); PENDENTE.pop(id_, None)
             except OSError as e: PENDENTE.setdefault(id_, {}).update(muda); diga("  A ficha do pedido não foi gravada agora:", e)  # não derruba o cálculo
         r = fichas_de(id_); r.update(PENDENTE.get(id_, {}))
@@ -460,6 +503,10 @@ def publicar(id_):
             with open(os.path.join(de, x), "rb") as f: gravar(os.path.join(pasta(id_), x), f.read())
 def faxina_local():
     """O trabalho deste computador de pedidos que já saíram daqui (ou de mais de 2 dias)."""
+    for a in glob.glob(os.path.join(glob.escape(LOCAL), "fichas", "*.json")):
+        try:
+            if not os.path.isdir(pasta(os.path.basename(a)[:-5])) and os.path.getmtime(a) < time.time() - 2 * 86400: os.remove(a)
+        except OSError: pass
     try: l = os.listdir(LOCAL)
     except OSError: return
     for d in l:
@@ -680,11 +727,12 @@ def calcular(p, n):
         except Exception as e: diga("  As capturas não foram enviadas:", e)
     AGORA["etapa"] = "montando"; largura = largura_de(p); reuso = {int(x["n"]): (x["de"], int(x["m"])) for x in p.get("reuso") or [] if re.fullmatch(r"[0-9a-f]{32}", str(x["de"]))}
     # as que ficaram prontas numa vez anterior (a Central parou para se atualizar, desligou ou falhou depois) são aproveitadas, deste ou de outro computador
+    # A ficha pode ter se perdido na pasta compartilhada: vale o arquivo, inteiro e na resolução deste pedido (a pasta é do pedido: a cena é a mesma)
     f0 = ficha(p["id"]); t0 = f0.get("tempos") or {}; feitas = {}
-    if int(f0.get("feita") or 0) == int(largura):
-        for a in fotos(p["id"]):
-            k = int(re.search(r"-(\d+)\.jpg$", a)[1])
-            if str(k) in t0 and k not in reuso and k <= int(p["vistas"]): feitas[k] = a
+    for dd in reversed(pastas(p["id"])):  # a deste computador por último: vale mais
+        for k in range(1, int(p["vistas"]) + 1):
+            a = os.path.join(dd, f"imagem-{k}.jpg")
+            if k not in reuso and jpeg_ok(a) and na_resolucao(a, largura_vista(p["id"], k, largura)): feitas[k] = a
     [insistir(lambda f=f: os.remove(f)) for f in fotos(p["id"]) if os.path.dirname(f) == d and int(re.search(r"-(\d+)\.jpg$", f)[1]) not in feitas]  # apaga só as deste computador
     for k, a in feitas.items():
         if os.path.dirname(a) != d:
@@ -692,7 +740,7 @@ def calcular(p, n):
                 o = os.path.join(os.path.dirname(a), x)
                 if os.path.exists(o):
                     with open(o, "rb") as h: gravar(os.path.join(d, x), h.read())
-    AGORA["tempos"] = {str(k): t0[str(k)] for k in feitas}; ficha(p["id"], tempos=dict(AGORA["tempos"]))
+    AGORA["tempos"] = {str(k): t0.get(str(k), 0.1) for k in sorted(feitas)}; ficha(p["id"], tempos=dict(AGORA["tempos"]))
     if feitas: anotar("aviso", f"{len(feitas)} de {p['vistas']} imagens já tinham ficado prontas antes e foram aproveitadas", p)
     if reuso: aproveitar(p, n, reuso, largura)
     novas = [k for k in range(1, int(p["vistas"]) + 1) if k not in reuso and k not in feitas]
@@ -749,15 +797,17 @@ def renderizar(p, cena, d, largura, so=None, nomes=None, perguntar=None, pronta=
     if not (ambiente or {}).get("IMAGENS_ORDEM"): ficha(p["id"], feita=int(largura))
     if ATUALIZAR.get("ja"): raise ParaAtualizar()
     if AGORA["parar"]: raise Cancelado()
-    limite = time.time() + float(CF.get("limite_minutos", 330)) * 60; t = [time.time(), False]; ult = []
+    prazo = max(1, float(CF.get("limite_minutos", 330)) * 60); limite = time.time() + prazo; t = [time.time(), False]; ult = []
     with open(os.path.join(saida, "registro.txt"), "w", encoding="utf-8") as reg:
         PROCESSO = q = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.PIPE if perguntar else None, text=True, encoding="utf-8", errors="replace", env={**os.environ, "PYTHONIOENCODING": "utf-8", **({"IMAGENS_PERGUNTAR": "1"} if perguntar else {}), **({"IMAGENS_SEM_MARCA": "1"} if sem_marca(p) else {}), "IMAGENS_LARGURAS": json.dumps(larguras if larguras is not None else {k: w for k, w in enumerate(recursos(p["id"])["larguras"], 1)}), **(ambiente or {})}, **({"creationflags": 0x00004000} if os.name == "nt" else {}))  # Windows: prioridade abaixo da normal; fecha junto com a janela do programa
-        relogio = threading.Timer(max(1, limite - time.time()), q.kill); relogio.daemon = True; relogio.start()
+        relogio = threading.Timer(prazo, q.kill); relogio.daemon = True; relogio.start()
         try:
             for l in q.stdout:
                 l = l.rstrip()
                 if not l: continue
                 reg.write(l + "\n"); reg.flush(); ult = [*ult[-2:], l]
+                if l.startswith(("IMAGENS vista ", "IMAGENS pronta ")):  # o limite é de cada imagem, não do pedido inteiro
+                    relogio.cancel(); limite = time.time() + prazo; relogio = threading.Timer(prazo, q.kill); relogio.daemon = True; relogio.start()
                 if perguntar and l.startswith("IMAGENS posso "):
                     k = int(l.split()[2]); r_ = "fim" if AGORA["parar"] else perguntar(k)
                     if r_ == "sim": feitas.append(k)
@@ -953,7 +1003,7 @@ def olhar_fila():
                 l = nuvem().rpc("fila_imagens"); LISTA.update(pedidos=l, visto=time.time(), erro="", velho=False); parar_se_cancelado(l)
                 for p in l:
                     try:
-                        if p["estado"] == "fila" and not os.path.exists(os.path.join(local(p["id"], False), "cena.gz")) and not tem_pronto(p["id"]) and shutil.disk_usage(PASTA).free > 5e9: baixar_cena(p, nuvem())
+                        if p["estado"] == "fila" and not os.path.exists(os.path.join(local(p["id"], False), "cena.gz")) and not tem_pronto(p["id"]) and (livre_na_pasta() or 0) > 5e9: baixar_cena(p, nuvem())
                     except Exception as e: diga(f"  A cena do pedido {p['id'][:6]} não foi baixada antes da hora:", e)  # tenta de novo na vez dele
             except Exception as e:
                 if getattr(e, "codigo", 0) == 404: LISTA.update(velho=True, erro="")
@@ -1293,7 +1343,7 @@ def estado():
                 k = 13 - int((hoje + 86400 - e["t"]) // 86400)
                 if 0 <= k <= 13: dias[k]["n"] += 1
         c = {"hoje": contas(hoje), "7": contas(agora - 7 * 86400), "30": g, "tudo": contas(0)}; hist = HISTORICO[-400:][::-1]
-    fila = [p for p in pedidos if p.get("estado") == "fila"]; livre = shutil.disk_usage(PASTA).free; livre = livre if livre < 5e14 else None  # discos de nuvem dizem um tamanho sem sentido
+    fila = [p for p in pedidos if p.get("estado") == "fila"]; livre = livre_na_pasta(); livre = livre if livre is not None and livre < 5e14 else None  # discos de nuvem dizem um tamanho sem sentido
     return {"agora": agora, "placa": PLACA, "pausa": PAUSA.is_set(), "atual": at, "pedidos": pedidos, "contas": c, "dias": dias, "atividade": hist, "espera": (sum(int(p["vistas"]) for p in fila) * media + (at["falta"] or 0 if at else 0)) if media else None,
             "servidor": {"visto": LISTA["visto"], "erro": LISTA["erro"], "velho": LISTA["velho"]}, "computadores": computadores(), "versao": VERSAO, "ultima": NOVA["versao"] or VERSAO, "versoes": {"instalada": VERSAO, "data": data_da_minha(), "ultima": NOVA["versao"], "data_ultima": NOVA["data"]}, "nova": dict(NOVA) if NOVA["versao"] and NOVA["versao"] != VERSAO else None, "atualizar": dict(ATUALIZAR), "sem_computadores": COMPS["velho"], "dupla": time.time() - COMPS["dupla"] < 120, "configurado": preenchido(), "guardadas": [{**{x: g.get(x) for x in ("id", "n", "titulo", "email", "largura", "criado", "estado", "quem")}, "tem": tem_guardada(g)} for g in GUARDADAS["lista"]], "sem_guardadas": GUARDADAS["velho"], "livre": livre, "guardar_dias": CF.get("guardar_dias", 30), "sem_pasta": SEM_PASTA, "depois": [*(CF.get("depois") or {})], "pasta_depois": (CF.get("depois") or {}).get("pasta"), "pasta": PASTA, "windows": os.name == "nt"}
 CAMPOS = {"conta": ("email",), "email": ("servidor", "porta", "usuario", "remetente", "responder", "avisar", "capturas"), "": ("amostras", "clarear", "placa", "largura_maxima", "guardar_dias", "garantir_contratada", "atualizar_sozinho", "intervalo_atualizacao", "enviar_primeiras", "galeria_celular", "galeria_dias", "retransmitir_voz")}
@@ -1429,6 +1479,7 @@ def agir(m):
     else: raise ValueError("ação desconhecida")
     for p in LISTA["pedidos"] or []:  # sem esperar a próxima leitura
         if p["id"] == id_ and a in ("cancelar", "refazer"): p["estado"] = "falhou" if a == "cancelar" else "fila"
+TROPECO = {"erro": "", "t": 0.0}
 class Pagina(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     def log_message(s, *a): pass
@@ -1438,6 +1489,14 @@ class Pagina(BaseHTTPRequestHandler):
         s.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:"); s.end_headers(); s.wfile.write(b)
     def meu(s): return s.headers.get("Host", "") in (f"127.0.0.1:{PORTA}", f"localhost:{PORTA}")  # nenhuma página da internet chega aqui por outro nome
     def do_GET(s):
+        try: s.responder()
+        except (ConnectionError, TimeoutError): pass  # a janela fechou no meio
+        except Exception as e:  # um tropeço da rede ou do disco não enche a tela de erros: a janela pergunta de novo
+            t = str(e)[:300]
+            if t != TROPECO["erro"] or time.time() - TROPECO["t"] > 600: TROPECO.update(erro=t, t=time.time()); diga("  A janela ficou sem resposta agora:", t)
+            try: s.mandar({"erro": t}, cod=500)
+            except OSError: pass
+    def responder(s):
         if not s.meu(): return s.mandar({"erro": "endereço"}, cod=403)
         c = s.path.split("?")[0]; m = re.fullmatch(r"/img/([0-9a-f]{32})/((?:previa|imagem|mini)-\d{1,2}\.jpg)", c)
         if c == "/": return s.mandar(open(os.path.join(AQUI, "painel.html"), encoding="utf-8").read().replace("%CHAVE%", CHAVE).encode(), "text/html")
