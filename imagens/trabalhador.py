@@ -3,7 +3,7 @@ Só precisa do Blender: usa o Python que vem nele.
   blender --background --factory-startup --python trabalhador.py -- config.json --painel  (com a janela para acompanhar: painel.html)
   blender --background --factory-startup --python trabalhador.py -- config.json           (sem janela, para a nuvem)
   blender --background --factory-startup --python trabalhador.py -- config.json --teste   (confere conta e e-mail e sai)"""
-import glob, hashlib, html, ipaddress, json, math, os, re, secrets, select, shutil, smtplib, socket, ssl, struct, subprocess, sys, threading, time, traceback, unicodedata, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
+import glob, gzip, hashlib, html, ipaddress, json, math, os, re, secrets, select, shutil, smtplib, socket, ssl, struct, subprocess, sys, threading, time, traceback, unicodedata, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
 from email.message import EmailMessage
 from email.utils import make_msgid, parseaddr
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -369,11 +369,12 @@ class Nuvem:
         if entra:
             with s.tranca:
                 if time.time() > s.ate: s.entrar()
-        q = urllib.request.Request(s.url + caminho, method=metodo, data=None if corpo is None else json.dumps(corpo).encode(), headers={"apikey": s.chave, "Content-Type": "application/json", **({"Authorization": "Bearer " + s.token} if entra else {})})
+        q = urllib.request.Request(s.url + caminho, method=metodo, data=None if corpo is None else json.dumps(corpo).encode(), headers={"apikey": s.chave, "Content-Type": "application/json", **({} if cru else {"Accept-Encoding": "gzip"}), **({"Authorization": "Bearer " + s.token} if entra else {})})
+        abrir = lambda r: gzip.decompress(r.read()) if (r.headers.get("Content-Encoding") or "").lower() == "gzip" and not cru else r.read()  # as listas vêm comprimidas: conta na franquia de dados
         try:
-            with urllib.request.urlopen(q, timeout=180) as r: b = r.read()
+            with urllib.request.urlopen(q, timeout=180) as r: b = abrir(r)
         except urllib.error.HTTPError as e:
-            t = e.read().decode("utf-8", "replace")
+            t = abrir(e).decode("utf-8", "replace")
             try: j = json.loads(t); t = j.get("message") or j.get("msg") or t
             except ValueError: pass
             x = RuntimeError(f"{e.code}: {t[:300]}"); x.codigo = e.code; raise x from None
@@ -650,9 +651,11 @@ def faxina_local():
         except OSError: pass
     try: l = os.listdir(LOCAL)
     except OSError: return
+    vivos = None if LISTA["pedidos"] is None else {p["id"] for p in LISTA["pedidos"] if p["estado"] in ("fila", "fazendo") or p.get("meu")}
     for d in l:
         a = os.path.join(LOCAL, d)
         if not (re.fullmatch(r"[0-9a-f]{32}", d) and os.path.isdir(a)) or (AGORA and AGORA["id"] == d): continue
+        if vivos is not None and d not in vivos and os.path.exists(os.path.join(a, "ajudou")): shutil.rmtree(a, ignore_errors=True); continue  # a cena de quem ajudou: o pedido terminou
         if os.path.getmtime(a) < time.time() - 7 * 86400 or (not tem_pronto(d) and os.path.getmtime(a) < time.time() - 2 * 86400): shutil.rmtree(a, ignore_errors=True)
         # pronto: a cena e as imagens ficam 7 dias, para refazer a que a pasta compartilhada estragar (reparar) ou perder (refazer)
 def faxina():
@@ -740,8 +743,10 @@ def tem_guardada(g):
 def laco_guardadas():
     while True:
         try:
-            if preenchido():
+            if preenchido() and not (sem_novidade("guardadas", LIDA_G) and not any(g["estado"] in ("pedida", "tirar") for g in GUARDADAS["lista"])):
+                m = MARCA["guardadas"]
                 with MUDANDO_G: cuidar_guardadas()
+                LIDA_G.update(marca=m, t=time.time())
         except Exception as e:
             t = str(e)[:300]
             if t != GUARDADAS["falhou"]: GUARDADAS["falhou"] = t; anotar("aviso", f"Imagens guardadas: {t}. A Central tenta de novo")
@@ -1085,8 +1090,19 @@ def ajudar(n):
             if not ok:
                 try: n.rpc("terminar_vista", p_id=p["id"], p_n=k, p_ok=False)  # volta para o dono
                 except Exception: pass
-        shutil.rmtree(local(p["id"], False), ignore_errors=True); AGORA = None; acordado(False)
+        guardar_cena(p["id"], AGORA.get("acabou")); AGORA = None; acordado(False)
     return True
+def guardar_cena(id_, acabou):
+    """Quem ajudou pode ser chamado de novo para o mesmo pedido: a cena fica até ele terminar, em vez de ser baixada a cada vez. O resto do cálculo sai."""
+    d = local(id_, False)
+    if acabou or not os.path.exists(os.path.join(d, "cena.gz")): shutil.rmtree(d, ignore_errors=True); return
+    for x in os.listdir(d):
+        a = os.path.join(d, x)
+        if re.fullmatch(r"cena\.gz|vistas\.json|previa-\d{1,2}\.jpg|legenda-\d{1,2}\.png", x): continue
+        try: shutil.rmtree(a, ignore_errors=True) if os.path.isdir(a) else os.remove(a)
+        except OSError: pass
+    try: gravar(os.path.join(d, "ajudou"), b"")
+    except OSError: pass
 def avisar_depois(n, p, k, a):
     """A imagem feita para ajudar ficou na reserva, com a pasta fora do ar: avisa o dono do pedido quando ela chegar lá."""
     fim = time.time() + 3 * 3600
@@ -1167,6 +1183,11 @@ def fazer(n, p, t0):
             except Exception as e: diga("  Avisando o servidor de novo:", e); time.sleep(5 * (v + 1))
 
 # ---------------------------------------------------------------- a fila
+MARCA = {"fila": None, "guardadas": None, "visto": 0.0}  # base_30: vem no aviso de andamento e muda quando a fila ou as imagens guardadas mudam
+LIDA_F, LIDA_G, VAZIA = ({"marca": None, "t": 0.0} for _ in range(3)); FILA_MUDOU = threading.Event()  # a última leitura da fila e das guardadas, e a última vez que não havia o que calcular
+def sem_novidade(qual, lida, prazo=300):
+    """Nada mudou desde a última leitura: não baixa de novo. Sem marca (banco sem a base_30, internet fora) ou depois do prazo, lê como antes."""
+    return MARCA[qual] is not None and time.time() - MARCA["visto"] < 70 and lida["marca"] == MARCA[qual] and time.time() - lida["t"] < prazo
 NUVEM = None; LISTA = {"pedidos": None, "visto": 0.0, "erro": "", "velho": False}
 def nuvem():
     global NUVEM
@@ -1187,15 +1208,18 @@ def olhar_fila():
     while True:
         if preenchido():
             try:
-                l = nuvem().rpc("fila_imagens"); LISTA.update(pedidos=l, visto=time.time(), erro="", velho=False); parar_se_cancelado(l)
-                for p in l:
+                m = MARCA["fila"]; l = nuvem().rpc("fila_imagens"); LISTA.update(pedidos=l, visto=time.time(), erro="", velho=False); LIDA_F.update(marca=m, t=time.time()); parar_se_cancelado(l)
+                for p in l if AGORA and not PAUSA.is_set() else []:  # livre, ela pega o pedido e baixa a cena na hora; pausada, talvez outra o pegue
                     try:
                         if p["estado"] == "fila" and not os.path.exists(os.path.join(local(p["id"], False), "cena.gz")) and not tem_pronto(p["id"]) and (livre_na_pasta() or 0) > 5e9: baixar_cena(p, nuvem())
                     except Exception as e: diga(f"  A cena do pedido {p['id'][:6]} não foi baixada antes da hora:", e)  # tenta de novo na vez dele
             except Exception as e:
                 if getattr(e, "codigo", 0) == 404: LISTA.update(velho=True, erro="")
                 else: LISTA["erro"] = str(e)[:300]
-        time.sleep(8)
+        while True:
+            FILA_MUDOU.wait(8); FILA_MUDOU.clear()
+            if not sem_novidade("fila", LIDA_F): break
+            LISTA.update(visto=time.time(), erro="")
 COMPS = {"lista": [], "visto": 0.0, "velho": False, "dupla": 0.0}
 def meu_andamento():
     a = atual(contas(time.time() - 30 * 86400)["media"]); r = {"maquina": MAQ, "etapa": "livre", "pausa": PAUSA.is_set(), "placa": PLACA[:80], "versao": VERSAO, "versao_data": data_da_minha()[:40], "ajuda": True, "voz": {"serve": VOZ["serve"] and CF.get("retransmitir_voz", True) is not False}}  # ajuda: este aceita ajuda (base_16)
@@ -1209,6 +1233,10 @@ def dizer(n):
         if getattr(e, "codigo", 0) != 404: raise
         COMPS.update(velho=True); return  # banco sem a base_14
     COMPS.update(lista=r["computadores"], visto=time.time(), velho=False)
+    m = r.get("marca") or {}; mudou = m.get("fila") != MARCA["fila"]; MARCA.update(fila=m.get("fila"), guardadas=m.get("guardadas"), visto=time.time())
+    if mudou:
+        FILA_MUDOU.set()
+        if not AGORA: ACORDA.set()  # calculando, não: encurtaria a espera entre uma tentativa e outra
     if r.get("voz") and VOZ["serve"] and CF.get("retransmitir_voz", True) is not False: VOZ["chamou"].set()  # base_26: alguém no Tour virtual precisa de uma ponte
     c = r.get("comando") or {}  # base_17: outra Central pediu para pausar ou continuar este computador
     if c.get("acao") == "pausar" and not PAUSA.is_set(): PAUSA.set(); anotar("aviso", f"Pausado a pedido de {c.get('de') or 'outro computador'}: o pedido em andamento termina e os outros esperam")
@@ -1219,7 +1247,7 @@ def contar():
         if preenchido():
             try: dizer(nuvem())
             except Exception as e: diga("  Os outros computadores não foram avisados:", e)
-        time.sleep(10)
+        time.sleep(20 if MARCA["fila"] else 10)  # mais que isso, não: o Tour virtual conta com a Central para a ponte de voz se ela falou há menos de 45 s
 def trabalhar():
     avisou = ""; largados = True; solto = 0.0; threading.Thread(target=contar, daemon=True).start(); threading.Thread(target=voz, daemon=True).start()
     while True:
@@ -1227,9 +1255,10 @@ def trabalhar():
         try: aplicar_depois()
         except Exception as e: anotar("aviso", f"A configuração guardada não foi aplicada: {e}")
         tentar_atualizar()
-        if preenchido() and not ATUALIZAR["pedida"]:
+        parado = any(p["estado"] == "fazendo" and p.get("meu") for p in LISTA["pedidos"] or [])  # consta como deste computador, que está livre: soltar() resolve
+        if preenchido() and not ATUALIZAR["pedida"] and (largados or parado or not sem_novidade("fila", VAZIA)):
             try:
-                n = nuvem()
+                n = nuvem(); m = MARCA["fila"]
                 if PAINEL and (largados or time.time() - solto > 60): soltar(n, largados); solto = time.time()
                 largados = False
                 if not PAUSA.is_set():
@@ -1237,6 +1266,7 @@ def trabalhar():
                     with MUDANDO: fez = atender(n)
                     if not fez and not PAUSA.is_set():
                         with MUDANDO: fez = ajudar(n)
+                    if not fez: VAZIA.update(marca=m, t=time.time())
                 if avisou: avisou = ""; anotar("aviso", "Voltou ao normal")
             except KeyboardInterrupt: raise
             except Exception as e:
@@ -1251,7 +1281,7 @@ def trabalhar():
             if "--uma-vez" in args: return
             try: faxina()
             except OSError: pass
-            ACORDA.wait(max(5, float(CF.get("intervalo_segundos", 60)) if not PAINEL else min(20, float(CF.get("intervalo_segundos", 20))))); ACORDA.clear()
+            ACORDA.wait(max(5, float(CF.get("intervalo_segundos", 60)) if not PAINEL else min(20, float(CF.get("intervalo_segundos", 20))))) and VAZIA.update(t=0.0); ACORDA.clear()
 
 # ---------------------------------------------------------------- ponte de voz do Tour virtual (base_26)
 # Quando dois participantes não conseguem se ligar diretamente, este computador encaminha os pacotes de um para o outro. Só liga para fora:

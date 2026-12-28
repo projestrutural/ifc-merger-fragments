@@ -455,6 +455,17 @@ do $$ declare c text; r text; j jsonb; begin
   perform teste.sou('pc2@e'); perform teste.ok(public.pontes_de_voz(jsonb_build_array(jsonb_build_object('id', r, 'a', '[]'::jsonb, 'b', '[]'::jsonb)), true) = '[]', 'outra Central não pega a mesma');
   perform teste.sou('pc@e'); perform public.pontes_de_voz(jsonb_build_array(jsonb_build_object('id', r, 'a', '["1.1.1.1:1000"]'::jsonb, 'b', '["1.1.1.1:1001"]'::jsonb)), false); end $$;
 reset role; select teste.ok((select count(*) from realtime.messages where event = 'r' and topic like 'tour:%' and payload->'eb'->>0 = '1.1.1.1:1001') = 1, 'os dois lados recebem os endereços, uma vez'); set role authenticated;
+-- marca da fila (base_30)
+do $$ declare a jsonb; b jsonb; x text; g text := repeat('ab', 16); begin
+  perform teste.sou('pc@e'); a := public.informar_andamento('{"maquina":"A"}')->'marca'; b := public.informar_andamento('{"maquina":"A","etapa":"livre"}')->'marca';
+  perform teste.ok(a->>'fila' ~ '^[0-9a-f]{32}$' and a->>'guardadas' ~ '^[0-9a-f]{32}$', 'o aviso de andamento traz a marca da fila e a das guardadas'); perform teste.ok(a = b, 'sem novidade, a marca não muda');
+  perform teste.sou('pc2@e'); perform teste.ok(public.informar_andamento('{"maquina":"C"}')->'marca' = a, 'a marca é a mesma para as duas Centrais'); perform teste.nega('select merger.marcas()', '42501', 'a marca não é chamada direto'); end $$;
+reset role; create table teste.m30 as select merger.marcas() m; insert into merger.pedidos (id, uid, email, titulo, vistas, tamanho, estado) select repeat('cd', 16), id, 'x@e', 'Marca', 3, 10, 'enviando' from auth.users where email = 'pc@e';
+select teste.ok(merger.marcas() = (select m from teste.m30), 'um envio pela metade não muda a marca'); update merger.pedidos set estado = 'fila' where id = repeat('cd', 16);
+select teste.ok(merger.marcas()->>'fila' <> (select m->>'fila' from teste.m30) and merger.marcas()->>'guardadas' = (select m->>'guardadas' from teste.m30), 'pedido novo na fila muda a marca da fila'); update teste.m30 set m = merger.marcas();
+insert into merger.partes (pedido, n, computador) select repeat('cd', 16), 2, id from auth.users where email = 'pc2@e'; select teste.ok(merger.marcas()->>'fila' <> (select m->>'fila' from teste.m30), 'imagem reservada também'); update teste.m30 set m = merger.marcas();
+insert into merger.guardadas (pedido, n, titulo) values (repeat('cd', 16), 1, 'Marca'); select teste.ok(merger.marcas()->>'guardadas' <> (select m->>'guardadas' from teste.m30) and merger.marcas()->>'fila' = (select m->>'fila' from teste.m30), 'imagem guardada muda só a marca das guardadas');
+delete from merger.guardadas where pedido = repeat('cd', 16); delete from merger.pedidos where id = repeat('cd', 16); set role authenticated;
 reset role; delete from auth.users where email = 'pc2@e'; set role authenticated;
 select teste.sou('ana@e'); select teste.ok(public.minha_conta()->'imagensEnvios'->>'limite' is null, 'a equipe não tem limite'); select teste.nega('select merger.envios_de(auth.uid())', '42501', 'a contagem não é chamada direto');
 reset role; delete from merger.pedidos; delete from storage.objects where bucket_id = 'imagens'; set role authenticated;
