@@ -755,7 +755,7 @@ def roupas(quem, i, tipo, tinta):
     if tipo == "opacity": K(im.outputs[1], b.inputs["Alpha"]); b.inputs["Specular IOR Level"].default_value = .12  # cabelo: o brilho das luminárias o deixava branco
     roupa[chave] = m; return m
 # O feitio de cada pessoa (variety.ts do tour): traços de outro rosto, pele, cabelo, barba, porte e cores da roupa. Contas iguais às da tela.
-feitos = {}; rostos_ = []
+de_feitio = {}; rostos_ = []  # não pode se chamar feitos: são os materiais do prédio, que o raio X abre
 def rostos():
     if not rostos_:
         try: b = open(baixar("pessoas/rostos1.bin"), "rb").read(); n = int.from_bytes(b[:4], "little"); rostos_.append((json.loads(b[4:4 + n]), b[4 + n:]))
@@ -805,9 +805,9 @@ def feitio(h):
 def vestido(quem, i, tipo, f):
     """O material de `roupas`, com a imagem do feitio."""
     if tipo not in ("head", "body", "opacity"): return roupas(quem, i, tipo, 0)
-    chave = (quem, i, json.dumps({k: v for k, v in f.items() if k not in ("chave", "forma", "corpo")}, sort_keys=True)); m = feitos.get(chave)
+    chave = (quem, i, json.dumps({k: v for k, v in f.items() if k not in ("chave", "forma", "corpo")}, sort_keys=True)); m = de_feitio.get(chave)
     if m is None:
-        base = roupas(quem, i, tipo, 0); m = feitos[chave] = base.copy(); im = next(x for x in m.node_tree.nodes if x.type == "TEX_IMAGE"); a = pinta(quem, tipo, pontos(im.image), f); nova = bpy.data.images.new(f"{quem}_{i}_{len(feitos)}", a.shape[1], a.shape[0], alpha=True); nova.pixels.foreach_set(a[::-1].astype(np.float32).ravel()); nova.update(); im.image = nova
+        base = roupas(quem, i, tipo, 0); m = de_feitio[chave] = base.copy(); im = next(x for x in m.node_tree.nodes if x.type == "TEX_IMAGE"); a = pinta(quem, tipo, pontos(im.image), f); nova = bpy.data.images.new(f"{quem}_{i}_{len(de_feitio)}", a.shape[1], a.shape[0], alpha=True); nova.pixels.foreach_set(a[::-1].astype(np.float32).ravel()); nova.update(); im.image = nova
     return m
 def povo(vista):
     l = []
@@ -824,14 +824,16 @@ def povo(vista):
 # ---- raio X: dentro de uma esfera à frente de quem olha, a arquitetura vira um véu e mostra a estrutura e as instalações (igual a finishes.ts)
 LENTE = {"mirror", "wall", "archConcrete", "ceiling", "floor", "roof", "sheet", "clay", "frame", "trim", "generic", "site"}; raios, guardados, terra = [], [], None
 if any(v.get("raio") for v in H["vistas"]):
-    guardados = [o for o in sc.objects if re.fullmatch(r"(folha|solta) .*|obra \d+ (door|furniture|ceramic)(\.\d+)?", o.name)]
+    guardados = [o for o in sc.objects if re.fullmatch(r"(folha|solta) .*|obra \d+ (door|furniture|ceramic)(\.\d+)?", o.name)] + [o for c in bpy.data.collections if c.name.startswith("móveis") for o in c.objects]  # e os móveis de verdade
     for m, tipo in feitos.values():
         if tipo not in LENTE: continue
         t = m.node_tree; o = next((x for x in t.nodes if x.type == "OUTPUT_MATERIAL"), None)
         if not o or not o.inputs[0].is_linked: continue
         raios.append((m, t, o, o.inputs[0].links[0].from_socket, .2 if tipo == "floor" else .07, tipo == "site"))
+    for m in [x for x in bpy.data.materials if x.name in ("gramado em volta", "fundo claro", "capim")]:  # a grama posta em volta e as folhas de grama também abrem: o que está enterrado aparece
+        t = m.node_tree; o = next(x for x in t.nodes if x.type == "OUTPUT_MATERIAL"); raios.append((m, t, o, o.inputs[0].links[0].from_socket, 0, True))
     for m in [x for x in bpy.data.materials if x.name.startswith("luminaria")]: t = m.node_tree; o = next(x for x in t.nodes if x.type == "OUTPUT_MATERIAL"); raios.append((m, t, o, o.inputs[0].links[0].from_socket, 0, False))
-    veus = []
+    veus = []; aviso("raio X:", len(raios), "materiais abrem", len(guardados), "objetos guardados")
     for m, t, o, antes, fraco, chao in raios:
         N, K = t.nodes.new, t.links.new; g = N("ShaderNodeNewGeometry"); d = N("ShaderNodeVectorMath"); d.operation = "DISTANCE"; K(g.outputs["Position"], d.inputs[0]); f = N("ShaderNodeMapRange"); f.interpolation_type = "SMOOTHSTEP"; K(d.outputs["Value"], f.inputs["Value"]); f.inputs["To Min"].default_value = .06 if fraco > .1 else fraco; f.inputs["To Max"].default_value = 1; a = f.outputs[0]
         if chao or m.name.startswith("luminaria"):  # a terra embaixo do gramado recebe a luz do dia; a luminária dentro da esfera ilumina, mas não aparece

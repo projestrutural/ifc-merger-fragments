@@ -887,6 +887,10 @@ def calcular(p, n):
                     with open(o, "rb") as h: gravar(os.path.join(d, x), h.read())
     AGORA["tempos"] = {str(k): t0.get(str(k), 0.1) for k in sorted(feitas)}; ficha(p["id"], tempos=dict(AGORA["tempos"]))
     if feitas: anotar("aviso", f"{len(feitas)} de {p['vistas']} imagens já tinham ficado prontas antes e foram aproveitadas", p)
+    for k in feitas:  # avisa o servidor que estão prontas, para nenhum outro computador ajudar justamente nelas
+        try:
+            if n.rpc("reservar_vista", p_id=p["id"], p_n=k): n.rpc("terminar_vista", p_id=p["id"], p_n=k, p_ok=True, p_tamanho=os.path.getsize(os.path.join(d, f"imagem-{k}.jpg")))
+        except Exception as e: diga("  Sem avisar das imagens já prontas:", e); break
     if reuso: aproveitar(p, n, reuso, largura)
     novas = [k for k in range(1, int(p["vistas"]) + 1) if k not in reuso and k not in feitas]
     parcial(p)  # as aproveitadas de outro pedido já contam
@@ -1030,6 +1034,10 @@ def esperar_ajuda(p, n, cena, d, largura):
         AGORA.update(etapa="aguardando", aguarda=", ".join(quem), parte=0.0); ACORDA.wait(5); ACORDA.clear()
 def fila_esperando():
     return any(x.get("estado") == "fila" for x in LISTA["pedidos"] or [])
+def ja_tem(p, k):
+    """A imagem k já está na pasta compartilhada, inteira e na resolução pedida."""
+    try: return any(jpeg_ok(a) and na_resolucao(a, largura_vista(p["id"], k, largura_de(p))) for a in [os.path.join(d, f"imagem-{k}.jpg") for d in pastas(p["id"])])
+    except OSError: return False
 def ajudar(n):
     """Sem pedido na fila, ajuda no de outro computador: calcula as últimas imagens dele, uma por vez, e as deixa na pasta compartilhada. O e-mail continua com o dono."""
     global AGORA
@@ -1041,13 +1049,18 @@ def ajudar(n):
     p = r.get("pedido")
     if not p: return False
     k0 = int(r["n"]); minhas = {k0: False}; qual = r.get("qualidade") or []
-    AGORA = {**p, "etapa": "baixando", "imagem": k0, "parte": 0.0, "tempos": {}, "desde": time.time(), "parar": False, "ajuda": True}; acordado(True)
+    if ja_tem(p, k0):  # ficou pronta numa vez anterior: o dono do pedido vai aproveitar
+        try: n.rpc("terminar_vista", p_id=p["id"], p_n=k0, p_ok=False)
+        except Exception as e: diga("  Devolvendo a imagem ao dono do pedido:", e)
+        return False
+    AGORA = {**p, "etapa": "baixando", "imagem": k0, "parte": 0.0, "tempos": {}, "desde": time.time(), "parar": False, "ajuda": True, "auxilio": True}; acordado(True)
     anotar("aviso", f"Ajudando {p.get('dono') or 'outro computador'} no pedido dele, a partir da imagem {k0} de {p['vistas']}", p)
     def pergunta(k):
         if k == k0: return "sim"
         if PAUSA.is_set() or fila_esperando() or ATUALIZAR["pedida"]: return "fim"  # a fila vem antes; e a atualização
         try: ok = (n.rpc("ajudar_imagens", p_id=p["id"], p_n=k) or {}).get("pedido") is not None
         except Exception: return "fim"
+        if ok and ja_tem(p, k): minhas[k] = False; return "nao"  # já estava pronta: volta para o dono no fim
         if ok: minhas[k] = False; AGORA["imagem"] = k; return "sim"
         return "fim"  # do fim para o começo: as de antes são do dono
     def pronta(k):
@@ -1063,7 +1076,8 @@ def ajudar(n):
         amb = {"IMAGENS_ORDEM": "desc", **({"IMAGENS_AMOSTRAS": str(int(qual[0]))} if len(qual) > 0 else {}), **({"IMAGENS_LIMIAR": str(float(qual[1]))} if len(qual) > 1 else {})}
         renderizar(p, cena, pasta(p["id"]), largura_de(p), list(range(k0, 0, -1)), perguntar=pergunta, pronta=pronta, ambiente=amb)
         anotar("aviso", f"Ajuda terminada: {sum(minhas.values())} imagem(ns) para o pedido de {p.get('dono') or 'outro computador'}", p)
-    except Cancelado: anotar("aviso", "Ajuda interrompida", p)
+    except Cancelado:
+        if not AGORA.get("acabou"): anotar("aviso", "Ajuda interrompida", p)
     except ParaAtualizar: anotar("aviso", "Ajuda interrompida para a Central se atualizar", p)
     except Exception as e: anotar("falha", f"A ajuda falhou: {e}", p)
     finally:
@@ -1160,6 +1174,10 @@ def nuvem():
 def parar_se_cancelado(l):
     """O pedido em cálculo foi cancelado em outro lugar (outro computador ou o banco): para o Blender já, em vez de calcular o que ninguém espera."""
     a = AGORA; p = next((x for x in l if a and x["id"] == a["id"]), None)
+    if p and a.get("auxilio") and not a.get("parar") and p["estado"] in ("pronto", "falhou"):  # quem ajuda: o pedido já terminou sem esta imagem
+        a.update(parar=True, acabou=True); anotar("aviso", f"O pedido {'terminou' if p['estado'] == 'pronto' else 'foi encerrado'} em {a.get('dono') or 'outro computador'}: parando de ajudar", a); q = PROCESSO
+        if q: q.kill()
+        ACORDA.set(); return True
     if not p or a.get("parar") or a.get("etapa") == "enviando" or p["estado"] != "falhou" or not str(p.get("erro") or "").startswith("Cancelado"): return False
     a["parar"] = True; anotar("aviso", "O pedido foi cancelado: parando a imagem em cálculo", a); q = PROCESSO
     if q: q.kill()
