@@ -368,6 +368,18 @@ select teste.nega(format('select public.partes_imagens(%L)', teste.g('r5')), 'PT
 select teste.ok(not public.refazer_imagens(teste.g('r5')), 'quem ainda o calculava não o devolve à fila');
 reset role; update merger.computadores set andamento = '{}' where uid = (select id from auth.users where email = 'pc@e'); set role authenticated; select teste.sou('pc@e');
 select teste.ok(public.refazer_imagens(teste.g('r5')), 'Tentar de novo, no painel, continua valendo');
+-- "Tentar de novo" na dashboard (base_29)
+reset role; update merger.pedidos set estado = 'falhou', erro = 'o Blender não terminou', fim = now(), tentativas = 3 where id = teste.g('r5'); delete from storage.objects where bucket_id = 'imagens' and name = teste.g('r5') || '/cena';
+set role authenticated; select teste.sou('outra@e'); select teste.nega(format('select public.tentar_imagens(%L)', teste.g('r5')), 'PT403', 'só a equipe tenta de novo');
+select teste.sou('ana@e'); select teste.nega(format('select public.tentar_imagens(%L)', teste.g('r5')), 'PT409', 'sem o modelo na nuvem não dá para tentar de novo'); select teste.nega('select public.tentar_imagens(''nada'')', 'PT404', 'pedido que não existe');
+select teste.ok((select not (x->>'refaz')::boolean from jsonb_array_elements(public.central_celular()->'recentes') x where x->>'id' = teste.g('r5')), 'e a dashboard não mostra o botão');
+reset role; insert into storage.objects (bucket_id, name, metadata) values ('imagens', teste.g('r5') || '/cena', '{"size":10}'); set role authenticated; select teste.sou('pc@e');
+do $$ declare l jsonb := public.pegar_imagens(true)->'apagar'; begin perform teste.ok(not coalesce(l, '[]') ? (teste.g('r5') || '/cena'), 'a cena de quem falhou fica na nuvem'); end $$;
+select teste.sou('ana@e'); select teste.ok((select (x->>'refaz')::boolean from jsonb_array_elements(public.central_celular()->'recentes') x where x->>'id' = teste.g('r5')), 'a dashboard mostra o botão');
+select teste.ok(public.tentar_imagens(teste.g('r5')) and not public.tentar_imagens(teste.g('r5')), 'a equipe devolve à fila, uma vez só');
+reset role; select teste.ok((select estado = 'fila' and tentativas = 0 and erro is null from merger.pedidos where id = teste.g('r5')), 'volta sem o erro e com as tentativas zeradas');
+update merger.pedidos set estado = 'falhou', erro = 'Cancelado no painel', fim = now() where id = teste.g('r5'); set role authenticated; select teste.sou('ana@e'); select teste.nega(format('select public.tentar_imagens(%L)', teste.g('r5')), 'PT409', 'o cancelado não volta pela dashboard');
+select teste.sou('pc@e'); do $$ declare l jsonb := public.pegar_imagens(true)->'apagar'; begin perform teste.ok(l ? (teste.g('r5') || '/cena'), 'a cena do cancelado sai da nuvem'); end $$;
 -- a marca do micro-ônibus (base_25)
 select teste.sou('v1'); select teste.nega('select public.meu_onibus()', 'PT403', 'visitante sem conta não guarda logotipo');
 select teste.sou('outra@e'); select teste.ok(public.meu_onibus() = '{"salvo": null, "restam": 10}', 'conta sem logotipo, com os desenhos do mês');
