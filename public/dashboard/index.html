@@ -59,6 +59,10 @@ form.entrar { display: grid; gap: 10px; } form.entrar input { font: inherit; pad
 #ver .tira { display: flex; gap: 5px; overflow-x: auto; padding: 8px 12px 0; scrollbar-width: none; } #ver .tira button { flex: none; width: 60px; height: 44px; padding: 0; overflow: hidden; border-radius: 7px; opacity: .55; font-size: 12px; border: 2px solid transparent; } #ver .tira button img { width: 100%; height: 100%; object-fit: cover; display: block; } #ver .tira button[aria-current=true] { opacity: 1; border-color: #fff; }
 #ver .pe { display: flex; justify-content: center; gap: 6px; padding: 8px 8px calc(12px + env(safe-area-inset-bottom)); } #ver .pe button[aria-pressed=true] { background: #fff; color: #0b0f17; } @media (max-width: 430px) { #ver .pe button, #ver .pe a.b { padding: 8px 10px; } }
 #ver.limpo .topo, #ver.limpo .tira, #ver.limpo .pe { display: none; } @media (max-height: 480px) { #ver .tira { display: none; } #ver .topo { padding-top: 6px; padding-bottom: 4px; } #ver .pe { padding-top: 4px; padding-bottom: 6px; } }
+.grade button { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; } .grade button img { -webkit-user-drag: none; pointer-events: none; }
+#opcoes { border: 0; padding: 0; margin: auto auto 0; width: min(480px, 100vw); max-width: 100vw; max-height: 86vh; border-radius: 18px 18px 0 0; background: var(--cartao); color: var(--texto); } #opcoes::backdrop { background: rgba(11,15,23,.6); } @media (min-width: 620px) { #opcoes { margin: auto; border-radius: 18px; } }
+#opcoes .cab-o { display: flex; gap: 12px; align-items: center; padding: 14px 16px 10px; } #opcoes .cab-o img { width: 72px; height: 54px; object-fit: cover; border-radius: 8px; flex: none; background: #e3e7ee; } #opcoes .cab-o div { min-width: 0; } #opcoes .cab-o b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #opcoes .cab-o small { color: var(--cinza); display: block; }
+#opcoes ul { list-style: none; margin: 0; padding: 0 8px; } #opcoes li button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 52px; border: 0; background: none; font: inherit; font-size: 16px; color: inherit; text-align: left; padding: 8px 10px; border-radius: 10px; } #opcoes li button:hover { background: var(--fundo, #f4f6fa); } #opcoes li button:disabled { opacity: .45; } #opcoes li svg { width: 22px; height: 22px; flex: none; color: var(--azul); } #opcoes li small { display: block; font-size: 12px; color: var(--cinza); } #opcoes .diz { margin: 0; padding: 4px 18px; font-size: 13px; min-height: 26px; color: var(--cinza); } #opcoes .fim-o { padding: 4px 16px calc(14px + env(safe-area-inset-bottom)); }
 .mais { width: 100%; }
 .dias { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 14px; } .dias input { width: 76px; font: inherit; padding: 7px 9px; border: 1px solid var(--linha); border-radius: 9px; }
 .barra-g { display: flex; gap: 8px; align-items: center; } .barra-g .seg { display: flex; flex: 1; max-width: 340px; background: #e3e7ee; border-radius: 10px; padding: 3px; } .barra-g .seg button { flex: 1; border: 0; background: none; font: inherit; font-size: 14px; padding: 8px 6px; border-radius: 8px; color: var(--texto); white-space: nowrap; } .barra-g .seg button[aria-pressed=true] { background: var(--cartao); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.12); } .barra-g .botao { margin-left: auto; padding: 9px 12px; font-size: 14px; }
@@ -84,6 +88,7 @@ details.pr.padrao { background: #eef3ff; border-color: #c7d6fb; } .pr-dentro { p
 <main id="premium" hidden></main>
 <dialog id="pr-hist"></dialog>
 <div id="escolha" hidden></div>
+<dialog id="opcoes" aria-label="Opções da imagem"></dialog>
 <nav id="abas" hidden>
   <button type="button" data-aba="painel" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Painel</button>
   <button type="button" data-aba="galeria"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="8.5" cy="8.5" r="1.8"/><path d="m21 15-5-5L5 21"/></svg>Galeria</button>
@@ -345,14 +350,51 @@ async function galeria() {
     return h("section", { className: "cartao ped" }, h("div", { className: "cab-p" }, h("h3", {}, p.titulo), sel && pode.length > 1 ? h("button", { type: "button", onclick: () => { pode.forEach((c) => (todas ? sel.delete(c) : sel.add(c))); galeria(); } }, todas ? "Tirar todas" : "Escolher todas") : null),
       h("p", { className: "s" }, `${quem(p.email)} · ${p.estado === "fazendo" ? "calculando" : dia(p.fim)} · ${ns.length} ${ns.length > 1 ? "imagens" : "imagem"}${p.largura ? ` · ${res(p.largura)}` : ""}${p.g ? (espera ? ` · ${espera} esperando a Central copiar` : " · na pasta do computador") : ids.has(p.id) ? "" : " · só a miniatura"}`),
       h("div", { className: "grade" }, ns.map((n) => { const s = src(c1(n)), k = chaveG(p.id, n), g = estaG(p.id, n); if (!s && !p.g) return h("button", { type: "button", className: "falta", disabled: true }, p.estado === "fazendo" ? "calculando" : "ainda não chegou");
-        return h("button", { type: "button", "aria-label": `${sel ? "Escolher" : "Abrir"} imagem ${n} de ${p.titulo}${g ? ", guardada" : ""}`, "aria-pressed": sel ? String(sel.has(k)) : null, onclick: () => { if (!sel) return abrir(p, n, lista, src); sel.has(k) ? sel.delete(k) : sel.add(k); galeria(); } }, s ? h("img", { src: s, alt: "", loading: "lazy", decoding: "async" }) : null, h("span", {}, s ? n : `${n} · sem miniatura`), g ? fita(g) : null, sel ? h("span", { className: "bola" }, sel.has(k) ? "✓" : "") : null); })));
+        const bt = h("button", { type: "button", "aria-label": `${sel ? "Escolher" : "Abrir"} imagem ${n} de ${p.titulo}${g ? ", guardada" : ""}`, "aria-pressed": sel ? String(sel.has(k)) : null, onclick: () => { if (!sel) return abrir(p, n, lista, src); sel.has(k) ? sel.delete(k) : sel.add(k); galeria(); } }, s ? h("img", { src: s, alt: "", loading: "lazy", decoding: "async" }) : null, h("span", {}, s ? n : `${n} · sem miniatura`), g ? fita(g) : null, sel ? h("span", { className: "bola" }, sel.has(k) ? "✓" : "") : null); return sel ? bt : segurar(bt, () => opcoes({ p, n, modo: "depois", src })); })));
   }).filter(Boolean);
   $("galeria").replaceChildren(...[topo, emails.length > 1 || !soG ? chips : null, ...secoes,
     vis.length > mostrar ? h("button", { className: "botao claro mais", type: "button", onclick: () => { mostrar += 20; galeria(); } }, `Mostrar mais (${vis.length - mostrar} pedidos)`) : null,
     soG ? null : ajuste,
     h("p", { className: "vazio", style: "text-align:center;font-size:12px" }, soG ? "As imagens guardadas ficam na pasta imagens-guardadas, dentro da pasta compartilhada das Centrais, sem prazo. Aqui, a imagem grande abre enquanto estiver na nuvem; depois, só a miniatura." : "As imagens aparecem aqui depois que o computador que as calculou as envia para a nuvem (até 1 minuto). Na nuvem, ficam pelo prazo escolhido nas Configurações de cada Central.")].filter(Boolean));
 }
-// ---- Ver uma imagem. Pinça, toque duplo, roda do mouse ou + e − ampliam; arrastar move; deslizar troca de imagem (passando de um pedido ao outro); um toque esconde os botões.
+// ---- Opções de uma imagem: salvar, compartilhar, copiar, guardar. Abrem ao tocar na imagem aberta ou ao segurar o dedo (ou botão direito) numa miniatura.
+const ICO = { salvar: '<path d="M12 3v12m0 0 5-5m-5 5-5-5"/><path d="M5 21h14"/>', partilhar: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>', dois: '<rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/>', copiar: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>', fita: '<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>', tela: '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>' };
+const ico = (k) => { const d = document.createElement("div"); d.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[k]}</svg>`; return d.firstChild; };
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+async function opcoes({ p, n, modo, src, extra, mudou }) {
+  const d = $("opcoes"), antes = modo === "antes", nome = (t) => `${(p.titulo || "imagem").replace(/[\\/:*?"<>|\s]+/g, " ").trim().slice(0, 80)}-${n}${t === "previa" ? "-antes" : ""}.jpg`;
+  const diz = h("p", { className: "diz", role: "status" }, "Preparando a imagem…"), fecha = () => { if (d.open) d.close(); }, avisa = (t) => { diz.textContent = t; };
+  /* Os arquivos são trazidos já na abertura: o navegador só deixa compartilhar logo depois do toque. */
+  const pega = async (u, t) => { if (!u) return null; const r = await fetch(u); if (!r.ok) return null; const b = await r.blob(); return b.size > 100 ? new File([b], nome(t), { type: "image/jpeg" }) : null; };
+  const item = (i, t, sub, f, on = false) => h("li", {}, h("button", { type: "button", disabled: !on, onclick: f }, ico(i), h("span", {}, t, sub && h("small", {}, sub))));
+  const arq = { esta: null, dois: null }, podeEnviar = (l) => !!navigator.canShare && navigator.canShare({ files: l });
+  const envia = async (l) => { try { await navigator.share({ files: l, title: p.titulo }); fecha(); } catch (e) { if (e.name !== "AbortError") avisa("Não consegui compartilhar. Tente Salvar."); } };
+  const salva = () => { const u = URL.createObjectURL(arq.esta), a = h("a", { href: u, download: arq.esta.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); avisa(IOS ? "✓ Salva no app Arquivos." : "✓ Salva na pasta Downloads."); };
+  const copia = async () => { try { const png = createImageBitmap(arq.esta).then((m) => { const c = document.createElement("canvas"); c.width = m.width; c.height = m.height; c.getContext("2d").drawImage(m, 0, 0); return new Promise((ok) => c.toBlob(ok, "image/png")); }); await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]); avisa("✓ Copiada. Agora é só colar."); } catch { avisa("Este navegador não deixou copiar a imagem."); } };
+  const testa = new File(["x"], "x.jpg", { type: "image/jpeg" }), temEnviar = podeEnviar([testa]), temCopiar = !!(navigator.clipboard?.write && window.ClipboardItem);
+  const bS = item("salvar", IOS ? "Salvar em Arquivos" : "Salvar", null, salva), bE = temEnviar && item("partilhar", "Compartilhar", IOS ? "WhatsApp, e-mail… ou Salvar Imagem, para ir às Fotos" : "WhatsApp, e-mail e outros aplicativos", () => envia([arq.esta])), bD = temEnviar && item("dois", "Compartilhar antes e depois", "as duas imagens juntas", () => envia(arq.dois)), bC = temCopiar && item("copiar", "Copiar imagem", null, copia), gd = estaG(p.id, n);
+  const bG = G && item("fita", gd ? "Deixar de guardar" : "Guardar no computador", gd ? "hoje não é apagada com o prazo" : "não é apagada com o prazo", async (e) => { e.currentTarget.disabled = true; if (await guardar([chaveG(p.id, n)], !gd)) { fecha(); mudou?.(); galeria(); } else bG.firstChild.disabled = false; }, true);
+  d.replaceChildren(h("div", { className: "cab-o" }, src(`${p.id}/mini-${n}.jpg`) && h("img", { src: src(`${p.id}/mini-${n}.jpg`), alt: "" }), h("div", {}, h("b", {}, p.titulo), h("small", {}, `Imagem ${n}${antes ? " · antes" : ""}`))),
+    h("ul", {}, [bE, bS, bD, bC, bG, extra && item(extra.ico, extra.t, null, () => { fecha(); extra.f(); }, true)].filter(Boolean)), diz, h("div", { className: "fim-o" }, h("button", { type: "button", className: "botao claro mais", onclick: fecha }, "Fechar")));
+  d.onpointerdown = (e) => { if (e.target === d) fecha(); }; if (!d.open) d.showModal();
+  const eu = (d.vez = (d.vez ?? 0) + 1), libera = (b, v) => { if (b) b.firstChild.disabled = !v; };
+  try {
+    const [im, pr] = await assinar([`${p.id}/imagem-${n}.jpg`, `${p.id}/previa-${n}.jpg`]), [a, b] = await Promise.all([pega(im, "imagem").catch(() => null), pega(pr, "previa").catch(() => null)]); let so = "";
+    arq.esta = antes ? b : a; if (!arq.esta && !antes) { arq.esta = await pega(src(`${p.id}/mini-${n}.jpg`), "imagem").catch(() => null); if (arq.esta) so = "Só a miniatura está disponível aqui: a imagem grande não está na nuvem."; }
+    if (a && b) arq.dois = [b, a]; if (d.vez !== eu) return;
+    for (const x of [bS, bE, bC]) libera(x, arq.esta); libera(bD, arq.dois); if (bD && !arq.dois) bD.remove();
+    avisa(arq.esta ? so : "Esta imagem não está na nuvem agora. Confira a conexão.");
+  } catch { if (d.vez === eu) avisa("Não consegui trazer a imagem. Confira a conexão."); }
+}
+/* Segurar o dedo por meio segundo, ou o botão direito do mouse. */
+function segurar(el, f) {
+  let t = 0, ini = null, foi = false; const para = () => { clearTimeout(t); t = 0; };
+  el.addEventListener("pointerdown", (e) => { foi = false; ini = [e.clientX, e.clientY]; para(); if (e.pointerType !== "mouse") t = setTimeout(() => { t = 0; foi = true; f(); }, 500); });
+  el.addEventListener("pointermove", (e) => { if (t && Math.hypot(e.clientX - ini[0], e.clientY - ini[1]) > 10) para(); }); for (const k of ["pointerup", "pointercancel", "pointerleave"]) el.addEventListener(k, para);
+  el.addEventListener("contextmenu", (e) => { e.preventDefault(); if (foi) return; para(); foi = true; f(); }); el.addEventListener("click", (e) => { if (foi && e.detail) { e.preventDefault(); e.stopImmediatePropagation(); } foi = false; }, true);
+  return el;
+}
+// ---- Ver uma imagem. Pinça, toque duplo, roda do mouse ou + e − ampliam; arrastar move; deslizar troca de imagem (passando de um pedido ao outro); um toque abre as opções (salvar, compartilhar…).
 let fecharVer = null;
 function abrir(p, n, lista, mini) {
   const ver = $("ver"), LE = "central-modo-ver", antesFoco = document.activeElement, peds = lista.filter((x) => x === p || nsDe(x).some((i) => mini(`${x.id}/mini-${i}.jpg`)));
@@ -371,6 +413,8 @@ function abrir(p, n, lista, mini) {
   const muda = (m) => { modo = m; try { localStorage.setItem(LE, m); } catch {} mostrar(true); };
   const caminho = (q, i, t) => `${q.id}/${t}-${i}.jpg`;
 
+  const menu = () => { if (ver.classList.contains("limpo")) { ver.classList.remove("limpo"); prende(); pinta(); return; } opcoes({ p, n, modo, src: mini, mudou: () => { if (!ver.hidden) mostrar(true); }, extra: { ico: "tela", t: "Ver sem os botões", f: () => { ver.classList.add("limpo"); prende(); pinta(); } } }); };
+
   async function mostrar(mantem) {
     const eu = ++vez, q = p, i = n, lados = modo === "lado" ? ["antes", "depois"] : [modo]; if (!mantem) { z = 1; x = y = 0; }
     rotulo = h("button", { type: "button", "aria-label": "Tamanho inteiro", title: "Tamanho inteiro", onclick: () => solta(() => { z = 1; x = y = 0; pinta(); }) }, "1×");
@@ -378,16 +422,15 @@ function abrir(p, n, lista, mini) {
     const passo = (d, c, t, r) => h("button", { type: "button", className: `lateral ${c}`, "aria-label": r, title: r, disabled: !vizinha(d), onclick: () => trocar(d) }, t);
     palco = h("div", { className: `palco ${modo === "lado" ? "lado" : ""}` }, fs, passo(-1, "e", "‹", "Imagem anterior"), passo(1, "d", "›", "Próxima imagem"),
       h("div", { className: "zoom" }, h("button", { type: "button", "aria-label": "Diminuir", onclick: () => solta(() => ampliar(z / 1.6)) }, "−"), rotulo, h("button", { type: "button", "aria-label": "Ampliar", onclick: () => solta(() => ampliar(z * 1.6)) }, "+")));
-    const baixar = h("span", {}), aba = (m, t) => h("button", { type: "button", "aria-pressed": String(modo === m), onclick: () => muda(m) }, t), k = peds.indexOf(q);
+    const aba = (m, t) => h("button", { type: "button", "aria-pressed": String(modo === m), onclick: () => muda(m) }, t), k = peds.indexOf(q);
     const tira = h("div", { className: "tira", "aria-label": "Imagens deste pedido" }, nsDe(q).length > 1 && nsDe(q).map((j) => { const m = mini(caminho(q, j, "mini")); return h("button", { type: "button", "aria-label": `Imagem ${j}`, "aria-current": String(j === i), onclick: () => { n = j; mostrar(); } }, m ? h("img", { src: m, alt: "" }) : j); }));
     const gd = estaG(q.id, i), guarda = G && (gd || q.g || mini(caminho(q, i, "mini"))) ? h("button", { type: "button", "aria-pressed": String(!!gd), title: gd ? "Não é apagada do computador com o prazo" : "Copia para a pasta do computador que não é apagada", onclick: async (e) => { e.target.disabled = true; await guardar([chaveG(q.id, i)], !gd); if (!ver.hidden) mostrar(true); galeria(); } }, gd ? "Guardada" : "Guardar") : null;
     const antes = ver.querySelector(".tira")?.scrollLeft ?? 0;
     ver.replaceChildren(h("div", { className: "topo" }, h("div", {}, h("b", {}, q.titulo), h("small", {}, `${q.g ? `imagem ${i}` : `${i} de ${q.vistas}`} · ${quem(q.email)}${q.largura ? ` · ${res(q.largura)}` : ""}${peds.length > 1 ? ` · pedido ${k + 1} de ${peds.length}` : ""}`)), guarda, h("button", { type: "button", className: "fechar", onclick: () => history.back() }, "Fechar")),
-      palco, tira, h("div", { className: "pe" }, aba("antes", "Antes"), aba("depois", "Depois"), aba("lado", "Lado a lado"), baixar));
+      palco, tira, h("div", { className: "pe" }, aba("antes", "Antes"), aba("depois", "Depois"), aba("lado", "Lado a lado"), h("button", { type: "button", "aria-haspopup": "dialog", onclick: () => menu() }, "Opções")));
     gestos(palco); prende(); pinta();
     tira.scrollLeft = antes; const at = tira.querySelector("[aria-current=true]"); if (at) tira.scrollTo({ left: at.offsetLeft - tira.offsetLeft - tira.clientWidth / 2 + 30, behavior: "smooth" });
     const us = await assinar([caminho(q, i, "imagem"), caminho(q, i, "previa")]).catch(() => [null, null]); if (eu !== vez) return;
-    if (us[0]) baixar.replaceWith(h("a", { className: "b", href: `${us[0]}&download=${encodeURIComponent(`${q.titulo}-${i}.jpg`)}` }, "Baixar")); else baixar.remove();
     await Promise.all(lados.map(async (l, j) => {
       const u = us[l === "antes" ? 1 : 0], f = fs[j], tem = f.querySelector("img"), diz = (t) => { if (eu === vez) f.querySelector("p")?.replaceChildren(t); };
       if (!u) { if (tem) f.querySelector("figcaption").textContent = "Só a miniatura: a imagem grande não está na nuvem"; else diz(l === "antes" ? "A foto de antes desta imagem não está na nuvem." : "Esta imagem ainda não chegou na nuvem."); return; }
@@ -399,35 +442,36 @@ function abrir(p, n, lista, mini) {
   }
 
   function gestos(el) {
-    const ps = new Map(); let base = null, ini = null, moveu = false;
+    const ps = new Map(); let base = null, ini = null, moveu = false, longo = 0;
+    el.addEventListener("contextmenu", (e) => { e.preventDefault(); if (e.pointerType === "mouse" || !("pointerType" in e)) menu(); });
     const recomeca = () => { const a = [...ps.values()]; base = a.length === 2 ? { d: Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]), z, x, y, c: ponto((a[0][0] + a[1][0]) / 2, (a[0][1] + a[1][1]) / 2), m: [(a[0][0] + a[1][0]) / 2, (a[0][1] + a[1][1]) / 2] } : null; ini = a.length === 1 ? { px: a[0][0], py: a[0][1], x, y, t: Date.now() } : null; };
-    el.onpointerdown = (e) => { if (e.target.closest("button") || (e.pointerType === "mouse" && e.button)) return; if (!ps.size) moveu = false; if (ps.size >= 2) return; el.classList.remove("solta"); ps.set(e.pointerId, [e.clientX, e.clientY]); el.setPointerCapture(e.pointerId); if (ps.size === 2) { moveu = true; if (z <= 1) { x = y = 0; } } recomeca(); };
+    el.onpointerdown = (e) => { if (e.target.closest("button") || (e.pointerType === "mouse" && e.button)) return; if (!ps.size) moveu = false; if (ps.size >= 2) return; el.classList.remove("solta"); ps.set(e.pointerId, [e.clientX, e.clientY]); el.setPointerCapture(e.pointerId); clearTimeout(longo); if (ps.size === 1 && e.pointerType !== "mouse") longo = setTimeout(() => { if (moveu || ps.size !== 1) return; ps.clear(); ini = base = null; menu(); }, 500); if (ps.size === 2) { moveu = true; if (z <= 1) { x = y = 0; } } recomeca(); };
     el.onpointermove = (e) => {
       if (!ps.has(e.pointerId)) return; ps.set(e.pointerId, [e.clientX, e.clientY]); const a = [...ps.values()];
       if (base && a.length === 2) { const m = [(a[0][0] + a[1][0]) / 2, (a[0][1] + a[1][1]) / 2], nz = Math.max(1, Math.min(cabe().max, base.z * Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]) / Math.max(1, base.d))); z = nz; x = base.c[0] + m[0] - base.m[0] - (base.c[0] - base.x) * nz / base.z; y = base.c[1] + m[1] - base.m[1] - (base.c[1] - base.y) * nz / base.z; prende(); pinta(); return; }
-      if (!ini) return; const dx = e.clientX - ini.px, dy = e.clientY - ini.py; if (!moveu && Math.hypot(dx, dy) < 8) return; moveu = true; el.classList.add("arrasta");
+      if (!ini) return; const dx = e.clientX - ini.px, dy = e.clientY - ini.py; if (!moveu && Math.hypot(dx, dy) < 8) return; moveu = true; clearTimeout(longo); el.classList.add("arrasta");
       if (z > 1.01) { x = ini.x + dx; y = ini.y + dy; prende(); pinta(); } else if (Math.abs(dx) >= Math.abs(dy)) pinta(vizinha(dx < 0 ? 1 : -1) ? dx : dx / 4, 0); else pinta(0, dy > 0 ? dy : dy / 4);
     };
     const fim = (e) => {
-      if (!ps.delete(e.pointerId)) return; el.classList.remove("arrasta"); if (ps.size) { recomeca(); return; }
+      clearTimeout(longo); if (!ps.delete(e.pointerId)) return; el.classList.remove("arrasta"); if (ps.size) { recomeca(); return; }
       const i = ini; ini = base = null; if (e.type === "pointercancel") { solta(() => { prende(); pinta(); }); return; }
       if (moveu) { ultimo = null; if (!i || z > 1.01) return; const dx = e.clientX - i.px, dy = e.clientY - i.py, rapido = Date.now() - i.t < 250, passa = rapido ? 30 : 70;
         if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > passa && trocar(dx < 0 ? 1 : -1)) return; if (dy > Math.abs(dx) && dy > (rapido ? 60 : 130)) { history.back(); return; } solta(() => pinta()); return; }
       const agora = Date.now(), c = [e.clientX, e.clientY];
       if (ultimo && agora - ultimo.t < 300 && Math.hypot(c[0] - ultimo.c[0], c[1] - ultimo.c[1]) < 40) { clearTimeout(ultimo.id); ultimo = null; solta(() => { if (z > 1.01) { z = 1; x = y = 0; pinta(); } else ampliar(2.5, ponto(...c)); }); return; }
-      ultimo = { t: agora, c, id: e.pointerType === "mouse" ? 0 : setTimeout(() => { ver.classList.toggle("limpo"); prende(); pinta(); }, 300) };
+      ultimo = { t: agora, c, id: e.pointerType === "mouse" ? 0 : setTimeout(menu, 300) };
     };
     el.onpointerup = el.onpointercancel = fim;
     el.addEventListener("wheel", (e) => { e.preventDefault(); ampliar(z * Math.exp(-Math.max(-120, Math.min(120, e.deltaY * (e.deltaMode ? 30 : 1))) * (e.ctrlKey ? 0.01 : 0.002)), ponto(e.clientX, e.clientY)); }, { passive: false });
   }
-  const tecla = (e) => { const f = { ArrowLeft: () => trocar(-1), ArrowRight: () => trocar(1), Escape: () => history.back(), "+": () => ampliar(z * 1.6), "=": () => ampliar(z * 1.6), "-": () => ampliar(z / 1.6), 0: () => ampliar(1) }[e.key]; if (f && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); f(); }
+  const tecla = (e) => { if ($("opcoes").open) return; const f = { ArrowLeft: () => trocar(-1), ArrowRight: () => trocar(1), Escape: () => history.back(), "+": () => ampliar(z * 1.6), "=": () => ampliar(z * 1.6), "-": () => ampliar(z / 1.6), 0: () => ampliar(1) }[e.key]; if (f && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); f(); }
     if (e.key === "Tab") { const b = [...ver.querySelectorAll("button:not(:disabled), a")].filter((q) => q.offsetParent), a = document.activeElement; if (b.length && !ver.contains(a)) { e.preventDefault(); b[0].focus(); } else if (e.shiftKey && a === b[0]) { e.preventDefault(); b.at(-1).focus(); } else if (!e.shiftKey && a === b.at(-1)) { e.preventDefault(); b[0].focus(); } } };
   const mudouTela = () => { prende(); pinta(); };
   document.addEventListener("keydown", tecla); window.addEventListener("resize", mudouTela);
   fecharVer = () => { fecharVer = null; vez++; clearTimeout(ultimo?.id); document.removeEventListener("keydown", tecla); window.removeEventListener("resize", mudouTela); ver.hidden = true; ver.className = ""; ver.replaceChildren(); document.body.style.overflow = ""; antesFoco?.focus?.({ preventScroll: true }); };
   history.pushState({ ver: 1 }, ""); ver.hidden = false; document.body.style.overflow = "hidden"; mostrar().catch(() => {}); ver.querySelector(".fechar")?.focus({ preventScroll: true });
 }
-window.addEventListener("popstate", () => fecharVer?.()); // o botão Voltar do celular fecha a imagem, sem sair da dashboard
+window.addEventListener("popstate", () => { if (fecharVer && $("opcoes").open) { $("opcoes").close(); history.pushState({ ver: 1 }, ""); } else { if ($("opcoes").open) $("opcoes").close(); fecharVer?.(); } }); // o botão Voltar do celular fecha a imagem, sem sair da dashboard
 document.querySelectorAll("#abas button").forEach((b) => { b.onclick = () => { aba = b.dataset.aba; document.querySelectorAll("#abas button").forEach((x) => x.setAttribute("aria-current", String(x === b ? "page" : false))); $("painel").hidden = aba !== "painel"; $("galeria").hidden = aba !== "galeria"; $("premium").hidden = aba !== "premium"; escolha(); window.scrollTo(0, 0); if (aba === "premium") premium(); else if (D) desenhar(); }; });
 $("atualizar").onclick = () => { urls.clear(); ler(); if (aba === "premium") premium(); };
 $("sair").onclick = async () => { await sb.auth.signOut(); location.reload(); };
