@@ -48,13 +48,17 @@ nav button svg { width: 22px; height: 22px; } nav button[aria-current=page] { co
 form.entrar { display: grid; gap: 10px; } form.entrar input { font: inherit; padding: 11px 12px; border: 1px solid var(--linha); border-radius: 10px; width: 100%; }
 .botao { font: inherit; font-weight: 600; border: 0; border-radius: 10px; padding: 11px 14px; background: var(--azul); color: #fff; } .botao.claro { background: var(--fundo); color: var(--texto); border: 1px solid var(--linha); font-weight: 500; }
 .aviso { background: #fff7e6; border: 1px solid #f6d99b; border-radius: 12px; padding: 10px 12px; font-size: 14px; }
-#ver { position: fixed; inset: 0; z-index: 20; background: #0b0f17; color: #fff; display: flex; flex-direction: column; }
-#ver[hidden] { display: none; }
-#ver .topo { display: flex; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 12px 8px; } #ver .topo div { flex: 1; min-width: 0; } #ver .topo b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #ver .topo small { color: #aab3c5; }
-#ver .topo button, #ver .pe button, #ver .pe a { background: rgba(255,255,255,.14); color: #fff; border: 0; border-radius: 9px; padding: 8px 12px; font: inherit; font-size: 14px; text-decoration: none; }
-#ver .foto { flex: 1; display: grid; place-items: center; overflow: hidden; touch-action: pan-y pinch-zoom; } #ver .foto img { max-width: 100%; max-height: 100%; object-fit: contain; } #ver .foto p { color: #aab3c5; padding: 20px; text-align: center; }
-#ver .foto.lado { display: flex; gap: 6px; padding: 0 6px; align-items: center; } #ver .foto.lado figure { flex: 1 1 0; min-width: 0; min-height: 0; height: 100%; margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; } #ver .foto.lado img { max-width: 100%; max-height: calc(100% - 22px); min-height: 0; object-fit: contain; } #ver .foto.lado figcaption { order: -1; color: #aab3c5; font-size: 12px; } #ver .pe button, #ver .pe a { white-space: nowrap; } @media (max-width: 430px) { #ver .pe { gap: 5px; padding-left: 6px; padding-right: 6px; } #ver .pe button, #ver .pe a { padding: 8px 9px; } } @media (orientation: portrait) { #ver .foto.lado { flex-direction: column; padding: 6px 0; } #ver .foto.lado figure { width: 100%; } }
-#ver .pe { display: flex; justify-content: center; gap: 8px; padding: 8px 12px calc(12px + env(safe-area-inset-bottom)); } #ver .pe button[aria-pressed=true] { background: #fff; color: #0b0f17; }
+#ver { position: fixed; inset: 0; z-index: 20; background: #0b0f17; color: #fff; display: flex; flex-direction: column; user-select: none; -webkit-user-select: none; overscroll-behavior: none; }
+#ver button, #ver a.b { background: rgba(255,255,255,.14); color: #fff; border: 0; border-radius: 9px; padding: 8px 12px; min-height: 40px; font: inherit; font-size: 14px; text-decoration: none; white-space: nowrap; display: inline-grid; place-items: center; } #ver button:disabled { opacity: .35; } #ver :focus-visible { outline: 3px solid #93b4ff; outline-offset: 1px; }
+#ver .topo { display: flex; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 12px 8px; } #ver .topo > div { flex: 1; min-width: 0; } #ver .topo b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #ver .topo small { display: block; color: #aab3c5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#ver .palco { flex: 1; min-height: 0; position: relative; display: flex; gap: 4px; overflow: hidden; touch-action: none; cursor: zoom-in; } #ver .palco.perto { cursor: grab; } #ver .palco.arrasta { cursor: grabbing; }
+#ver figure { flex: 1 1 0; min-width: 0; min-height: 0; margin: 0; position: relative; overflow: hidden; display: grid; place-items: center; } #ver figure img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; will-change: transform; -webkit-user-drag: none; pointer-events: none; } #ver .solta figure img { transition: transform .18s ease-out; }
+#ver figure p { color: #aab3c5; padding: 20px; text-align: center; margin: 0; } #ver figcaption { position: absolute; left: 8px; top: 8px; z-index: 1; font-size: 12px; background: rgba(11,15,23,.7); border-radius: 99px; padding: 3px 10px; pointer-events: none; } #ver figcaption:empty { display: none; }
+@media (orientation: portrait) { #ver .palco.lado { flex-direction: column; } } @media (prefers-reduced-motion: reduce) { #ver .solta figure img { transition: none; } }
+#ver .zoom { position: absolute; right: 10px; bottom: 10px; z-index: 2; display: flex; gap: 4px; } #ver .zoom button { min-width: 44px; min-height: 44px; background: rgba(11,15,23,.66); } #ver .lateral { position: absolute; top: 50%; translate: 0 -50%; z-index: 2; width: 48px; height: 64px; font-size: 26px; background: rgba(11,15,23,.6); display: none; } #ver .lateral.e { left: 10px; } #ver .lateral.d { right: 10px; } @media (hover: hover) and (pointer: fine) { #ver .lateral { display: inline-grid; } }
+#ver .tira { display: flex; gap: 5px; overflow-x: auto; padding: 8px 12px 0; scrollbar-width: none; } #ver .tira button { flex: none; width: 60px; height: 44px; padding: 0; overflow: hidden; border-radius: 7px; opacity: .55; font-size: 12px; border: 2px solid transparent; } #ver .tira button img { width: 100%; height: 100%; object-fit: cover; display: block; } #ver .tira button[aria-current=true] { opacity: 1; border-color: #fff; }
+#ver .pe { display: flex; justify-content: center; gap: 6px; padding: 8px 8px calc(12px + env(safe-area-inset-bottom)); } #ver .pe button[aria-pressed=true] { background: #fff; color: #0b0f17; } @media (max-width: 430px) { #ver .pe button, #ver .pe a.b { padding: 8px 10px; } }
+#ver.limpo .topo, #ver.limpo .tira, #ver.limpo .pe { display: none; } @media (max-height: 480px) { #ver .tira { display: none; } #ver .topo { padding-top: 6px; padding-bottom: 4px; } #ver .pe { padding-top: 4px; padding-bottom: 6px; } }
 .mais { width: 100%; }
 .dias { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 14px; } .dias input { width: 76px; font: inherit; padding: 7px 9px; border: 1px solid var(--linha); border-radius: 9px; }
 .pr-busca { width: 100%; font: inherit; padding: 11px 12px; border: 1px solid var(--linha); border-radius: 10px; background: var(--cartao); }
@@ -65,7 +69,7 @@ details.pr.padrao { background: #eef3ff; border-color: #c7d6fb; } .pr-dentro { p
 .chave { position: relative; flex: none; width: 46px; height: 28px; } .chave input { position: absolute; inset: -8px; width: auto; height: auto; opacity: 0; margin: 0; z-index: 1; cursor: pointer; } .chave i { position: absolute; inset: 0; border-radius: 99px; background: #c3c9d4; transition: background .15s; } .chave i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; } .chave input:checked + i { background: var(--azul); } .chave input:checked + i::after { transform: translateX(18px); } .chave input:focus-visible + i { outline: 3px solid #93b4ff; outline-offset: 2px; } .chave input:disabled + i { opacity: .5; }
 .pr-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } .pr-acts .botao { padding: 9px 12px; font-size: 14px; } .pr-acts .botao:disabled { opacity: .45; } .pr-diz { font-size: 13px; min-height: 18px; margin: 8px 0 0; } .tag { display: inline-block; font-size: 11px; font-weight: 500; line-height: 16px; border-radius: 99px; padding: 0 8px; background: #e0e7ff; color: #3730a3; }
 #pr-hist { width: min(560px, calc(100vw - 24px)); max-height: 82vh; border: 0; border-radius: 14px; padding: 16px; color: inherit; } #pr-hist::backdrop { background: rgba(11,15,23,.55); } #pr-hist h3 { margin: 0 0 8px; font-size: 16px; overflow-wrap: anywhere; } #pr-hist .lista { margin-bottom: 12px; } #pr-hist .lista li { overflow-wrap: anywhere; }
-@media (min-width: 620px) { .grade { grid-template-columns: repeat(4, 1fr); } .nums { grid-template-columns: repeat(4, 1fr); } }
+@media (min-width: 620px) { #galeria { max-width: 1280px; } .grade { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; } .nums { grid-template-columns: repeat(4, 1fr); } }
 </style>
 </head>
 <body>
@@ -79,7 +83,7 @@ details.pr.padrao { background: #eef3ff; border-color: #c7d6fb; } .pr-dentro { p
   <button type="button" data-aba="galeria"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="8.5" cy="8.5" r="1.8"/><path d="m21 15-5-5L5 21"/></svg>Galeria</button>
   <button type="button" data-aba="premium"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8 6.6 19.7l1.1-6.1L3.2 9.4l6.1-.8Z"/></svg>Premium</button>
 </nav>
-<div id="ver" hidden></div>
+<div id="ver" role="dialog" aria-modal="true" aria-label="Imagem" hidden></div>
 <script type="module">
 import { createClient } from "./supabase.mjs";
 // A dashboard da Central de imagens: lê do Supabase (central_celular, só para a equipe) e mostra a galeria que cada Central guarda no bucket "galeria".
@@ -257,13 +261,14 @@ async function prHist(email) {
   const { data, error } = await sb.rpc("premium_historico", { p_email: email });
   d.replaceChildren(tit, error ? h("p", { className: "mal" }, prErro(error)) : data.length ? h("ul", { className: "lista" }, data.map((x) => h("li", {}, h("div", { className: "s" }, `${dia(x.quando)} · ${x.computador === "painel do celular" ? "dashboard" : x.computador || "sem nome"}${email ? "" : ` · ${x.email}`}`), h("div", {}, Object.entries(x.mudanca).map(([k, v]) => `${PR_NOME[k] ?? k}: ${prValor(k, v)}`).join("; "))))) : h("p", { className: "vazio", style: "margin-bottom:12px" }, "Nenhuma mudança ainda."), fechar);
 }
+/* Endereços assinados: valem 1 hora, então depois de 50 minutos são pedidos de novo. O que ainda não chegou na nuvem não fica anotado. */
 async function assinar(caminhos) {
-  const faltam = caminhos.filter((c) => !urls.has(c));
+  const agora = Date.now(), faltam = caminhos.filter((c) => !(urls.get(c)?.ate > agora));
   for (let i = 0; i < faltam.length; i += 100) {
     const { data } = await sb.storage.from("galeria").createSignedUrls(faltam.slice(i, i + 100), 3600);
-    (data || []).forEach((x, k) => urls.set(faltam[i + k], x && !x.error && x.signedUrl ? x.signedUrl : null));
+    (data || []).forEach((x, k) => { const c = faltam[i + k]; if (x && !x.error && x.signedUrl) urls.set(c, { u: x.signedUrl, ate: agora + 3000000 }); else urls.delete(c); });
   }
-  return caminhos.map((c) => urls.get(c));
+  return caminhos.map((c) => urls.get(c)?.u ?? null);
 }
 // Miniaturas guardadas neste celular (IndexedDB): continuam aqui mesmo depois de sair da nuvem, até passar o prazo escolhido em "Miniaturas neste aparelho".
 const PRAZO = "central-miniaturas-dias", diasThumbs = () => { try { return Math.max(1, Math.min(3650, Number(localStorage.getItem(PRAZO)) || 90)); } catch { return 90; } };
@@ -312,21 +317,81 @@ async function galeria() {
     ajuste,
     h("p", { className: "vazio", style: "text-align:center;font-size:12px" }, "As imagens aparecem aqui depois que o computador que as calculou as envia para a nuvem (até 1 minuto). Na nuvem, ficam pelo prazo escolhido nas Configurações de cada Central.")].filter(Boolean));
 }
-async function abrir(p, n, lista, mini) {
-  let modo = (() => { try { return localStorage.getItem("central-modo-ver") || "depois"; } catch { return "depois"; } })(); const ver = $("ver"), muda = (m) => { modo = m; try { localStorage.setItem("central-modo-ver", m); } catch {} mostrarFoto(); };
-  const mostrarFoto = async () => {
-    const [img, ant] = await assinar([`${p.id}/imagem-${n}.jpg`, `${p.id}/previa-${n}.jpg`]), s = modo === "antes" ? ant : img;
-    ver.replaceChildren(h("div", { className: "topo" }, h("div", {}, h("b", {}, p.titulo), h("small", {}, `imagem ${n} de ${p.vistas} · ${quem(p.email)} · ${res(p.largura)}`)), h("button", { type: "button", onclick: () => { ver.hidden = true; document.body.style.overflow = ""; } }, "Fechar")),
-      modo === "lado" ? h("div", { className: "foto lado" }, [["Antes", ant], ["Depois", img || mini?.(`${p.id}/mini-${n}.jpg`)]].map(([t, u]) => h("figure", {}, u ? h("img", { src: u, alt: `${t}: imagem ${n} de ${p.titulo}` }) : h("p", {}, t === "Antes" ? "Sem a foto de antes na nuvem." : "Ainda não chegou na nuvem."), h("figcaption", {}, t)))) : h("div", { className: "foto" }, s ? h("img", { src: s, alt: `${modo === "antes" ? "Antes" : "Depois"}: imagem ${n} de ${p.titulo}` }) : modo === "depois" && mini?.(`${p.id}/mini-${n}.jpg`) ? h("div", { style: "display:grid;gap:10px;justify-items:center" }, h("img", { src: mini(`${p.id}/mini-${n}.jpg`), alt: `Miniatura da imagem ${n} de ${p.titulo}` }), h("p", { style: "padding:0" }, "A imagem grande já saiu da nuvem. Esta é a miniatura guardada neste aparelho.")) : h("p", {}, modo === "antes" ? "A foto de antes desta imagem não está na nuvem." : "Esta imagem ainda não chegou na nuvem.")),
-      h("div", { className: "pe" }, h("button", { type: "button", "aria-label": "Imagem anterior", disabled: n <= 1, onclick: () => { n--; mostrarFoto(); } }, "‹"),
-        h("button", { type: "button", "aria-pressed": String(modo === "antes"), onclick: () => muda("antes") }, "Antes"), h("button", { type: "button", "aria-pressed": String(modo === "depois"), onclick: () => muda("depois") }, "Depois"), h("button", { type: "button", "aria-pressed": String(modo === "lado"), onclick: () => muda("lado") }, "Lado a lado"),
-        img ? h("a", { href: `${img}&download=${encodeURIComponent(`${p.titulo}-${n}.jpg`)}` }, "Baixar") : null,
-        h("button", { type: "button", "aria-label": "Próxima imagem", disabled: n >= p.vistas, onclick: () => { n++; mostrarFoto(); } }, "›")));
-    let x0 = null; const f = ver.querySelector(".foto"); f.ontouchstart = (e) => { x0 = e.touches.length === 1 ? e.touches[0].clientX : null; };
-    f.ontouchend = (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 60) { if (dx < 0 && n < p.vistas) { n++; mostrarFoto(); } else if (dx > 0 && n > 1) { n--; mostrarFoto(); } } };
-  };
-  ver.hidden = false; document.body.style.overflow = "hidden"; await mostrarFoto();
+// ---- Ver uma imagem. Pinça, toque duplo, roda do mouse ou + e − ampliam; arrastar move; deslizar troca de imagem (passando de um pedido ao outro); um toque esconde os botões.
+let fecharVer = null;
+function abrir(p, n, lista, mini) {
+  const ver = $("ver"), LE = "central-modo-ver", antesFoco = document.activeElement, peds = lista.filter((x) => x === p || [...Array(x.vistas)].some((_, i) => mini(`${x.id}/mini-${i + 1}.jpg`)));
+  let modo = "depois", z = 1, x = 0, y = 0, vez = 0, palco = null, rotulo = null, ultimo = null; try { modo = localStorage.getItem(LE) || modo; } catch {}
+  const figs = () => [...palco.querySelectorAll("figure")], imgs = () => [...palco.querySelectorAll("figure img")], area = () => { const f = palco.querySelector("figure"); return { W: f.clientWidth, H: f.clientHeight }; };
+  /* Tamanho da imagem na tela com zoom 1 (a maior delas, no lado a lado). */
+  const cabe = () => { const { W, H } = area(); let w = 0, h = 0, n = 0; for (const i of imgs()) if (i.naturalWidth) { const k = Math.min(W / i.naturalWidth, H / i.naturalHeight); w = Math.max(w, i.naturalWidth * k); h = Math.max(h, i.naturalHeight * k); n = Math.max(n, i.naturalWidth / (i.naturalWidth * k)); } return { W, H, w: w || W, h: h || H, max: Math.max(5, Math.min(12, n * 2)) }; };
+  const pinta = (dx = 0, dy = 0) => { imgs().forEach((i) => { i.style.transform = `translate(${x + dx}px, ${y + dy}px) scale(${z})`; }); palco.classList.toggle("perto", z > 1.01); rotulo.textContent = `${z.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}×`; };
+  const prende = () => { const c = cabe(); z = Math.max(1, Math.min(c.max, z)); const mx = Math.max(0, (c.w * z - c.W) / 2), my = Math.max(0, (c.h * z - c.H) / 2); x = Math.max(-mx, Math.min(mx, x)); y = Math.max(-my, Math.min(my, y)); };
+  const solta = (f) => { palco.classList.add("solta"); f(); const este = palco; setTimeout(() => este.classList.remove("solta"), 200); };
+  /* O ponto da tela medido do centro da figura em que ele está. */
+  const ponto = (cx, cy) => { let r = figs()[0].getBoundingClientRect(); for (const f of figs()) { const q = f.getBoundingClientRect(); if (cx >= q.left && cx <= q.right && cy >= q.top && cy <= q.bottom) r = q; } return [cx - r.left - r.width / 2, cy - r.top - r.height / 2]; };
+  const ampliar = (novo, c = [0, 0]) => { novo = Math.max(1, Math.min(cabe().max, novo)); x = c[0] - (c[0] - x) * novo / z; y = c[1] - (c[1] - y) * novo / z; z = novo; prende(); pinta(); };
+  const vizinha = (d) => { if (n + d >= 1 && n + d <= p.vistas) return [p, n + d]; const q = peds[peds.indexOf(p) + d]; return q ? [q, d > 0 ? 1 : q.vistas] : null; };
+  const trocar = (d) => { const v = vizinha(d); if (!v) return false; [p, n] = v; z = 1; x = y = 0; mostrar(); return true; };
+  const muda = (m) => { modo = m; try { localStorage.setItem(LE, m); } catch {} mostrar(true); };
+  const caminho = (q, i, t) => `${q.id}/${t}-${i}.jpg`;
+
+  async function mostrar(mantem) {
+    const eu = ++vez, q = p, i = n, lados = modo === "lado" ? ["antes", "depois"] : [modo]; if (!mantem) { z = 1; x = y = 0; }
+    rotulo = h("button", { type: "button", "aria-label": "Tamanho inteiro", title: "Tamanho inteiro", onclick: () => solta(() => { z = 1; x = y = 0; pinta(); }) }, "1×");
+    const fs = lados.map((l) => { const m = l === "depois" && mini(caminho(q, i, "mini")); return h("figure", {}, m ? h("img", { src: m, alt: `${l === "antes" ? "Antes" : "Depois"}: imagem ${i} de ${q.titulo}`, draggable: "false", onload: () => { if (eu === vez) { prende(); pinta(); } } }) : h("p", {}, "Carregando…"), h("figcaption", {}, modo === "lado" ? (l === "antes" ? "Antes" : "Depois") : "")); });
+    const passo = (d, c, t, r) => h("button", { type: "button", className: `lateral ${c}`, "aria-label": r, title: r, disabled: !vizinha(d), onclick: () => trocar(d) }, t);
+    palco = h("div", { className: `palco ${modo === "lado" ? "lado" : ""}` }, fs, passo(-1, "e", "‹", "Imagem anterior"), passo(1, "d", "›", "Próxima imagem"),
+      h("div", { className: "zoom" }, h("button", { type: "button", "aria-label": "Diminuir", onclick: () => solta(() => ampliar(z / 1.6)) }, "−"), rotulo, h("button", { type: "button", "aria-label": "Ampliar", onclick: () => solta(() => ampliar(z * 1.6)) }, "+")));
+    const baixar = h("span", {}), aba = (m, t) => h("button", { type: "button", "aria-pressed": String(modo === m), onclick: () => muda(m) }, t), k = peds.indexOf(q);
+    const tira = h("div", { className: "tira", "aria-label": "Imagens deste pedido" }, q.vistas > 1 && [...Array(q.vistas)].map((_, j) => { const m = mini(caminho(q, j + 1, "mini")); return h("button", { type: "button", "aria-label": `Imagem ${j + 1}`, "aria-current": String(j + 1 === i), onclick: () => { n = j + 1; mostrar(); } }, m ? h("img", { src: m, alt: "" }) : j + 1); }));
+    const antes = ver.querySelector(".tira")?.scrollLeft ?? 0;
+    ver.replaceChildren(h("div", { className: "topo" }, h("div", {}, h("b", {}, q.titulo), h("small", {}, `${i} de ${q.vistas} · ${quem(q.email)} · ${res(q.largura)}${peds.length > 1 ? ` · pedido ${k + 1} de ${peds.length}` : ""}`)), h("button", { type: "button", className: "fechar", onclick: () => history.back() }, "Fechar")),
+      palco, tira, h("div", { className: "pe" }, aba("antes", "Antes"), aba("depois", "Depois"), aba("lado", "Lado a lado"), baixar));
+    gestos(palco); prende(); pinta();
+    tira.scrollLeft = antes; const at = tira.querySelector("[aria-current=true]"); if (at) tira.scrollTo({ left: at.offsetLeft - tira.offsetLeft - tira.clientWidth / 2 + 30, behavior: "smooth" });
+    const us = await assinar([caminho(q, i, "imagem"), caminho(q, i, "previa")]).catch(() => [null, null]); if (eu !== vez) return;
+    if (us[0]) baixar.replaceWith(h("a", { className: "b", href: `${us[0]}&download=${encodeURIComponent(`${q.titulo}-${i}.jpg`)}` }, "Baixar")); else baixar.remove();
+    await Promise.all(lados.map(async (l, j) => {
+      const u = us[l === "antes" ? 1 : 0], f = fs[j], tem = f.querySelector("img"), diz = (t) => { if (eu === vez) f.querySelector("p")?.replaceChildren(t); };
+      if (!u) { if (tem) f.querySelector("figcaption").textContent = "Só a miniatura: a imagem grande não está na nuvem"; else diz(l === "antes" ? "A foto de antes desta imagem não está na nuvem." : "Esta imagem ainda não chegou na nuvem."); return; }
+      const g = h("img", { src: u, alt: `${l === "antes" ? "Antes" : "Depois"}: imagem ${i} de ${q.titulo}`, draggable: "false" });
+      try { await g.decode(); } catch { diz("Não consegui abrir a imagem. Confira a conexão."); return; }
+      if (eu !== vez) return; g.style.transform = `translate(${x}px, ${y}px) scale(${z})`; (tem ?? f.querySelector("p")).replaceWith(g); prende(); pinta();
+    }));
+    const v = eu === vez && vizinha(1); if (v && !navigator.connection?.saveData) { const [u] = await assinar([caminho(v[0], v[1], modo === "antes" ? "previa" : "imagem")]).catch(() => []); if (u) new Image().src = u; } // a próxima já fica pronta
+  }
+
+  function gestos(el) {
+    const ps = new Map(); let base = null, ini = null, moveu = false;
+    const recomeca = () => { const a = [...ps.values()]; base = a.length === 2 ? { d: Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]), z, x, y, c: ponto((a[0][0] + a[1][0]) / 2, (a[0][1] + a[1][1]) / 2), m: [(a[0][0] + a[1][0]) / 2, (a[0][1] + a[1][1]) / 2] } : null; ini = a.length === 1 ? { px: a[0][0], py: a[0][1], x, y, t: Date.now() } : null; };
+    el.onpointerdown = (e) => { if (e.target.closest("button") || (e.pointerType === "mouse" && e.button)) return; if (!ps.size) moveu = false; if (ps.size >= 2) return; el.classList.remove("solta"); ps.set(e.pointerId, [e.clientX, e.clientY]); el.setPointerCapture(e.pointerId); if (ps.size === 2) { moveu = true; if (z <= 1) { x = y = 0; } } recomeca(); };
+    el.onpointermove = (e) => {
+      if (!ps.has(e.pointerId)) return; ps.set(e.pointerId, [e.clientX, e.clientY]); const a = [...ps.values()];
+      if (base && a.length === 2) { const m = [(a[0][0] + a[1][0]) / 2, (a[0][1] + a[1][1]) / 2], nz = Math.max(1, Math.min(cabe().max, base.z * Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]) / Math.max(1, base.d))); z = nz; x = base.c[0] + m[0] - base.m[0] - (base.c[0] - base.x) * nz / base.z; y = base.c[1] + m[1] - base.m[1] - (base.c[1] - base.y) * nz / base.z; prende(); pinta(); return; }
+      if (!ini) return; const dx = e.clientX - ini.px, dy = e.clientY - ini.py; if (!moveu && Math.hypot(dx, dy) < 8) return; moveu = true; el.classList.add("arrasta");
+      if (z > 1.01) { x = ini.x + dx; y = ini.y + dy; prende(); pinta(); } else if (Math.abs(dx) >= Math.abs(dy)) pinta(vizinha(dx < 0 ? 1 : -1) ? dx : dx / 4, 0); else pinta(0, dy > 0 ? dy : dy / 4);
+    };
+    const fim = (e) => {
+      if (!ps.delete(e.pointerId)) return; el.classList.remove("arrasta"); if (ps.size) { recomeca(); return; }
+      const i = ini; ini = base = null; if (e.type === "pointercancel") { solta(() => { prende(); pinta(); }); return; }
+      if (moveu) { ultimo = null; if (!i || z > 1.01) return; const dx = e.clientX - i.px, dy = e.clientY - i.py, rapido = Date.now() - i.t < 250, passa = rapido ? 30 : 70;
+        if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > passa && trocar(dx < 0 ? 1 : -1)) return; if (dy > Math.abs(dx) && dy > (rapido ? 60 : 130)) { history.back(); return; } solta(() => pinta()); return; }
+      const agora = Date.now(), c = [e.clientX, e.clientY];
+      if (ultimo && agora - ultimo.t < 300 && Math.hypot(c[0] - ultimo.c[0], c[1] - ultimo.c[1]) < 40) { clearTimeout(ultimo.id); ultimo = null; solta(() => { if (z > 1.01) { z = 1; x = y = 0; pinta(); } else ampliar(2.5, ponto(...c)); }); return; }
+      ultimo = { t: agora, c, id: e.pointerType === "mouse" ? 0 : setTimeout(() => { ver.classList.toggle("limpo"); prende(); pinta(); }, 300) };
+    };
+    el.onpointerup = el.onpointercancel = fim;
+    el.addEventListener("wheel", (e) => { e.preventDefault(); ampliar(z * Math.exp(-Math.max(-120, Math.min(120, e.deltaY * (e.deltaMode ? 30 : 1))) * (e.ctrlKey ? 0.01 : 0.002)), ponto(e.clientX, e.clientY)); }, { passive: false });
+  }
+  const tecla = (e) => { const f = { ArrowLeft: () => trocar(-1), ArrowRight: () => trocar(1), Escape: () => history.back(), "+": () => ampliar(z * 1.6), "=": () => ampliar(z * 1.6), "-": () => ampliar(z / 1.6), 0: () => ampliar(1) }[e.key]; if (f && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); f(); }
+    if (e.key === "Tab") { const b = [...ver.querySelectorAll("button:not(:disabled), a")].filter((q) => q.offsetParent), a = document.activeElement; if (b.length && !ver.contains(a)) { e.preventDefault(); b[0].focus(); } else if (e.shiftKey && a === b[0]) { e.preventDefault(); b.at(-1).focus(); } else if (!e.shiftKey && a === b.at(-1)) { e.preventDefault(); b[0].focus(); } } };
+  const mudouTela = () => { prende(); pinta(); };
+  document.addEventListener("keydown", tecla); window.addEventListener("resize", mudouTela);
+  fecharVer = () => { fecharVer = null; vez++; clearTimeout(ultimo?.id); document.removeEventListener("keydown", tecla); window.removeEventListener("resize", mudouTela); ver.hidden = true; ver.className = ""; ver.replaceChildren(); document.body.style.overflow = ""; antesFoco?.focus?.({ preventScroll: true }); };
+  history.pushState({ ver: 1 }, ""); ver.hidden = false; document.body.style.overflow = "hidden"; mostrar().catch(() => {}); ver.querySelector(".fechar")?.focus({ preventScroll: true });
 }
+window.addEventListener("popstate", () => fecharVer?.()); // o botão Voltar do celular fecha a imagem, sem sair da dashboard
 document.querySelectorAll("#abas button").forEach((b) => { b.onclick = () => { aba = b.dataset.aba; document.querySelectorAll("#abas button").forEach((x) => x.setAttribute("aria-current", String(x === b ? "page" : false))); $("painel").hidden = aba !== "painel"; $("galeria").hidden = aba !== "galeria"; $("premium").hidden = aba !== "premium"; window.scrollTo(0, 0); if (aba === "premium") premium(); else if (D) desenhar(); }; });
 $("atualizar").onclick = () => { urls.clear(); ler(); if (aba === "premium") premium(); };
 $("sair").onclick = async () => { await sb.auth.signOut(); location.reload(); };
