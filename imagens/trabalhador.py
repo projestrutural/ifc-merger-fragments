@@ -369,10 +369,11 @@ def assinar(p, l, nota):
 # Ler, lê de todas: a Galeria mostra as de todos e o dono do pedido acha as imagens de quem ajudou. Versões antigas gravavam direto em pasta/<pedido>: também são lidas.
 SUB = re.sub(r"[^\w.-]+", "_", str(CF.get("nome_pasta") or f"{socket.gethostname()}-{MAQ[:4]}")).strip("._")[:60] or MAQ
 TRANCA = threading.RLock(); ANTIGO = "historico.jsonl"; NOME_HIST = f"historico-{MAQ}.jsonl"; HIST = os.path.join(PASTA, SUB, "historico.jsonl"); HISTORICO = []  # um por computador; o antigo, sem código, só é lido
+GUARDAR = "imagens-guardadas"  # na mesma pasta: as cópias que não são apagadas com o prazo (ver "imagens guardadas")
 def pasta(id_): return os.path.join(PASTA, SUB, id_)  # onde este computador grava
 def subpastas():
     """As subpastas dos computadores (a deste primeiro) e a raiz, das versões antigas."""
-    try: l = [x for x in os.listdir(PASTA) if x != SUB and not re.fullmatch(r"[0-9a-f]{32}", x) and os.path.isdir(os.path.join(PASTA, x))]
+    try: l = [x for x in os.listdir(PASTA) if x not in (SUB, GUARDAR) and not re.fullmatch(r"[0-9a-f]{32}", x) and os.path.isdir(os.path.join(PASTA, x))]
     except OSError: l = []
     return [os.path.join(PASTA, SUB), *(os.path.join(PASTA, x) for x in sorted(l)), PASTA]
 def pastas(id_):
@@ -470,12 +471,17 @@ def faxina():
     """guardar_dias: quanto tempo as imagens ficam aqui depois de enviadas; 0 = para sempre."""
     faxina_local(); reparar(); dias = 0 if CF.get("guardar") is True else float(CF.get("guardar_dias", 30))
     if not dias: return
+    conferido = False  # antes de apagar o primeiro: a lista mais nova de imagens guardadas; sem ela, nada é apagado
     for b in (os.path.join(PASTA, SUB), PASTA):  # só o que este computador gravou, e o das versões antigas
       try: ls = os.listdir(b)
       except OSError: continue
       for d in ls:
         a = os.path.join(b, d)
         if re.fullmatch(r"[0-9a-f]{32}", d) and os.path.isdir(a) and os.path.getmtime(a) < time.time() - dias * 86400 and not (AGORA and AGORA["id"] == d):
+            if not conferido:
+                try: ler_guardadas(); conferido = True
+                except Exception: return
+            if any(g["id"] == d and g["estado"] == "pedida" for g in GUARDADAS["lista"]): continue  # ainda falta copiar uma imagem deste pedido
             for f in os.listdir(a):  # por 8 dias, as imagens limpas ainda servem a quem pedir a mesma vista
                 if os.path.getmtime(a) < time.time() - 8 * 86400 or not re.fullmatch(r"limpa-\d+\.jpg", f):
                     try: os.remove(os.path.join(a, f))
@@ -487,6 +493,68 @@ def faxina():
         a = os.path.join(PASTA, SUB, d)
         if re.fullmatch(r"[0-9a-f]{32}", d) and not os.path.exists(os.path.join(a, "pronto")) and tem_pronto(d) and not (AGORA and AGORA["id"] == d):
             shutil.rmtree(a, ignore_errors=True)
+
+# ---------------------------------------------------------------- imagens guardadas (base_28)
+# Marcadas na Central ou na dashboard, são copiadas para PASTA/imagens-guardadas/<projeto> (<pedido>)/, que a faxina não toca: imagem-N.jpg e antes-N.jpg.
+# A lista fica no Supabase, igual para todos os computadores; só um deles copia ou apaga cada uma (pegar_guardada).
+GUARDADAS = {"lista": [], "velho": False, "falhou": ""}; ACORDA_G = threading.Event()
+def ler_guardadas(l=None):
+    try: GUARDADAS["lista"] = nuvem().rpc("imagens_guardadas") if l is None else l; GUARDADAS["velho"] = False
+    except RuntimeError as e:
+        if getattr(e, "codigo", 0) != 404: raise
+        GUARDADAS.update(lista=[], velho=True)  # falta a base_28: não há nada guardado
+def pasta_guardada(g):
+    t = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', " ", unicodedata.normalize("NFC", str(g.get("titulo") or ""))); t = re.sub(r"\s+", " ", t)[:60].strip(" .") or "Imagens"
+    return os.path.join(PASTA, GUARDAR, f"{t} ({g['id'][:8]})")
+def arquivos_guardados(g): d = pasta_guardada(g); n = g["n"]; return {"imagem": os.path.join(d, f"imagem-{n}.jpg"), "antes": os.path.join(d, f"antes-{n}.jpg"), "mini": os.path.join(PASTA, GUARDAR, "miniaturas", f"{g['id']}-{n}.jpg")}
+def cuidar_guardadas():
+    """Copia as que foram pedidas e apaga as que deixaram de ser guardadas."""
+    ler_guardadas(); n = nuvem(); copiadas, tiradas = [], 0
+    for g in GUARDADAS["lista"]:
+        id_, k, a = g["id"], g["n"], arquivos_guardados(g)
+        if g["estado"] == "pedida":
+            nomes = {"imagem": f"imagem-{k}.jpg", "antes": f"previa-{k}.jpg", "mini": f"mini-{k}.jpg"}; meus = [pasta(id_), local(id_, False)]
+            de = lambda x, ds: next((b for b in (os.path.join(d, nomes[x]) for d in ds) if jpeg_ok(b)), None)
+            todos = [*meus, *(pastas(id_) if g["ha"] > 180 else [])]  # primeiro quem calculou, que lê do próprio disco; depois de 3 minutos, qualquer um que a encontre
+            fonte = a["imagem"] if jpeg_ok(a["imagem"]) else de("imagem", todos)
+            if not fonte or not n.rpc("pegar_guardada", p_id=id_, p_n=k): continue
+            os.makedirs(os.path.dirname(a["imagem"]), exist_ok=True); os.makedirs(os.path.dirname(a["mini"]), exist_ok=True)
+            for x in ("mini", "antes", "imagem"):  # a imagem por último: com ela inteira, está guardada
+                f = fonte if x == "imagem" else de(x, [*meus, *pastas(id_)])
+                if not f or f == a[x] or jpeg_ok(a[x]): continue
+                with open(f, "rb") as q: gravar(a[x], q.read())
+                if not jpeg_ok(a[x]): raise OSError(f"{a[x]} não ficou inteira")
+            if CF.get("galeria_celular", True) is not False and jpeg_ok(a["mini"]):
+                with open(a["mini"], "rb") as q: n.subir("galeria", f"guardadas/{id_}/mini-{k}.jpg", q.read())  # para a dashboard continuar mostrando depois que a imagem grande sair da nuvem
+            if n.rpc("concluir_guardada", p_id=id_, p_n=k, p_feito="guardada"): g["estado"] = "guardada"; copiadas.append(g)
+        elif g["estado"] == "tirar":
+            if not os.path.exists(a["imagem"]) and g["ha"] < 600: continue  # pode estar na pasta de outro computador
+            if not n.rpc("pegar_guardada", p_id=id_, p_n=k): continue
+            for f in a.values():
+                if os.path.exists(f): insistir(lambda f=f: os.remove(f))
+            try: os.rmdir(os.path.dirname(a["imagem"]))
+            except OSError: pass  # ainda há outras deste pedido
+            n.apagar_de("galeria", [f"guardadas/{id_}/mini-{k}.jpg"])
+            if n.rpc("concluir_guardada", p_id=id_, p_n=k, p_feito="tirada"): g["estado"] = "tirada"; tiradas += 1
+    if copiadas: anotar("guardada", f"{len(copiadas)} {'imagem copiada' if len(copiadas) == 1 else 'imagens copiadas'} para a pasta de imagens guardadas: " + ", ".join(dict.fromkeys(g["titulo"] for g in copiadas))[:200])
+    if tiradas: anotar("guardada", f"{tiradas} {'cópia apagada' if tiradas == 1 else 'cópias apagadas'} da pasta de imagens guardadas")
+    if copiadas or tiradas: ler_guardadas()  # alguém pode ter marcado outras enquanto copiava
+    GUARDADAS["falhou"] = ""
+VISTA_G = {}  # para o painel, que pergunta a cada segundo e meio: olha cada arquivo na pasta no máximo uma vez por minuto
+def tem_guardada(g):
+    c = (g["id"], g["n"], g["estado"], PASTA); t, r = VISTA_G.get(c, (0, False))
+    if time.time() - t > 60: r = g["estado"] != "pedida" and os.path.exists(arquivos_guardados(g)["imagem"]); VISTA_G[c] = (time.time(), r)
+    return r
+def laco_guardadas():
+    while True:
+        try:
+            if preenchido():
+                with MUDANDO_G: cuidar_guardadas()
+        except Exception as e:
+            t = str(e)[:300]
+            if t != GUARDADAS["falhou"]: GUARDADAS["falhou"] = t; anotar("aviso", f"Imagens guardadas: {t}. A Central tenta de novo")
+        ACORDA_G.wait(30); ACORDA_G.clear()
+MUDANDO_G = threading.Lock()  # trocar a pasta e copiar para ela não andam juntos
 
 # ---------------------------------------------------------------- a cena
 UMA = threading.Lock()  # um arquivo grande por vez
@@ -500,6 +568,7 @@ def mudar_pasta(nova):
         os.makedirs(nova, exist_ok=True); t = os.path.join(nova, ".teste-" + secrets.token_hex(4)); open(t, "w").close(); os.remove(t)
     except OSError as e: raise ValueError(f"Não consigo gravar em {nova}: {e.strerror or e}")
     if AGORA or not MUDANDO.acquire(timeout=5): raise Ocupado("Há um pedido em andamento.")
+    if not MUDANDO_G.acquire(timeout=20): MUDANDO.release(); raise Ocupado("As imagens guardadas estão sendo copiadas.")
     try:
         if not UMA.acquire(timeout=20): raise Ocupado("Há uma cena sendo baixada.")
         try:
@@ -509,19 +578,21 @@ def mudar_pasta(nova):
                     except OSError: return []
                 # os deste computador: a subpasta dele e, das versões antigas (direto na pasta), os pedidos que ele atendeu
                 l = ids(os.path.join(PASTA, SUB)) + [a for a in ids(PASTA) if fichas_de(os.path.basename(a)).get("maquina", MAQ) == MAQ]
-                peso = sum(os.path.getsize(os.path.join(a, f)) for d in l for a, _, q in os.walk(d) for f in q)
+                gd = os.path.join(PASTA, GUARDAR); gd = [gd] if os.path.isdir(gd) else []  # as imagens guardadas vão junto, inteiras
+                peso = sum(os.path.getsize(os.path.join(a, f)) for d in [*l, *gd] for a, _, q in os.walk(d) for f in q)
                 if shutil.disk_usage(nova).free < peso + 1e9: raise ValueError(f"Falta espaço em {nova}: as imagens guardadas ocupam {peso / 1e9:.1f} GB.")
                 try:
                     for d in l: shutil.copytree(d, os.path.join(nova, SUB, os.path.basename(d)), dirs_exist_ok=True)
+                    for d in gd: shutil.copytree(d, os.path.join(nova, GUARDAR), dirs_exist_ok=True)
                     velhos = [os.path.join(PASTA, NOME_HIST), HIST]; novo = os.path.join(nova, SUB, "historico.jsonl"); linhas = {}
                     for h in (novo, *velhos):
                         if os.path.exists(h): linhas.update(dict.fromkeys(open(h, encoding="utf-8", errors="replace").read().splitlines()))
                     if linhas: os.makedirs(os.path.dirname(novo), exist_ok=True); gravar(novo, "".join(x + "\n" for x in linhas if x).encode())
                     outros = any(os.path.basename(x) != NOME_HIST for x in glob.glob(os.path.join(glob.escape(PASTA), "historico-*.jsonl"))) or any(os.path.basename(b) != SUB for b in subpastas()[1:-1])
                 except (OSError, shutil.Error) as e: raise ValueError(f"Não consegui copiar as imagens; nada mudou. {str(e)[:200]}")
-                PASTA, HIST, SEM_PASTA = nova, novo, ""; HISTORICO.clear(); ler_historico(); return [] if outros else [*l, *velhos]  # outro computador ainda usa a pasta antiga: nada é apagado dela
+                PASTA, HIST, SEM_PASTA = nova, novo, ""; HISTORICO.clear(); ler_historico(); return [] if outros else [*l, *gd, *velhos]  # outro computador ainda usa a pasta antiga: nada é apagado dela
         finally: UMA.release()
-    finally: MUDANDO.release()
+    finally: MUDANDO_G.release(); MUDANDO.release()
 def baixar_cena(p, n):
     """Baixa a cena e tira dela as fotos de antes, feitas na tela de quem pediu. A fila é baixada com antecedência: o painel mostra e o cálculo começa logo."""
     d = local(p["id"]); a = os.path.join(d, "cena.gz")  # fica neste computador: quem ajuda baixa a sua
@@ -1224,7 +1295,7 @@ def estado():
         c = {"hoje": contas(hoje), "7": contas(agora - 7 * 86400), "30": g, "tudo": contas(0)}; hist = HISTORICO[-400:][::-1]
     fila = [p for p in pedidos if p.get("estado") == "fila"]; livre = shutil.disk_usage(PASTA).free; livre = livre if livre < 5e14 else None  # discos de nuvem dizem um tamanho sem sentido
     return {"agora": agora, "placa": PLACA, "pausa": PAUSA.is_set(), "atual": at, "pedidos": pedidos, "contas": c, "dias": dias, "atividade": hist, "espera": (sum(int(p["vistas"]) for p in fila) * media + (at["falta"] or 0 if at else 0)) if media else None,
-            "servidor": {"visto": LISTA["visto"], "erro": LISTA["erro"], "velho": LISTA["velho"]}, "computadores": computadores(), "versao": VERSAO, "ultima": NOVA["versao"] or VERSAO, "versoes": {"instalada": VERSAO, "data": data_da_minha(), "ultima": NOVA["versao"], "data_ultima": NOVA["data"]}, "nova": dict(NOVA) if NOVA["versao"] and NOVA["versao"] != VERSAO else None, "atualizar": dict(ATUALIZAR), "sem_computadores": COMPS["velho"], "dupla": time.time() - COMPS["dupla"] < 120, "configurado": preenchido(), "livre": livre, "guardar_dias": CF.get("guardar_dias", 30), "sem_pasta": SEM_PASTA, "depois": [*(CF.get("depois") or {})], "pasta_depois": (CF.get("depois") or {}).get("pasta"), "pasta": PASTA, "windows": os.name == "nt"}
+            "servidor": {"visto": LISTA["visto"], "erro": LISTA["erro"], "velho": LISTA["velho"]}, "computadores": computadores(), "versao": VERSAO, "ultima": NOVA["versao"] or VERSAO, "versoes": {"instalada": VERSAO, "data": data_da_minha(), "ultima": NOVA["versao"], "data_ultima": NOVA["data"]}, "nova": dict(NOVA) if NOVA["versao"] and NOVA["versao"] != VERSAO else None, "atualizar": dict(ATUALIZAR), "sem_computadores": COMPS["velho"], "dupla": time.time() - COMPS["dupla"] < 120, "configurado": preenchido(), "guardadas": [{**{x: g.get(x) for x in ("id", "n", "titulo", "email", "largura", "criado", "estado", "quem")}, "tem": tem_guardada(g)} for g in GUARDADAS["lista"]], "sem_guardadas": GUARDADAS["velho"], "livre": livre, "guardar_dias": CF.get("guardar_dias", 30), "sem_pasta": SEM_PASTA, "depois": [*(CF.get("depois") or {})], "pasta_depois": (CF.get("depois") or {}).get("pasta"), "pasta": PASTA, "windows": os.name == "nt"}
 CAMPOS = {"conta": ("email",), "email": ("servidor", "porta", "usuario", "remetente", "responder", "avisar", "capturas"), "": ("amostras", "clarear", "placa", "largura_maxima", "guardar_dias", "garantir_contratada", "atualizar_sozinho", "intervalo_atualizacao", "enviar_primeiras", "galeria_celular", "galeria_dias", "retransmitir_voz")}
 def mostrar_config():
     r = {"conta": {k: CF["conta"].get(k, "") for k in CAMPOS["conta"]}, "email": {k: CF["email"].get(k, "") for k in CAMPOS["email"]}, **{k: CF.get(k, {"guardar_dias": 30, "largura_maxima": 3840, "placa": "auto", "garantir_contratada": True, "atualizar_sozinho": False, "intervalo_atualizacao": 0, "enviar_primeiras": 3, "galeria_celular": True, "galeria_dias": 30, "retransmitir_voz": True}.get(k, 0)) for k in CAMPOS[""]}}
@@ -1341,6 +1412,17 @@ def agir(m):
             if q: q.kill()
             anotar("aviso", "Atualizar agora: parando a imagem em cálculo")
         if not AGORA: threading.Thread(target=tentar_atualizar, daemon=True).start()
+    elif a == "guardar":  # guardar ou deixar de guardar: m["itens"] = [[pedido, imagem], ...]
+        l = []
+        for x, k in (m.get("itens") or [])[:300]:
+            if not re.fullmatch(r"[0-9a-f]{32}", str(x)) or not 1 <= int(k) <= 24: raise ValueError("imagem inválida")
+            f = ficha(x); l.append({"id": x, "n": int(k), **({y: str(f[y]) for y in ("titulo", "email", "criado") if f.get(y)}), **({"largura": str(int(f.get("feita") or f["largura"]))} if f.get("feita") or f.get("largura") else {})})
+        try: ler_guardadas(nuvem().rpc("guardar_imagens", p_itens=l, p_guardar=bool(m.get("sim"))))
+        except RuntimeError as e: raise ValueError("Falta aplicar a atualização base_28 no Supabase." if "PGRST202" in str(e) or "Could not find" in str(e) else re.sub(r"^\d{3}: ", "", str(e))) from None
+        ACORDA_G.set()
+    elif a == "abrir_guardadas":
+        d = os.path.join(PASTA, GUARDAR); os.makedirs(d, exist_ok=True)
+        if os.name == "nt": os.startfile(d)
     elif a == "abrir_pasta":
         d = pasta(id_) if id_ else PASTA
         if os.name == "nt" and os.path.isdir(d): os.startfile(d)
@@ -1360,6 +1442,14 @@ class Pagina(BaseHTTPRequestHandler):
         c = s.path.split("?")[0]; m = re.fullmatch(r"/img/([0-9a-f]{32})/((?:previa|imagem|mini)-\d{1,2}\.jpg)", c)
         if c == "/": return s.mandar(open(os.path.join(AQUI, "painel.html"), encoding="utf-8").read().replace("%CHAVE%", CHAVE).encode(), "text/html")
         if c == "/quem": return s.mandar({"central": True})
+        mg = re.fullmatch(r"/img/g/([0-9a-f]{32})/(previa|imagem|mini)-(\d{1,2})\.jpg", c)  # da pasta de imagens guardadas
+        if mg:
+            g = next((g for g in GUARDADAS["lista"] if g["id"] == mg[1] and g["n"] == int(mg[3])), None); a = arquivos_guardados(g) if g else {}
+            for x in {"previa": ["antes"], "imagem": ["imagem"], "mini": ["mini", "imagem"]}[mg[2]]:
+                try: b = open(a[x], "rb").read()
+                except (OSError, KeyError): continue
+                if jpeg_inteiro(b): return s.mandar(b, "image/jpeg", guarda=True)
+            return s.mandar({"erro": "o arquivo não está na pasta de imagens guardadas"}, cod=404)
         if s.headers.get("X-Central") != CHAVE and not m: return s.mandar({"erro": "recarregue a página"}, cod=403)
         if m:
             # todas as cópias, de todos os computadores; as de antes não têm miniatura; as prévias da fila estão só neste computador
@@ -1422,7 +1512,7 @@ def painel():
         diga("A Central de imagens já está aberta."); abrir_janela(); sys.stdout.flush(); os._exit(3)
     ler_historico(); anotar("ligou", "Central de imagens ligada")
     if os.path.exists(PAUSA_GUARDADA): PAUSA.set(); sem_pausa_guardada(); anotar("aviso", "Continua pausada, como estava antes de se atualizar")
-    threading.Thread(target=v.serve_forever, daemon=True).start(); threading.Thread(target=olhar_fila, daemon=True).start(); threading.Thread(target=galeria_nuvem, daemon=True).start(); threading.Thread(target=procurar_versao, daemon=True).start(); diga(f"Painel em http://127.0.0.1:{PORTA}. Feche esta janela para desligar."); abrir_janela(); trabalhar()
+    threading.Thread(target=v.serve_forever, daemon=True).start(); threading.Thread(target=olhar_fila, daemon=True).start(); threading.Thread(target=galeria_nuvem, daemon=True).start(); threading.Thread(target=laco_guardadas, daemon=True).start(); threading.Thread(target=procurar_versao, daemon=True).start(); diga(f"Painel em http://127.0.0.1:{PORTA}. Feche esta janela para desligar."); abrir_janela(); trabalhar()
 
 def principal():
     if "--teste" in args:
@@ -1431,7 +1521,7 @@ def principal():
         if any(v != "ok" for v in r.values()): sys.exit(1)
         return
     if PAINEL: return painel()
-    ler_historico(); diga("Esperando pedidos. Ctrl+C encerra."); trabalhar()
+    ler_historico(); threading.Thread(target=laco_guardadas, daemon=True).start(); diga("Esperando pedidos. Ctrl+C encerra."); trabalhar()
 if __name__ == "__main__":
     try: principal()
     except KeyboardInterrupt: pass

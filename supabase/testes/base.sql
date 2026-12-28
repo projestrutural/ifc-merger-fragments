@@ -413,6 +413,20 @@ select teste.ok((public.premium_contas()->>'pode_editar')::boolean and public.pr
 select teste.ok(public.premium_historico('outra@e')->0->>'computador' = 'dashboard · ana', 'o histórico diz quem mudou pela dashboard'); select public.premium_alterar('outra@e', '{"dias_link": null}');
 reset role; update merger.equipe set premium = false; set role authenticated;
 select teste.sou('conta@e'); select teste.nega('select public.premium_historico()', 'PT403', 'conta comum não vê o histórico'); select teste.sou('pc@e');
+-- base_28: imagens guardadas
+reset role; insert into merger.pedidos (id, uid, email, titulo, vistas, tamanho, estado) select repeat('9', 32), id, email, 'Guardar', 2, 1, 'pronto' from auth.users where email = 'conta@e'; set role authenticated;
+select teste.sou('conta@e'); select teste.nega('select public.imagens_guardadas()', 'PT403', 'conta comum não vê as imagens guardadas'); select teste.nega(format('select public.guardar_imagens(%L, true)', jsonb_build_array(jsonb_build_object('id', repeat('9', 32), 'n', 1))), 'PT403', 'nem guarda'); select teste.nega('select * from merger.guardadas', '42501', 'nem lê a tabela');
+do $$ declare a jsonb := jsonb_build_array(jsonb_build_object('id', repeat('9', 32), 'n', 1), jsonb_build_object('id', repeat('9', 32), 'n', 2)); r jsonb; v text := repeat('8', 32); begin
+  perform teste.sou('ana@e'); r := public.guardar_imagens(a, true); perform teste.ok(jsonb_array_length(r) = 2 and r->0->>'estado' = 'pedida' and r->0->>'titulo' = 'Guardar' and r->0->>'quem' = 'ana', 'a equipe pede para guardar pela dashboard');
+  perform teste.nega(format('select public.guardar_imagens(%L, true)', jsonb_build_array(jsonb_build_object('id', repeat('9', 32), 'n', 3))), 'PT400', 'imagem que o pedido não tem'); perform teste.nega(format('select public.guardar_imagens(%L, true)', jsonb_build_array(jsonb_build_object('id', v, 'n', 1, 'titulo', 'x'))), 'PT404', 'pedido que saiu do banco, só pela Central');
+  perform teste.nega(format('select public.pegar_guardada(%L, 1)', repeat('9', 32)), 'PT403', 'a equipe não faz o papel da Central');
+  perform teste.sou('pc@e'); perform teste.ok(not public.concluir_guardada(repeat('9', 32), 1, 'guardada'), 'não conclui sem pegar'); perform teste.ok(public.pegar_guardada(repeat('9', 32), 1) and public.concluir_guardada(repeat('9', 32), 1, 'guardada') and not public.pegar_guardada(repeat('9', 32), 1), 'a Central pega, copia e conclui');
+  r := public.guardar_imagens(jsonb_build_array(jsonb_build_object('id', v, 'n', 5, 'titulo', 'Antigo', 'email', 'x@e', 'largura', 1707, 'criado', 1766000000.5)), true); perform teste.ok(exists (select 1 from jsonb_array_elements(r) g where g->>'titulo' = 'Antigo' and g->>'largura' = '1707' and g->>'criado' like '2025-12-%'), 'a Central guarda um pedido antigo com os dados da ficha');
+  perform teste.sou('ana@e'); r := public.guardar_imagens(a, false); perform teste.ok((select count(*) from jsonb_array_elements(r) g where g->>'estado' = 'tirar') = 2, 'deixar de guardar');
+  perform teste.sou('pc@e'); perform teste.ok(public.pegar_guardada(repeat('9', 32), 1), 'a Central pega para apagar'); perform teste.sou('ana@e'); perform public.guardar_imagens(a, true); perform teste.sou('pc@e');
+  perform teste.ok(not public.concluir_guardada(repeat('9', 32), 1, 'tirada') and (select g->>'estado' from jsonb_array_elements(public.imagens_guardadas()) g where g->>'id' = repeat('9', 32) and g->>'n' = '1') = 'pedida', 'guardou de novo no meio: volta a ser copiada');
+  perform public.guardar_imagens(a, false); perform teste.ok(public.pegar_guardada(repeat('9', 32), 2) and public.concluir_guardada(repeat('9', 32), 2, 'tirada'), 'a Central apaga'); perform teste.ok(jsonb_array_length(public.imagens_guardadas()) = 2, 'apagada, sai da lista'); end $$;
+reset role; delete from merger.guardadas; delete from merger.pedidos where id = repeat('9', 32); set role authenticated;
 -- ponte de voz (base_26)
 reset role; update merger.links set pronto = true where titulo = 'Validade'; set role authenticated;
 do $$ declare c text; r text; j jsonb; begin
