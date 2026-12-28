@@ -3,7 +3,7 @@ import { EMPTY_FILTERS } from "../lib/ifc-categories";
 import { leanOf } from "../lib/lean";
 import { sha256Of } from "../lib/sha256";
 import { viewKeys } from "../lib/sketch";
-import type { SharePack, Sharing } from "../lib/tour-link";
+import type { SharePack, ShareRoom, Sharing } from "../lib/tour-link";
 import { api, uploadFile, type FileRef, type ServerInfo } from "./api";
 import { NO_LINKS, noLinksLeft } from "./context";
 import { linkUrl, ownLinks, saveOwnLinks, type OwnLink } from "./ShareDialog";
@@ -46,6 +46,14 @@ export async function answerShare(g: { info: () => ServerInfo | null; enter: () 
     if (noLinksLeft(g.info())) { back({ erro: NO_LINKS }); return; }
     back({ etapa: "Preparando…" }); const l = await g.make((etapa) => back({ etapa })); back({ feito: { link: linkUrl(l.code, g.info()!, l.tour), vale: l.expires } });
   } catch (e) { back({ erro: e instanceof Error ? e.message : "Falha ao criar o link." }); }
+}
+/** The tour asked for the access code of a presentation of its link. */
+export async function answerRoom(link: string, g: { info: () => ServerInfo | null; enter: () => Promise<boolean>; start: (code: string) => Promise<ShareRoom> }, back: (x: ShareRoom | null) => void) {
+  try {
+    const code = new URL(link).searchParams.get("v"); if (!code) throw new Error("Este link não tem apresentação.");
+    if (!g.info()?.email) { back({ etapa: "Entre na sua conta…" }); if (!await g.enter()) { back(null); return; } }
+    back({ etapa: "Gerando o código…" }); back(await g.start(code));
+  } catch (e) { back({ erro: e instanceof Error ? e.message : "Não foi possível gerar o código." }); }
 }
 export async function dropLink(l: OwnLink) {
   try { await api(`links/${l.code}/apagar`, { apagar: l.del }); } catch (e) { if ((e as { status?: number }).status !== 404) throw e; } // already gone

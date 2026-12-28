@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { FromVisit, SharePack, ToVisit } from "./lib/tour-link";
 import { ServerProvider, useServer } from "./server/context";
-import { answerShare, dropLink, linkOfTour } from "./server/make-link";
-import ShareDialog from "./server/ShareDialog";
+import { answerRoom, answerShare, dropLink, linkOfTour } from "./server/make-link";
+import ShareDialog, { keepPin } from "./server/ShareDialog";
+import { findLive, newSession, storeLive, type LiveSession } from "./server/useShare";
 import { answerBus, type BusGate } from "./server/bus";
 import { usePhotos } from "./server/usePhotos";
 import { answerPhotos } from "./server/useTour";
@@ -15,9 +16,14 @@ document.documentElement.dataset.theme = new URLSearchParams(location.search).ge
 type Say<T> = T extends unknown ? Omit<T, "ifcTour"> : never;
 const post = (m: Say<ToVisit>) => window.parent.postMessage({ ifcTour: 1, ...m }, location.origin);
 
+/** This page has no scene to conduct: the presentation is made here, kept for this tab and goes on where the link opens. */
+async function startHere(team: ReturnType<typeof useServer>["team"], code: string) {
+  let s = findLive((x) => x.code === code && !!x.pin); if (!s) { s = { code, ...await team<Omit<LiveSession, "code" | "sessao">>(`links/${code}/apresentar`, {}), sessao: newSession() }; storeLive(s); keepPin(code, s.pin, s.expira); }
+  const u = new URL(".", document.baseURI); u.searchParams.set("v", code); u.searchParams.set("tour", "1"); return { codigo: s.pin, vale: s.expira, ir: u.href };
+}
 function Account() {
   const { info, ready, open, signIn, leave, team, account, refresh } = useServer(), [pack, setPack] = useState<SharePack | null>(null), photos = usePhotos(null, null, () => undefined), user = photos.user();
-  const tell = () => { if (ready && info) { post({ t: "conta", email: info.email ?? null, aberta: open || !!pack }); post({ t: "compartilhar", mostra: true, cria: true, dias: info.diasLink }); } }; // without a server there is no account to offer
+  const tell = () => { if (ready && info) { post({ t: "conta", email: info.email ?? null, aberta: open || !!pack }); post({ t: "compartilhar", mostra: true, cria: true, apresenta: true, dias: info.diasLink }); } }; // without a server there is no account to offer
   const now = useRef(info); now.current = info; const bus: BusGate = { user: () => now.current?.email ?? null, presents: () => false, enter: account }, cur = useRef({ photos, signIn, leave, tell, bus, account, team, refresh }); cur.current = { photos, signIn, leave, tell, bus, account, team, refresh };
   useEffect(() => {
     if (!ready || !info) return; tell();
@@ -28,7 +34,7 @@ function Account() {
     const hear = (e: MessageEvent) => {
       const m = e.data as FromVisit, c = cur.current; if (window.parent === window || e.source !== window.parent || e.origin !== location.origin || m?.ifcTour !== 1) return;
       if (m.t === "conta") { if (m.passo === "entrar") c.signIn(); else void c.leave(); }
-      else if (m.t === "compartilhar") { const p = m.pacote; if (m.passo === "abrir") setPack(p ?? null); else if (m.passo === "criar" && p) void answerShare({ info: () => now.current, enter: c.account, make: (step) => linkOfTour(cur.current.team, p, step, false) }, (x) => post({ t: "compartilhar", ...x })).then(() => cur.current.refresh()); else c.tell(); }
+      else if (m.t === "compartilhar") { const p = m.passo === "apresentar" ? undefined : m.pacote; if (m.passo === "abrir") setPack(p ?? null); else if (m.passo === "criar" && p) void answerShare({ info: () => now.current, enter: c.account, make: (step) => linkOfTour(cur.current.team, p, step, false) }, (x) => post({ t: "compartilhar", ...x })).then(() => cur.current.refresh()); else if (m.passo === "apresentar") void answerRoom(m.link, { info: () => now.current, enter: c.account, start: (code) => startHere(cur.current.team, code) }, (sala) => post({ t: "compartilhar", sala })); else c.tell(); }
       else if (m.t === "onibus") { if (now.current) void answerBus(c.bus, m, (x) => post({ t: "onibus", ...x })); }
       else if (m.t === "imagens") { if (m.passo === "ver") c.tell(); void answerPhotos(c.photos, m, (x) => post({ t: "imagens", ...x }), () => undefined, () => undefined); }
     };

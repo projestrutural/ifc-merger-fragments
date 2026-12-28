@@ -294,4 +294,4 @@ export function useShare(a: Args) {
   return { info: srv.info, code, direct, leaveTour, opening, openErr, arriving, fileLink, createFileLink, fetchFileLink, liveRunning, live, setLive, rev, create, remove, start, join, endLive, left, stepOut, rejoin, forget: () => setLeft(null), ensureIfc, leaveShare, camera, parts, applyLive, pending, loading, sendModel, selOf, modelIdOf };
 }
 export type Share = ReturnType<typeof useShare>;
-const newSession = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+export const newSession = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");

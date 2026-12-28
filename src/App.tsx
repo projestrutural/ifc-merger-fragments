@@ -6,8 +6,8 @@ import ProjectsDialog from "./ProjectsDialog";
 import { useExport } from "./useExport";
 import { sha256Of } from "./lib/sha256";
 import { findLive, useShare } from "./server/useShare";
-import { answerShare } from "./server/make-link";
-import ShareDialog, { linkUrl } from "./server/ShareDialog";
+import { answerRoom, answerShare } from "./server/make-link";
+import ShareDialog, { ownLinks, linkUrl } from "./server/ShareDialog";
 import { PALETTE } from "./server/make-link";
 import ToolIcon from "./ToolIcon";
 import SendLinkDialog, { ArrivingScreen, FileLinkScreen } from "./server/SendLinkDialog";
@@ -684,7 +684,8 @@ export default function App() {
     textures: texShare, showTextures: (t) => showTextures(t, say), floor: floorPart, showFloor, tour: tourRef });
   const unreal = useUnreal(), photos = usePhotos(share.code ?? share.live?.code, share.live, say);
   const mailNow = useRef<string | null>(null); mailNow.current = srvInfo?.email ?? null; const infoNow = useRef(srvInfo); infoNow.current = srvInfo;
-  const tour = useTour({ modelsRef, site: geoS.tourSite, title: project.title, url: share.info?.tourUrl, project: project.id, sketches, ensureIfc: share.ensureIfc, closed: share.leaveTour, unreal, photos, bus: { user: () => mailNow.current, presents: () => !!share.live?.dono, enter: server.account }, share: { on: !!share.info, link: share.info && share.code ? linkUrl(share.code, share.info, true) : undefined, dias: srvInfo?.diasLink, open: () => setShareOpen(true), make: (back) => answerShare({ info: () => infoNow.current, enter: server.account, make: async (step) => (await share.create(step, false, project.id)).link }, back).then(() => server.refresh()) }, say }); tourRef.current = tour;
+  const tour = useTour({ modelsRef, site: geoS.tourSite, title: project.title, url: share.info?.tourUrl, project: project.id, sketches, ensureIfc: share.ensureIfc, closed: share.leaveTour, unreal, photos, bus: { user: () => mailNow.current, presents: () => !!share.live?.dono, enter: server.account }, share: { on: !!share.info, link: share.info && (share.code ?? share.live?.code) ? linkUrl((share.code ?? share.live!.code)!, share.info, true) : undefined, presents: !share.live && (!share.code || !!share.info?.equipe || ownLinks().some((l) => l.code === share.code)), room: share.live?.dono && share.live.pin ? { codigo: share.live.pin, vale: share.live.expira } : undefined,
+    present: (link, back) => answerRoom(link, { info: () => infoNow.current, enter: server.account, start: async (code) => { const s = await share.start(code, share.code ? undefined : project.id); return { codigo: s.pin, vale: s.expira }; } }, back), dias: srvInfo?.diasLink, open: () => setShareOpen(true), make: (back) => answerShare({ info: () => infoNow.current, enter: server.account, make: async (step) => (await share.create(step, false, project.id)).link }, back).then(() => server.refresh()) }, say }); tourRef.current = tour;
   const views = useViews({ viewer, modelsRef, patch, sketches, setSketches, section, setSection, applyFilters, setOpacity, setGhost, say, guest: inShare.current, loaded: !share.opening && !share.direct && !tour.run && models.length > 0, ready: async () => { if (exp.view === "result") exp.setView("models"); await clearPick(); } });
   viewsReset.current = views.reset;
   const saveView = () => { const id = views.save(); if (!id) return; setTool(null); setSkSel(id); setFocusComment((n) => n + 1); say("🔖 Vista salva. Dê um nome e, se quiser, um comentário.", "ok"); };
