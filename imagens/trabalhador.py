@@ -383,6 +383,7 @@ class Nuvem:
         r = s.pedir("POST", "/auth/v1/token?grant_type=password", {"email": CF["conta"]["email"], "password": CF["conta"]["senha"]}, entra=False); s.token, s.ate = r["access_token"], time.time() + int(r.get("expires_in", 3600)) - 300
     def rpc(s, nome, **a): return s.pedir("POST", f"/rest/v1/rpc/{nome}", a)
     def baixar(s, nome): return s.pedir("GET", "/storage/v1/object/authenticated/imagens/" + urllib.parse.quote(nome), cru=True)
+    def baixar_de(s, balde, nome): return s.pedir("GET", f"/storage/v1/object/authenticated/{balde}/" + urllib.parse.quote(nome), cru=True)
     def subir(s, balde, nome, dados, tipo="image/jpeg"):
         """Guarda um arquivo no armazenamento do Supabase (troca o que houver)."""
         with s.tranca:
@@ -651,6 +652,7 @@ def faxina_local():
         except OSError: pass
     try: l = os.listdir(LOCAL)
     except OSError: return
+    if LISTA["pedidos"] is not None and PASSOU: limpar_passagem({p["id"] for p in LISTA["pedidos"] if p["estado"] in ("fila", "fazendo")})
     if LISTA["pedidos"] is not None: tirar_cenas({p["id"] for p in LISTA["pedidos"] if p["estado"] in ("fila", "fazendo")})
     vivos = None if LISTA["pedidos"] is None else {p["id"] for p in LISTA["pedidos"] if p["estado"] in ("fila", "fazendo") or p.get("meu")}
     for d in l:
@@ -793,7 +795,7 @@ def mudar_pasta(nova):
     finally: MUDANDO_G.release(); MUDANDO.release()
 # Entre as Centrais, a cena (20 a 30 MB) passa pela pasta compartilhada: quem a baixa do Supabase deixa uma cópia na sua subpasta (cena.gz) e as outras a pegam dali.
 # O cálculo usa sempre a cópia deste computador. Pasta fora do ar, ou cópia que não chega: baixa do Supabase, como antes.
-ESPERA_CENA = 300; COPIAS = {"ids": None}
+ESPERA_CENA = 300; COPIAS = {"ids": None, "falhou": 0.0}  # falhou: a última vez que a cópia não chegou; por meia hora, vai direto ao Supabase
 def outras(): return [c for c in computadores() if not c.get("eu")]
 def pasta_comum():
     """Outro computador grava nesta mesma pasta."""
@@ -828,8 +830,58 @@ def buscar_cena(p, n, esperar=0):
         if AGORA and AGORA.get("parar"): raise Cancelado()
         if ATUALIZAR.get("ja"): raise ParaAtualizar()
         time.sleep(3)
-    if esperar: anotar("aviso", "A cena não chegou pela pasta compartilhada: baixando do Supabase", p)
+    if esperar: COPIAS["falhou"] = time.time(); anotar("aviso", "A cena não chegou pela pasta compartilhada: baixando do Supabase", p)
     return n.baixar(p["arquivo"])
+# A pasta compartilhada fora do ar (ou o Google Drive sem sincronizar): as imagens de quem ajudou passam pelo Supabase até ela voltar, e saem de lá assim que o dono as recebe.
+# Quem ajuda manda sozinho se a pasta caiu no computador dele; se caiu no do dono, ou se a imagem não chegou em 2 minutos, o dono a pede no aviso de andamento.
+PASSOU, TENTOU = {}, {}
+def na_passagem(id_, k): return [f"passagem/{id_}/{x}-{k}.jpg" for x in ("limpa", "mini", "imagem")]
+def passar(n, id_, k):
+    """Manda a imagem k, deste computador, para o Supabase. Devolve o tamanho dela, ou None se não está aqui."""
+    ds = [da_espera(pasta(id_)), *([] if REDE["fora"] else [pasta(id_)]), local(id_, False)]; d = next((x for x in ds if jpeg_ok(os.path.join(x, f"imagem-{k}.jpg"))), None)
+    if not d: return None
+    PASSOU[(id_, k)] = time.time()
+    try:
+        for nome in na_passagem(id_, k):  # a imagem por último: com ela, está completa
+            a = os.path.join(d, os.path.basename(nome))
+            if os.path.exists(a):
+                with open(a, "rb") as f: b = f.read()
+                n.subir("galeria", nome, b)
+    except Exception: PASSOU.pop((id_, k), None); raise
+    diga(f"  Imagem {k} do pedido {id_[:6]} enviada ao dono pelo Supabase: a pasta compartilhada não respondeu"); return len(b)
+def atender_pede():
+    """O dono de um pedido não recebeu, pela pasta, imagens que este computador calculou."""
+    for c in outras():
+        q = (c.get("andamento") or {}).get("pede") or {}
+        for k in q.get("n") or []:
+            if time.time() - PASSOU.get((q.get("id"), k), 0) < 300 or not re.fullmatch(r"[0-9a-f]{32}", str(q.get("id"))): continue
+            PASSOU[(q["id"], k)] = time.time()
+            def f(id_=q["id"], k=k):
+                try:
+                    if not passar(nuvem(), id_, k): PASSOU.pop((id_, k), None)
+                except Exception as e: diga("  A imagem não foi enviada pelo Supabase:", e)
+            threading.Thread(target=f, daemon=True).start()
+def receber(n, p, k, d, tamanho):
+    """A imagem k, de quem ajudou, pelo Supabase. Falso: ainda não está lá, ou não está inteira."""
+    if time.time() < TENTOU.get((p["id"], k), 0): return False
+    TENTOU[(p["id"], k)] = time.time() + 20; l = na_passagem(p["id"], k)
+    try: b = n.baixar_de("galeria", l[2])
+    except Exception: return False
+    if not jpeg_inteiro(b) or (tamanho and len(b) != int(tamanho)): return False
+    for nome in l[:2]:
+        try: x = n.baixar_de("galeria", nome)
+        except Exception: continue  # sem a miniatura: a Central a refaz
+        if jpeg_inteiro(x): gravar(os.path.join(d, os.path.basename(nome)), x)
+    gravar(os.path.join(d, os.path.basename(l[2])), b); anotar("aviso", f"A imagem {k} veio pelo Supabase: a pasta compartilhada não a entregou", p)
+    try: n.apagar_de("galeria", l)
+    except Exception as e: diga("  A cópia de passagem não foi apagada agora:", e); PASSOU[(p["id"], k)] = time.time()
+    return True
+def limpar_passagem(ativos):
+    for id_ in {i for i, _ in list(PASSOU) if i not in ativos}:
+        ks = [k for i, k in list(PASSOU) if i == id_]
+        try: nuvem().apagar_de("galeria", [x for k in ks for x in na_passagem(id_, k)])
+        except Exception as e: diga("  As cópias de passagem não foram apagadas agora:", e); return
+        for k in ks: PASSOU.pop((id_, k), None)
 def dividir_cena(id_):
     """Deixa a cena na pasta compartilhada, sem atrasar o cálculo."""
     if REDE["fora"] or not outras() or id_ in COPIANDO: return
@@ -1100,8 +1152,11 @@ def esperar_ajuda(p, n, cena, d, largura):
                     if os.path.exists(o):
                         with open(o, "rb") as h: gravar(os.path.join(d, x), h.read())
         parcial(p)
-        if not faltam: return
+        if not faltam: AGORA.pop("pede", None); return
         t = ficha(p["id"]).get("tempos") or {}; AGORA["tempos"].update({k: v for k, v in t.items() if int(k) in tem and k not in AGORA["tempos"]})
+        dela = [k for k in faltam if partes.get(k) and not partes[k]["eu"] and partes[k]["estado"] == "pronta"]; ha = lambda k: partes[k].get("pronta_ha") or 0
+        AGORA["pede"] = [k for k in dela if REDE["fora"] or ha(k) > 120]  # vai no aviso de andamento
+        if [k for k in dela if (REDE["fora"] or ha(k) > 30) and receber(n, p, k, d, partes[k].get("tamanho"))]: continue
         assumir = []
         for k in faltam:
             x = partes.get(k)
@@ -1148,7 +1203,7 @@ def ajudar(n):
         return "fim"  # do fim para o começo: as de antes são do dono
     def pronta(k):
         minhas[k] = True; a = os.path.join(pasta(p["id"]), f"imagem-{k}.jpg")
-        if onde(a) != a: threading.Thread(target=avisar_depois, args=(n, p, k, a), daemon=True).start(); return  # está na reserva: o dono só é avisado quando ela chegar à pasta
+        if onde(a) != a: threading.Thread(target=avisar_depois, args=(n, p, k, a, any(c.get("nome") == p.get("dono") and (c.get("andamento") or {}).get("passa") for c in outras())), daemon=True).start(); return  # está na reserva: vai pelo Supabase; sem isso, o dono só é avisado quando ela chegar à pasta
         t = os.path.getsize(a)
         for v in range(5):
             try: n.rpc("terminar_vista", p_id=p["id"], p_n=k, p_ok=True, p_tamanho=t); return
@@ -1156,7 +1211,7 @@ def ajudar(n):
         minhas[k] = False  # sem aviso, ela volta para o dono no fim
     try:
         dono = any(c.get("nome") == p.get("dono") and (c.get("andamento") or {}).get("cena") for c in outras())
-        cena = baixar_cena(p, n, ESPERA_CENA if dono and pasta_comum() else 0); AGORA["etapa"] = "montando"
+        cena = baixar_cena(p, n, ESPERA_CENA if dono and pasta_comum() and time.time() - COPIAS["falhou"] > 1800 else 0); AGORA["etapa"] = "montando"
         amb = {"IMAGENS_ORDEM": "desc", **({"IMAGENS_AMOSTRAS": str(int(qual[0]))} if len(qual) > 0 else {}), **({"IMAGENS_LIMIAR": str(float(qual[1]))} if len(qual) > 1 else {})}
         renderizar(p, cena, pasta(p["id"]), largura_de(p), list(range(k0, 0, -1)), perguntar=pergunta, pronta=pronta, ambiente=amb)
         anotar("aviso", f"Ajuda terminada: {sum(minhas.values())} imagem(ns) para o pedido de {p.get('dono') or 'outro computador'}", p)
@@ -1177,13 +1232,19 @@ def guardar_cena(id_, acabou):
     if acabou or not os.path.exists(os.path.join(d, "cena.gz")): shutil.rmtree(d, ignore_errors=True); return
     for x in os.listdir(d):
         a = os.path.join(d, x)
-        if re.fullmatch(r"cena\.gz|vistas\.json|previa-\d{1,2}\.jpg|legenda-\d{1,2}\.png", x): continue
+        if re.fullmatch(r"cena\.gz|vistas\.json|(previa|imagem|limpa|mini)-\d{1,2}\.jpg|legenda-\d{1,2}\.png", x): continue
         try: shutil.rmtree(a, ignore_errors=True) if os.path.isdir(a) else os.remove(a)
         except OSError: pass
     try: gravar(os.path.join(d, "ajudou"), b"")
     except OSError: pass
-def avisar_depois(n, p, k, a):
-    """A imagem feita para ajudar ficou na reserva, com a pasta fora do ar: avisa o dono do pedido quando ela chegar lá."""
+def avisar_depois(n, p, k, a, passa=False):
+    """A imagem feita para ajudar ficou na reserva, com a pasta fora do ar: manda pelo Supabase, se o dono sabe receber, ou avisa o dono quando ela chegar à pasta."""
+    for v in range(4 if passa else 0):
+        try:
+            t = passar(n, p["id"], k)
+            if t: n.rpc("terminar_vista", p_id=p["id"], p_n=k, p_ok=True, p_tamanho=t); return
+            break
+        except Exception as e: diga("  A imagem não foi enviada pelo Supabase:", e); time.sleep(5 * (v + 1))
     fim = time.time() + 3 * 3600
     while time.time() < fim:
         time.sleep(5)
@@ -1301,8 +1362,9 @@ def olhar_fila():
             LISTA.update(visto=time.time(), erro="")
 COMPS = {"lista": [], "visto": 0.0, "velho": False, "dupla": 0.0}
 def meu_andamento():
-    a = atual(contas(time.time() - 30 * 86400)["media"]); r = {"maquina": MAQ, "etapa": "livre", "pausa": PAUSA.is_set(), "placa": PLACA[:80], "versao": VERSAO, "versao_data": data_da_minha()[:40], "ajuda": True, "cena": True, "voz": {"serve": VOZ["serve"] and CF.get("retransmitir_voz", True) is not False}}  # ajuda: este aceita ajuda (base_16)
+    a = atual(contas(time.time() - 30 * 86400)["media"]); r = {"maquina": MAQ, "etapa": "livre", "pausa": PAUSA.is_set(), "placa": PLACA[:80], "versao": VERSAO, "versao_data": data_da_minha()[:40], "ajuda": True, "cena": True, "passa": True, "voz": {"serve": VOZ["serve"] and CF.get("retransmitir_voz", True) is not False}}  # ajuda: este aceita ajuda (base_16)
     if a: r.update(ajudando=bool(a.get("ajuda")), dono=a.get("dono"), qualidade=a.get("qualidade"), aguarda=a.get("aguarda") if a["etapa"] == "aguardando" else None)
+    if AGORA and AGORA.get("pede"): r["pede"] = {"id": AGORA["id"], "n": AGORA["pede"][:24]}
     if a: r.update(etapa=a["etapa"], pedido=a["id"], imagem=a["imagem"], vistas=int(a["vistas"]), prontas=len(a["tempos"]), parte=round(a["parte"], 2), pct=round(a["pct"], 3), falta=round(a["falta"]) if a.get("falta") else None)
     return r
 def dizer(n):
@@ -1316,6 +1378,7 @@ def dizer(n):
     if mudou:
         FILA_MUDOU.set()
         if not AGORA: ACORDA.set()  # calculando, não: encurtaria a espera entre uma tentativa e outra
+    atender_pede()
     if r.get("voz") and VOZ["serve"] and CF.get("retransmitir_voz", True) is not False: VOZ["chamou"].set()  # base_26: alguém no Tour virtual precisa de uma ponte
     c = r.get("comando") or {}  # base_17: outra Central pediu para pausar ou continuar este computador
     if c.get("acao") == "pausar" and not PAUSA.is_set(): PAUSA.set(); anotar("aviso", f"Pausado a pedido de {c.get('de') or 'outro computador'}: o pedido em andamento termina e os outros esperam")
