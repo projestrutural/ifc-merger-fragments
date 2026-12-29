@@ -1,0 +1,74 @@
+# Publica os dois aplicativos (IFC Merger e Tour virtual) juntos no Cloudflare Pages, projeto "projestrutural".
+# Os dois precisam do mesmo endereço: dividem o armazenamento do navegador e a conta. Falta o segredo CLOUDFLARE_API_TOKEN? Não faz nada.
+name: Publicar no Cloudflare
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cloudflare
+  cancel-in-progress: true
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TEM: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+    steps:
+      - if: env.TEM != 'true'
+        run: echo "::notice::Falta o segredo CLOUDFLARE_API_TOKEN. Veja cloudflare/LEIA-ME.md."
+      - if: env.TEM == 'true'
+        uses: actions/checkout@v4
+        with:
+          path: merger
+      - if: env.TEM == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: projestrutural/ifc-visita-3d
+          path: visita
+      - if: env.TEM == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Texturas: guardadas entre uma publicação e outra (baixa só as novas).
+      - if: env.TEM == 'true'
+        uses: actions/cache@v4
+        with:
+          path: merger/public/acg
+          key: cf-acg-merger-${{ hashFiles('merger/scripts/acg-mirror.mjs') }}-${{ github.run_id }}
+          restore-keys: cf-acg-merger-${{ hashFiles('merger/scripts/acg-mirror.mjs') }}-
+      - if: env.TEM == 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            visita/public/texturas
+            visita/public/acg
+          key: cf-visita-${{ hashFiles('visita/texturas/lista.json', 'visita/scripts/texturas.mjs', 'visita/scripts/acg.mjs') }}-${{ github.run_id }}
+          restore-keys: cf-visita-${{ hashFiles('visita/texturas/lista.json', 'visita/scripts/texturas.mjs', 'visita/scripts/acg.mjs') }}-
+      - if: env.TEM == 'true'
+        working-directory: merger
+        run: npm install --no-audit --no-fund && npm run build
+      - if: env.TEM == 'true'
+        working-directory: visita
+        run: npm ci --no-audit --no-fund
+      - if: env.TEM == 'true'
+        working-directory: visita
+        continue-on-error: true
+        run: node scripts/texturas.mjs
+      - if: env.TEM == 'true'
+        working-directory: visita
+        continue-on-error: true
+        timeout-minutes: 12
+        run: node scripts/acg.mjs
+      - if: env.TEM == 'true'
+        working-directory: visita
+        run: npm run build
+      - if: env.TEM == 'true'
+        run: node merger/cloudflare/montar.mjs merger/dist visita/dist site
+      - if: env.TEM == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 2db7730b2d7c853ff36a6152b671bef6
+        run: npx --yes wrangler@4 pages deploy site --project-name projestrutural --branch main --commit-dirty=true

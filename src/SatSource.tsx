@@ -69,7 +69,7 @@ export default function SatSource({ onChange, at, cesium }: { onChange: () => vo
           <ol>
             <li>No Google Cloud Console, em <i>APIs e serviços › Biblioteca</i>, ative a <b>Map Tiles API</b> (satélite) e a <b>Places API (New)</b> (busca de endereço).</li>
             <li>O projeto da chave precisa ter <b>faturamento</b> ativo (o Google exige, mesmo dentro da cota gratuita).</li>
-            <li>Em <i>Credenciais › a sua chave</i>: se houver restrição por site, inclua <span className="mono">https://projestrutural.github.io/*</span>; se houver restrição de APIs, inclua as duas acima.</li>
+            <li>Em <i>Credenciais › a sua chave</i>: se houver restrição por site, inclua <span className="mono">{location.origin}/*</span>; se houver restrição de APIs, inclua as duas acima.</li>
           </ol>
           <button className="ghost-btn" onClick={onChange}>Tentar o Google de novo</button>
         </div>

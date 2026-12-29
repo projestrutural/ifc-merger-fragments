@@ -10,6 +10,8 @@ import { hintsOf } from "./lib/lean";
 import { defaultFilters, EMPTY_FILTERS } from "./lib/ifc-categories";
 
 const VISIT = "https://projestrutural.github.io/ifc-visita-3d/";
+/** Where both apps are at the same address, side by side: GitHub Pages, Cloudflare Pages (cloudflare/), the domain of the company, or here. */
+const SIDE_BY_SIDE = /^(projestrutural\.github\.io|([a-z0-9-]+\.)?projestrutural\.pages\.dev|app\.projestrutural\.com\.br|localhost)$/;
 
 export default function TourButton({ inside, models, site, project, projectId, sketches, say }: { /** with a server the tour opens on this screen, with link and presentation */ inside?: () => void; models: Model[]; site: () => Tour["site"]; project: string; projectId: string; sketches: Sketch[]; say: (t: string, k?: "ok" | "warn" | "err") => void }) {
   const shown = models.filter((m) => m.visible && m.frag);
@@ -18,7 +20,7 @@ export default function TourButton({ inside, models, site, project, projectId, s
     if (inside) { inside(); return; }
     const here = new URL(location.href);
     // Only on the same site can the visit read the package (a copy on this computer opens the visit empty).
-    if (here.hostname !== "projestrutural.github.io" && here.hostname !== "localhost") { window.open(VISIT, "_blank"); say("🚶 O Tour virtual só recebe os modelos quando o aplicativo está em projestrutural.github.io. Abri a visita sem modelos.", "warn"); return; }
+    if (!SIDE_BY_SIDE.test(here.hostname)) { window.open(VISIT, "_blank"); say("🚶 O Tour virtual só recebe os modelos quando o aplicativo está no site dele. Abri a visita sem modelos.", "warn"); return; }
     const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
     const base: Omit<Tour, "models" | "state"> = {
       v: TOUR_VERSION, id, made: Date.now(), title: project, back: here.href,
