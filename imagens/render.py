@@ -677,8 +677,10 @@ def plantar():
     for p in cand:
         if n >= 24 + len(do_modelo): break
         if any((Vector((p.x, p.y, b.z)) - b).length < 6 for b in perto): continue  # já há uma árvore do modelo ali
-        ok, h, nor, *_ = sc.ray_cast(dg, Vector((p.x, p.y, topo)), Vector((0, 0, -1)), distance=topo - p.z + 30)
+        ok, h, nor, _, o_, _ = sc.ray_cast(dg, Vector((p.x, p.y, topo)), Vector((0, 0, -1)), distance=topo - p.z + 30)
         if ok and (nor.z < .7 or h.z > p.z + 2.5): continue  # caiu em telhado, muro ou talude: ali não
+        terra_ = lambda x, y: (lambda q: not q[0] or "site" in q[4].name.split() or q[4].name.startswith("piso de fundo"))(sc.ray_cast(dg, Vector((x, y, topo)), Vector((0, 0, -1)), distance=topo - p.z + 30))
+        if not all(terra_(p.x + a, p.y + b) for a, b in ((0, 0), (1.5, 0), (-1.5, 0), (0, 1.5), (0, -1.5))): continue  # só na terra: a laje e os pisos do modelo ficam livres
         base = Vector((p.x, p.y, h.z if ok else p.z))
         if any((base - c).length < 7 or (lambda u, al: 0 < al < D + 3 and (u - f * al).length < al * tg * .55 + 2)(Vector((base.x, base.y, c.z)) - c, (Vector((base.x, base.y, c.z)) - c).dot(f)) for c, f, D, tg in cams): continue  # na frente do que a câmera mostra
         pôr(rng, base, rng.uniform(5.5, 9.5)); perto.append(base)
@@ -896,15 +898,15 @@ def bairro():
         ms = folhudas[int(rng.integers(0, len(folhudas)))][0] if me in copas and any(math.hypot(px - x, py - y) < 170 and z < chao + 140 for x, y, z, _ in olhos) else (me,)
         for m in ms: o = bpy.data.objects.new(m.name, m); o.location = (px, py, zp); o.rotation_euler = (0, 0, g + RUMO); o.scale = (e, e, e); col.objects.link(o)
         n[0] += 1; pecas.append((px, py))
+    def gramado(x, y):
+        ok, h, nor, _, o, _ = sc.ray_cast(dg, Vector((x, y, topo)), Vector((0, 0, -1)), distance=topo - base_mod + 80); return h.z if ok and nor.z > .8 and ("site" in o.name.split() or o.name.startswith("piso de fundo")) else None
     for lado, (p, q, r, s_) in enumerate(((a0i, a1i, b0i, b0i), (a1i, a1i, b0i, b1i), (a1i, a0i, b1i, b1i), (a0i, a0i, b1i, b0i))):  # uma fileira de árvores na borda do terreno do modelo
         c = math.hypot(q - p, s_ - r)
         for t in np.arange(6, c - 4, 9.0):
             if rng.random() > .8: continue
             nx, ny = (0, 1) if lado == 0 else (-1, 0) if lado == 1 else (0, -1) if lado == 2 else (1, 0); e = rng.uniform(.7, 1.25); px, py = mundo(p + (q - p) * t / c + nx * rng.uniform(2, 5), r + (s_ - r) * t / c + ny * rng.uniform(2, 5))
-            if livre(px, py, 2.4 * e, 6.4 * e): z = altura(px, py); pôr_peca(copas[0], px, py, (chao if z is None else z) - .05, rng.uniform(0, 6.283), e); feitas_.append((px, py))
+            if livre(px, py, 2.4 * e, 6.4 * e) and all(gramado(px + a, py + b) is not None for a, b in ((0, 0), (1.5, 0), (-1.5, 0), (0, 1.5), (0, -1.5))): z = altura(px, py); pôr_peca(copas[0], px, py, (chao if z is None else z) - .05, rng.uniform(0, 6.283), e); feitas_.append((px, py))
     # Na frente do prédio, do lado de onde se olha: árvores no gramado entre a câmera e ele, sem tapar o meio; do alto, em todo o terreno.
-    def gramado(x, y):
-        ok, h, nor, _, o, _ = sc.ray_cast(dg, Vector((x, y, topo)), Vector((0, 0, -1)), distance=topo - base_mod + 80); return h.z if ok and nor.z > .8 and ("site" in o.name.split() or o.name.startswith("piso de fundo")) else None
     ja = [p for p in list(feitas_)]; fora_ = [q for q in olhos if not q[3]]
     def plantar_na_frente(x, y, longe_=6.5):
         u, w = x * ca + y * sa, -x * sa + y * ca
