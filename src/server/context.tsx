@@ -2,7 +2,7 @@ import { showUnsent, unsentCount } from "./unsent";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import AccountUse from "./AccountUse";
 import { openShop } from "./shop";
-import { api, ApiError, findServer, type Premium, type ServerInfo } from "./api";
+import { api, ApiError, CONTACT, findServer, type Premium, type ServerInfo } from "./api";
 
 interface Ctx {
   /** null: no server behind this page (or still looking, see `ready`). */
@@ -90,7 +90,7 @@ export function ServerProvider({ children }: { children: ReactNode }) {
       {children}
       {locked && <div className="modal" style={{ zIndex: 80 }} role="dialog" aria-modal="true" aria-label="Recurso Premium"><div className="card modal-box">
         <h3>⭐ Recurso Premium</h3>
-        <p className="small">{PREMIUM[locked.r]} precisa de liberação para cada usuário.{locked.email ? <> A conta <b>{locked.email}</b> ainda não tem.</> : null}{info?.loja && locked.r !== "ifc" ? " Você pode comprar na loja." : " Peça a liberação ao administrador."}</p>
+        <p className="small">{PREMIUM[locked.r]} precisa de liberação para cada usuário.{locked.email ? <> A conta <b>{locked.email}</b> ainda não tem.</> : null}{info?.loja && locked.r !== "ifc" ? " Você pode comprar na loja." : <> Peça a liberação em <a href={`mailto:${CONTACT}`}>{CONTACT}</a>.</>}</p>
         <div className="row-btns end">{info?.loja && locked.r !== "ifc" ? <><button className="ghost-btn" onClick={() => setLocked(null)}>Agora não</button><button className="primary sm" autoFocus onClick={() => { setLocked(null); openShop(refresh); }}>🛒 Ver na loja</button></> : <button className="primary sm" autoFocus onClick={() => setLocked(null)}>Entendi</button>}</div>
       </div></div>}
       {asking && <div className="modal" style={{ zIndex: 80 }} role="dialog" aria-modal="true" aria-label="Conta">
@@ -98,7 +98,7 @@ export function ServerProvider({ children }: { children: ReactNode }) {
           <h3>{title}</h3>
           {note ? <p role="status" className="small">{note}</p>
             : mode === "entrar" ? <p className="muted small">Entre para criar links, apresentar e receber imagens fotorrealistas. Quem só recebe um link não precisa de conta.</p>
-            : mode === "criar" ? <p className="muted small">Use o seu e-mail. Cada conta começa com <b>1 link</b>; para criar mais, peça a liberação ao administrador. <a href="privacidade/index.html" target="_blank" rel="noopener">Privacidade</a></p>
+            : mode === "criar" ? <p className="muted small">Use o seu e-mail. Cada conta começa com <b>1 link</b>; para criar mais, peça a liberação em <a href={`mailto:${CONTACT}`}>{CONTACT}</a>. <a href="privacidade/index.html" target="_blank" rel="noopener">Privacidade</a></p>
             : mode === "esqueci" ? <p className="muted small">Enviamos um link para você escolher outra senha.</p> : null}
           {mode !== "nova" && <input type="email" required aria-label="E-mail" placeholder="E-mail" autoComplete="username" autoFocus={!mail} value={mail} onChange={(e) => setMail(e.target.value)} />}
           {mode !== "esqueci" && <input key={mode} type="password" aria-label="Senha" autoComplete={fresh ? "new-password" : "current-password"} placeholder={fresh ? `Senha (${MIN} caracteres ou mais)` : "Senha"} autoFocus={!!mail} value={pw} onChange={(e) => setPw(e.target.value)} />}
@@ -139,4 +139,4 @@ export function AccountButton() {
 const nomeResolucao = (w: number) => w >= 5120 ? "SUPERWIDE, 5120 × 1440" : `${({ 1138: "Muito baixa", 1422: "Baixa", 1707: "HD", 1920: "FULL HD", 2276: "FULL HD+", 2560: "QHD 2K", 3840: "4K" } as Record<number, string>)[w] ?? "Personalizada"}, ${w} × ${Math.round((w * 9) / 16)}`;
 /** The account has no links left to make. */
 export const noLinksLeft = (i: ServerInfo | null) => !!i?.email && !(i.equipe && i.limiteLinks == null) && (i.linksCriados ?? 0) >= (i.limiteLinks ?? 1);
-export const NO_LINKS = "Sua conta já criou os links permitidos. Peça ao administrador a liberação de mais links.";
+export const NO_LINKS = `Sua conta já criou os links permitidos. Peça a liberação de mais links em ${CONTACT}.`;
