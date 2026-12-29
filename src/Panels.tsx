@@ -1,7 +1,7 @@
 // Resizable Log and side panel (IFC Merger Online: the Log grows by dragging its top edge; the side panel can be
 // hidden and its width dragged). Sizes stay in this browser.
 import ToolIcon from "./ToolIcon";
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
 const Manual = lazy(() => import("./ManualPage"));
 /** Ajuda inside the app, over the 3D: the models stay loaded and "Aplicativo" closes it. */
@@ -63,25 +63,9 @@ export function SideGrip() {
   );
 }
 
-/** Tool bar. On a phone it folds into one "☰ Ferramentas" button that opens a vertical list; picking a tool
- *  folds it again so the 3D stays free (the "Cor por modelo" box keeps it open). */
-export function ToolDock({ children, onTool }: { children: ReactNode; /** any tool but the models one */ onTool: () => void }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className={`card toolbar${open ? " open" : ""}`} onClick={(e) => {
-      e.stopPropagation();
-      const b = (e.target as HTMLElement).closest("button");
-      if (b && !b.classList.contains("dock-btn") && !b.classList.contains("zen-btn")) { setOpen(false); if (!b.dataset["models"]) onTool(); }
-    }}>
-      <button className="dock-btn" aria-expanded={open} aria-label={open ? "Recolher ferramentas" : "Abrir ferramentas"} onClick={() => setOpen((o) => !o)}>{open ? "✕ Fechar" : "☰ Ferramentas"}</button>
-      {children}
-    </div>
-  );
-}
-
 /** Phone: hides the bar, panel and Log to give the whole screen to the 3D; the same button brings them back. */
 export function ZenButton() {
   const [on, setOn] = useState(false);
   useEffect(() => { document.body.classList.toggle("zen", on); }, [on]);
-  return <button className={`zen-btn ${on ? "on" : ""}`} aria-pressed={on} aria-label={on ? "Mostrar controles" : "Ampliar a vista"} title={on ? "Mostrar controles" : "Ampliar a vista"} onClick={() => setOn((v) => !v)}><ToolIcon name={on ? "reduzir" : "ampliar"} /></button>;
+  return <button className={`card zen-btn ${on ? "on" : ""}`} aria-pressed={on} aria-label={on ? "Mostrar controles" : "Ampliar a vista"} title={on ? "Mostrar controles" : "Ampliar a vista"} onClick={(e) => { e.stopPropagation(); setOn((v) => !v); }}><ToolIcon name={on ? "reduzir" : "ampliar"} /></button>;
 }

@@ -168,16 +168,16 @@ export const PART2: Chapter[] = [
     sections: [
       sec("usar-corte", "Usar a caixa de corte",
         steps(
-          "Clique em **Caixa de corte**, na barra da vista. A caixa começa envolvendo todos os modelos.",
+          "Clique em **Caixa de corte**, na aba **Visualização** da barra. A caixa começa envolvendo todos os modelos.",
           "Arraste as **bolinhas laranja** no 3D para mover cada face, ou digite os limites **mín.** e **máx.** de X, Y e Z no painel, em metros.",
-          "Clique de novo em **Caixa de corte** para desligar.",
+          "Clique em **Remover corte**, na barra, para desligar. Se mudar de aba, o corte continua ligado.",
         ),
         img("caixa-corte", "Corte horizontal: o limite máximo de Z foi abaixado para ver as fundações."),
         table(["Opção", "O que faz"], [
           ["Preencher cortes", "Fecha com uma tampa as peças cortadas, em vez de mostrá-las ocas."],
           ["Hachura", "Desenha hachura nas tampas."],
           ["Ajustar aos modelos", "Volta a caixa para o tamanho de tudo o que está visível."],
-          ["Cortar no pavimento selecionado", "Com um elemento selecionado, ajusta a altura da caixa ao pavimento dele."],
+          ["Cortar no pavimento", "Com um elemento selecionado, ajusta a altura da caixa ao pavimento dele."],
           ["Ocultar caixa", "Esconde as linhas e as bolinhas, mantendo o corte."],
         ]),
         p("O corte vale **só para a visualização**: não altera os modelos nem o arquivo gerado. O grid, os eixos e os rascunhos nunca são cortados. A caixa de corte é salva com o projeto."),
@@ -190,7 +190,7 @@ export const PART2: Chapter[] = [
     sections: [
       sec("desenhar", "Desenhar",
         steps(
-          "Clique em **Desenhar**, na barra da vista. As ferramentas aparecem no canto inferior direito.",
+          "Clique em **Desenhar**, na aba **Conferir** da barra. Os tipos de rascunho aparecem na própria barra; as cores e a lista, no canto inferior direito.",
           "Escolha a ferramenta e a cor.",
           "Clique (ou toque) nos pontos pedidos sobre o modelo. A dica abaixo das ferramentas diz o que cada uma espera.",
           "Ao terminar, clique em **Ok**.",

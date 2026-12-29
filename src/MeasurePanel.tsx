@@ -1,6 +1,7 @@
 // Measuring tool: distance between two points, distance between two planes (faces) and area/perimeter of a polygon
 // picked on the models. Clicks measure (dragging still moves the view); results stay drawn while the tool is open.
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import * as THREE from "three";
 import type { Viewer } from "./viewer";
 import { newSketchId, type P3, type Sketch } from "./lib/sketch";
@@ -31,7 +32,8 @@ function areaPerimeter(pts: THREE.Vector3[]) {
   return { area: n.length() / 2, per, normal: n.normalize() };
 }
 
-export default function MeasurePanel({ viewer, setPick, onClose, onSave }: {
+export default function MeasurePanel({ viewer, setPick, onClose, onSave, slot }: {
+  /** Row of the tool bar: the kinds of measure go there while it is open. */ slot?: HTMLElement | null;
   viewer: () => Viewer | null; setPick: (f: ((e: Click) => Promise<boolean>) | null) => void; onClose: () => void;
   /** Keeps a measure as a comment (sketch): saved with the project and exported with the comments (BCF, IFC). */ onSave: (sk: Sketch[]) => void;
 }) {
@@ -198,11 +200,12 @@ export default function MeasurePanel({ viewer, setPick, onClose, onSave }: {
     })));
     const ids = new Set(rs.map((r) => r.id)); setResults((all) => all.filter((r) => !ids.has(r.id)));
   };
+  const kinds = <div className="seg">{MODES.map((m) => <button key={m.k} className={mode === m.k ? "on" : ""} onClick={() => { setMode(m.k); setPending([]); }}>{m.label}</button>)}</div>;
   const hint = MODES.find((m) => m.k === mode)!.hint;
   return (
     <div className="card measure-panel" role="dialog" aria-label="Medir" onClick={(e) => e.stopPropagation()}>
       <div className="sel-head"><b>Medir</b><button className="icon sm" aria-label="Fechar medição" onClick={onClose}>✕</button></div>
-      <div className="seg">{MODES.map((m) => <button key={m.k} className={mode === m.k ? "on" : ""} onClick={() => { setMode(m.k); setPending([]); }}>{m.label}</button>)}</div>
+      {slot ? createPortal(kinds, slot) : kinds}
       <p className="muted small">{hint} Arrastar continua movendo a vista.</p>
       {miss && <p className="err-text small">Nenhuma face do modelo nesse ponto: clique sobre o modelo.</p>}
       {mode === "area" && pending.length > 0 && (

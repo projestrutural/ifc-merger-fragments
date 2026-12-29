@@ -9,6 +9,7 @@ import { findLive, useShare } from "./server/useShare";
 import { answerRoom, answerShare, startHere } from "./server/make-link";
 import ShareDialog, { ownLinks, linkUrl } from "./server/ShareDialog";
 import { PALETTE } from "./server/make-link";
+import { ToolBar } from "./ToolBar";
 import ToolIcon from "./ToolIcon";
 import SendLinkDialog, { ArrivingScreen, FileLinkScreen } from "./server/SendLinkDialog";
 import { AccountButton, useServer } from "./server/context";
@@ -28,7 +29,7 @@ import { useGeo } from "./useGeo";
 import ViewNotices from "./Notices";
 import { downloadBlob } from "./lib/download";
 import { sizeText, UNIT_NAME, unitDoubt, withUnit } from "./lib/unit-check";
-import { HelpOverlay, LogBox, SideGrip, ToolDock, foldSide, ZenButton } from "./Panels";
+import { HelpOverlay, LogBox, SideGrip, foldSide, ZenButton } from "./Panels";
 import GeoMenu from "./GeoMenu";
 import GeoFitPanel from "./GeoFitPanel";
 import MeasurePanel from "./MeasurePanel";
@@ -147,6 +148,15 @@ export default function App() {
     const box = viewer.current?.sectionFit();
     if (box) setSection({ box, show: true, fill: true, hatch: false });
     else say("Adicione um modelo para usar a caixa de corte.", "warn");
+  };
+  const fitSection = () => { const box = viewer.current?.sectionFit(); if (box) setSection((s) => (s ? { ...s, box: { ...box, ...(s.box.tilt ? { tilt: s.box.tilt } : {}) } } : s)); };
+  // Tool whose options are in the tool bar's row, and the place there for the controls of that tool.
+  const [use, setUse] = useState<"corte" | "mover" | "medir" | "desenhar" | null>(null), [slot, setSlot] = useState<HTMLElement | null>(null);
+  const endDraw = () => { setSkSel(null); setTool(null); setDrawOn(false); };
+  /** One tool at a time: entering one, or changing tab, puts the others away (the section box keeps cutting). */
+  const swap = (k: typeof use) => {
+    setUse(k); setMoveOn(k === "mover"); setMeasureOn(k === "medir"); if (k === "desenhar") setDrawOn(true); else endDraw();
+    geoS.setMenu(false); setGroundOpen(false); if (k !== "corte") views.setOpen(false); window.dispatchEvent(new Event("ifm-tool"));
   };
   const [project, setProject] = useState<{ id: string; title: string; created?: number; saved?: string }>({ id: newProjectId(), title: "Novo projeto" });
   const [projOpen, setProjOpen] = useState(false);
@@ -470,7 +480,7 @@ export default function App() {
     if (!moveOn) (host.current?.querySelector("canvas") as HTMLCanvasElement | null)?.style.setProperty("cursor", "");
     if (moveOn) setDrawOn(false);
   }, [moveOn]);
-  useEffect(() => { if (drawOn) setMoveOn(false); }, [drawOn]);
+  useEffect(() => { if (drawOn) { setMoveOn(false); setMeasureOn(false); setUse("desenhar"); } }, [drawOn]);
 
   const applyTint = async (on: boolean) => {
     setTint(on);
@@ -943,16 +953,14 @@ export default function App() {
           <SketchBar focusComment={focusComment} tool={tool} onTool={setTool} color={skColor} onColor={setSkColor} sketches={sketches} modelName={(k) => ownerOf(k)?.name}
             selected={skSel} onSelect={setSkSel} onUpdate={updateSketch} onDelete={deleteSketch} onFocus={focusSketch}
             onUndo={() => { setSketches((l) => l.slice(0, -1)); setSkSel(null); }} onClear={() => { setSketches([]); setSkSel(null); }}
-            onDone={() => { setSkSel(null); setTool(null); setDrawOn(false); }} pendingImage={skImage?.data ?? null} onImage={(f) => void onImage(f)} onView={setViewImg} filter={skFilter} onFilter={setSkFilter} onSaveView={models.some((m) => m.frag) ? saveView : undefined} onRenew={views.renew} />
+            slot={use === "desenhar" ? slot : null} onDone={endDraw} pendingImage={skImage?.data ?? null} onImage={(f) => void onImage(f)} onView={setViewImg} filter={skFilter} onFilter={setSkFilter} onSaveView={models.some((m) => m.frag) ? saveView : undefined} onRenew={views.renew} />
         )}
         {!drawOn && !tour.run && !share.direct && <ViewsPanel api={views} onEdit={(id) => { setDrawOn(true); setTool(null); setSkSel(id); }} />}
         <ImageViewDialog sketch={sketches.find((x) => x.id === viewImg) ?? null} onClose={() => setViewImg(null)} />
         <CommentViewCard sketch={sketches.find((x) => x.id === viewCmt) ?? null} modelName={(k) => ownerOf(k)?.name} onClose={() => setViewCmt(null)} onGo={focusSketch}
           onEdit={(id) => { setViewCmt(null); setDrawOn(true); setTool(null); setSkSel(id); setFocusComment((n) => n + 1); }} />
-        {section && !drawOn && (
-          <SectionPanel s={section} busy={capsBusy} storey={selStorey} face={secFace} onFace={setSecFace} onChange={setSection}
-            onFit={() => { const box = viewer.current?.sectionFit(); if (box) setSection((s) => (s ? { ...s, box: { ...box, ...(s.box.tilt ? { tilt: s.box.tilt } : {}) } } : s)); }}
-            onStorey={() => void cutStorey()} />
+        {section && use === "corte" && (
+          <SectionPanel s={section} busy={capsBusy} face={secFace} onFace={setSecFace} onChange={setSection} />
         )}
         {cmp.compare && cmp.cmpFocus && (
           <DiffElementCard row={cmp.cmpFocus} view={cmp.compare.focusView} onView={cmp.setFocusView}
@@ -990,27 +998,41 @@ export default function App() {
               transp={geoS.transp} onTransp={geoS.setTransp} onRecenter={() => geoS.recenter()} onFit={geoS.startFit} writeProps={geoS.writeProps} onWriteProps={geoS.setWriteProps}
               onClose={() => geoS.setMenu(false)} onKey={geoS.keyChanged} cesium={{ ...geoS, refit: geoS.refit3d }} />}
         </div>}
-        <ToolDock onTool={() => tuck(false)}>
-          <button className={exp.resultReady && exp.view === "models" ? "on" : ""} data-models="1" onClick={() => { setTab("models"); tuck(true); exp.setView("models"); }}><ToolIcon name="modelos" />Modelos</button>
-          {exp.resultReady && <button className={exp.view === "result" ? "on" : ""} aria-pressed={exp.view === "result"} onClick={() => exp.setView("result")}><ToolIcon name="resultado" />Resultado</button>}
-          <button onClick={() => viewer.current?.fit()}><ToolIcon name="enquadrar" />Enquadrar</button>
-          <button className={section ? "on" : ""} aria-pressed={!!section} onClick={toggleSection}><ToolIcon name="corte" />Caixa de corte</button>
-          <button className={moveOn ? "on" : ""} aria-pressed={moveOn} disabled={!models.length} onClick={() => { if (!moveOn && !models.some((m) => m.id === sel)) setTimeout(() => { setTab("models"); tuck(true); }); /* the model to move is chosen there */ setMoveOn((o) => !o); }} title="Arraste um modelo no 3D para reposicioná-lo"><ToolIcon name="mover" />Mover modelo</button>
-          <button className={drawOn ? "on" : ""} aria-pressed={drawOn} onClick={() => setDrawOn((d) => !d)}><ToolIcon name="desenhar" />Desenhar</button>
-          {views.list.length > 0 && <button className={views.open && !drawOn ? "on" : ""} aria-pressed={views.open && !drawOn} title="Vistas salvas: ir direto a cada uma" onClick={() => { const on = !views.open || drawOn; if (on) { setDrawOn(false); setSkSel(null); } views.setOpen(on); }}><ToolIcon name="vistas" />Vistas ({views.list.length})</button>}
-          <button className={measureOn ? "on" : ""} aria-pressed={measureOn} disabled={!models.length} onClick={() => setMeasureOn((o) => !o)}><ToolIcon name="medir" />Medir</button>
-          <TourButton inside={share.info?.tour ? tour.openMine : undefined} models={models} site={geoS.tourSite} project={project.title} projectId={project.id} sketches={sketches} say={say} />
-          <ShotsTool viewer={viewer} models={models} section={section} site={geoS.tourSite} title={project.title} project={project.id} url={share.info?.tourUrl} gate={photos} offered={!!share.info?.tour && photos.offered()} paused={!!tour.run || share.direct} say={say} />
-          <button className={geoS.menu || geoS.geo?.show ? "on" : ""} aria-pressed={geoS.menu} title="Localização da obra" onClick={() => { geoS.setMenu(!geoS.menu); setGroundOpen(false); setLookOpen(false); }}><ToolIcon name="mapa" />Mapa</button>
-          <button className={groundOpen ? "on" : ""} aria-pressed={groundOpen} title="Nível e acabamento do chão" onClick={() => { setGroundOpen((o) => !o); geoS.setMenu(false); setLookOpen(false); }}><ToolIcon name="terreno" />Terreno</button>
-          <Textures viewer={() => viewer.current} models={models} project={project.id} onShare={share.info ? setTexShare : undefined} />
-          <ClashTool viewer={() => viewer.current} models={models} tint={tint} say={say} onSave={(l) => setSketches((x) => [...x, ...l])} />
-          <label className="check"><input type="checkbox" checked={tint} onChange={() => void applyTint(!tint)} /><ToolIcon name="cor" />Cor por modelo</label>
-          {share.info && !share.code && <button disabled={!models.length} title="Criar um link para mostrar os modelos" onClick={() => setShareOpen(true)}><ToolIcon name="compartilhar" />Compartilhar</button>}
-          <ZenButton />
-        </ToolDock>
+        <ZenButton />
+        <ToolBar slot={setSlot} onTool={() => tuck(false)} leave={() => swap(null)}
+          use={use === "corte" && section ? { tab: "ver", name: "Caixa de corte", icon: "corte", stop: () => { setSection(null); setUse(null); }, stopName: "Remover corte", node: <>
+              <button onClick={fitSection}>Ajustar aos modelos</button>
+              <button disabled={!selStorey} title={selStorey ? `Pavimento: ${selStorey}` : "Selecione um elemento"} onClick={() => void cutStorey()}>Cortar no pavimento</button>
+              <button aria-pressed={section.show} className={section.show ? "on" : ""} onClick={() => setSection((s) => (s ? { ...s, show: !s.show } : s))}>Mostrar caixa</button></> }
+            : use === "mover" && moveOn ? { tab: "montar", name: "Mover modelo", icon: "mover", stop: () => swap(null) }
+            : use === "medir" && measureOn ? { tab: "conferir", name: "Medir", icon: "medir", stop: () => swap(null) }
+            : use === "desenhar" && drawOn ? { tab: "conferir", name: "Desenhar", icon: "desenhar", stop: () => swap(null) } : null}
+          tabs={[
+            { id: "ver", name: "Visualização", icon: "olho", live: !!section || (views.open && !drawOn), node: <>
+              {exp.resultReady && <button data-keep="" className={exp.view === "result" ? "on" : ""} aria-pressed={exp.view === "result"} title={exp.view === "result" ? "Voltar a ver os modelos" : "Ver o arquivo já unido"} onClick={() => exp.setView(exp.view === "result" ? "models" : "result")}><ToolIcon name="resultado" />Resultado</button>}
+              <button onClick={() => viewer.current?.fit()}><ToolIcon name="enquadrar" />Enquadrar</button>
+              <button data-keep="" className={tint ? "on" : ""} aria-pressed={tint} title="Cada modelo com uma cor; desligada, as cores do próprio arquivo" onClick={() => void applyTint(!tint)}><ToolIcon name="cor" />Cor por modelo</button>
+              <button className={section ? "on" : ""} aria-pressed={!!section} onClick={() => { if (!section) toggleSection(); swap("corte"); }}><ToolIcon name="corte" />Caixa de corte</button>
+              {views.list.length > 0 && <button className={views.open && !drawOn ? "on" : ""} aria-pressed={views.open && !drawOn} title="Vistas salvas: ir direto a cada uma" onClick={() => { const on = !views.open || drawOn; swap(null); views.setOpen(on); }}><ToolIcon name="vistas" />Vistas ({views.list.length})</button>}
+              <button data-keep="" className={floor.show ? "on" : ""} aria-pressed={floor.show} title="Mostrar ou esconder o chão" onClick={() => setFloor((f) => ({ ...f, show: !f.show }))}><ToolIcon name="chao" />Chão</button>
+              <button data-keep="" className={grid ? "on" : ""} aria-pressed={grid} title="Mostrar ou esconder o grid" onClick={() => setGrid(!grid)}><ToolIcon name="grid" />Grid</button></> },
+            { id: "montar", name: "Montar", icon: "mover", live: moveOn || geoS.menu || groundOpen, node: <>
+              <button data-keep="" onClick={() => { setTab("models"); tuck(true); exp.setView("models"); }}><ToolIcon name="modelos" />Modelos</button>
+              <button className={moveOn ? "on" : ""} aria-pressed={moveOn} disabled={!models.length} onClick={() => { if (!moveOn && !models.some((m) => m.id === sel)) setTimeout(() => { setTab("models"); tuck(true); }); /* the model to move is chosen there */ swap("mover"); }} title="Arraste um modelo no 3D para reposicioná-lo"><ToolIcon name="mover" />Mover modelo</button>
+              <button className={geoS.menu || geoS.geo?.show ? "on" : ""} aria-pressed={geoS.menu} title="Localização da obra" onClick={() => { swap(null); geoS.setMenu(!geoS.menu); setGroundOpen(false); setLookOpen(false); }}><ToolIcon name="mapa" />Mapa</button>
+              <button className={groundOpen ? "on" : ""} aria-pressed={groundOpen} title="Nível e acabamento do chão" onClick={() => { swap(null); setGroundOpen(!groundOpen); geoS.setMenu(false); setLookOpen(false); }}><ToolIcon name="terreno" />Terreno</button></> },
+            { id: "conferir", name: "Conferir", icon: "medir", live: measureOn || drawOn, node: <>
+              <button className={measureOn ? "on" : ""} aria-pressed={measureOn} disabled={!models.length} onClick={() => swap("medir")}><ToolIcon name="medir" />Medir</button>
+              <ClashTool onOpen={() => swap(null)} viewer={() => viewer.current} models={models} tint={tint} say={say} onSave={(l) => setSketches((x) => [...x, ...l])} />
+              <button className={drawOn ? "on" : ""} aria-pressed={drawOn} onClick={() => swap("desenhar")}><ToolIcon name="desenhar" />Desenhar</button></> },
+            { id: "apresentar", name: "Apresentar", icon: "tour", node: <>
+              <TourButton inside={share.info?.tour ? tour.openMine : undefined} models={models} site={geoS.tourSite} project={project.title} projectId={project.id} sketches={sketches} say={say} />
+              <ShotsTool onOpen={() => swap(null)} viewer={viewer} models={models} section={section} site={geoS.tourSite} title={project.title} project={project.id} url={share.info?.tourUrl} gate={photos} offered={!!share.info?.tour && photos.offered()} paused={!!tour.run || share.direct} say={say} />
+              {share.info && !share.code && <button disabled={!models.length} title="Criar um link para mostrar os modelos" onClick={() => setShareOpen(true)}><ToolIcon name="compartilhar" />Compartilhar</button>}</> },
+          ]} />
+        <Textures viewer={() => viewer.current} models={models} project={project.id} onShare={share.info ? setTexShare : undefined} />
 
-        {measureOn && <MeasurePanel viewer={() => viewer.current} setPick={(f) => { geoPick.current = f; }} onClose={() => setMeasureOn(false)} onSave={(l) => { setSketches((x) => [...x, ...l.map((k) => ownSketch({ ...k, model: undefined }, k.model ?? null))]); say(`📏 ${l.length} medida(s) salva(s) como comentário.`); }} />}
+        {measureOn && <MeasurePanel slot={use === "medir" ? slot : null} viewer={() => viewer.current} setPick={(f) => { geoPick.current = f; }} onClose={() => setMeasureOn(false)} onSave={(l) => { setSketches((x) => [...x, ...l.map((k) => ownSketch({ ...k, model: undefined }, k.model ?? null))]); say(`📏 ${l.length} medida(s) salva(s) como comentário.`); }} />}
         {!share.live && <LogBox log={log} open={logOpen} setOpen={setLogOpen} />}
         <ViewNotices models={models} onUnit={(m, fix) => { if (fix) void fixUnit(m); else { patch(m.id, { unit: undefined, unitSet: "kept" }); say(`${m.name}: unidade mantida como está no arquivo.`); } }} onSaveIfc={(m) => downloadBlob(m.ifc, m.name.replace(/\.ifc$/i, "") + "_unidade-corrigida.ifc")} onGenerate={(m) => void generate3d(m)} onChoose={(m) => { setSel(m.id); setTab("elements"); tuck(true); }} />
         {help && <HelpOverlay onClose={() => setHelp(false)} />}

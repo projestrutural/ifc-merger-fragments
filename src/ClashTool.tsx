@@ -15,10 +15,11 @@ interface Clash { n: number; a: { model: string; id: number }; b: { model: strin
 const NEVER = new Set(["IFCSPACE", "IFCOPENINGELEMENT", "IFCANNOTATION", "IFCGRID", "IFCSITE", "IFCBUILDING", "IFCBUILDINGSTOREY", "IFCVIRTUALELEMENT", "IFCZONE"]);
 const fmt = (v: number, d = 2) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
 
-export default function ClashTool({ viewer, models, tint, say, onSave }: {
-  viewer: () => Viewer | null; models: Model[]; tint: boolean; say: (t: string, k?: "ok" | "warn" | "err") => void; onSave: (sk: Sketch[]) => void;
+export default function ClashTool({ viewer, models, tint, say, onSave, onOpen }: {
+  /** before it opens: the other tools go away */ onOpen?: () => void; viewer: () => Viewer | null; models: Model[]; tint: boolean; say: (t: string, k?: "ok" | "warn" | "err") => void; onSave: (sk: Sketch[]) => void;
 }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => { const h = () => setOpen(false); addEventListener("ifm-tool", h); return () => removeEventListener("ifm-tool", h); }, []);
   const ready = models.filter((m) => m.visible && m.meta && m.frag);
   const [ga, setGa] = useState<Group>({ model: "", types: [] }), [gb, setGb] = useState<Group>({ model: "", types: [] });
   const [tol, setTol] = useState("0,01"), [busy, setBusy] = useState<string | null>(null), [list, setList] = useState<Clash[] | null>(null), [cur, setCur] = useState<number | null>(null), [hideDone, setHideDone] = useState(true);
@@ -161,7 +162,7 @@ export default function ClashTool({ viewer, models, tint, say, onSave }: {
   );
   const stage = typeof document !== "undefined" ? document.querySelector(".stage") : null;
   return (<>
-    <button className={open ? "on" : ""} aria-pressed={open} disabled={!ready.length} onClick={() => setOpen((o) => !o)} title="Encontrar elementos que se cruzam entre modelos ou categorias"><ToolIcon name="interferencias" />Interferências</button>
+    <button className={open ? "on" : ""} aria-pressed={open} disabled={!ready.length} onClick={() => { const next = !open; onOpen?.(); setOpen(next); }} title="Encontrar elementos que se cruzam entre modelos ou categorias"><ToolIcon name="interferencias" />Interferências</button>
     {open && stage && createPortal(
       <div className="card clash-panel" role="dialog" aria-label="Interferências" onClick={(e) => e.stopPropagation()}>
         <div className="sel-head"><b>Interferências (clash)</b><button className="icon sm" aria-label="Fechar interferências" onClick={() => setOpen(false)}>✕</button></div>

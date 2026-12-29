@@ -1,5 +1,6 @@
 // Port of the sketch toolbar of IFC Merger Online (SketchBar.tsx, CommentViewCard.tsx, ImageViewDialog.tsx).
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import ToolIcon from "./ToolIcon";
 import { brDate, DISCIPLINES, filterOn, KIND_LABEL, matchFilter, PRIORITIES, PRIORITY_COLOR, STATUSES, STATUS_COLOR, type Sketch, type SketchFilter, type SketchKind } from "./lib/sketch";
 
@@ -15,6 +16,7 @@ const TOOLS: { k: SketchKind; icon: string; hint: string }[] = [
 ];
 
 interface Props {
+  /** Row of the tool bar: the kinds of sketch go there while "Desenhar" is open. */ slot?: HTMLElement | null;
   tool: SketchKind | null; onTool: (k: SketchKind | null) => void; color: string; onColor: (c: string) => void;
   sketches: Sketch[]; modelName: (key?: string) => string | undefined; selected: string | null; onSelect: (id: string | null) => void;
   onUpdate: (id: string, patch: Partial<Sketch>) => void; onDelete: (id: string) => void; onFocus: (id: string) => void;
@@ -46,19 +48,21 @@ export default function SketchBar(p: Props) {
   useEffect(() => { if (selected) setOpen(false); }, [selected]);
   const t = TOOLS.find((x) => x.k === tool);
   const sel = sketches.find((s) => s.id === selected);
-  return (
-    <>
-      {!sel && (
-        <div className="sketchbar" role="region" aria-label="Rascunhos" onClick={(e) => e.stopPropagation()}>
-          {open && (
-            <div className="card sk-panel">
-              <div className="sk-tools">
+  const kinds = <div className="sk-tools">
                 {TOOLS.map(({ k, icon }) => (
                   <button key={k} type="button" title={KIND_LABEL[k]} aria-label={KIND_LABEL[k]} aria-pressed={tool === k} className={tool === k ? "on" : ""} onClick={() => onTool(tool === k ? null : k)}>
                     <span className="ic">{icon}</span><span>{KIND_LABEL[k]}</span>
                   </button>
                 ))}
-              </div>
+              </div>;
+  return (
+    <>
+      {p.slot && createPortal(kinds, p.slot)}
+      {!sel && (
+        <div className="sketchbar" role="region" aria-label="Rascunhos" onClick={(e) => e.stopPropagation()}>
+          {open && (
+            <div className="card sk-panel">
+              {p.slot ? null : kinds}
               {tool === "image" && (
                 <div className="sk-image">
                   {pendingImage ? <img src={pendingImage} alt="Imagem a inserir" /> : <div className="ph" />}

@@ -26,7 +26,7 @@ export const PART1: Chapter[] = [
         table(["Parte", "Onde fica", "Para que serve"], [
           ["Barra de título", "No topo", "Título do projeto, Projetos, Aparência, Iniciar merge (ou Gerar IFC), Baixar IFC, Enviar… e Ajuda."],
           ["Painel lateral", "À esquerda", "Guias **Modelos**, **Elementos** e **Materiais**. Durante uma comparação, mostra o painel de revisões."],
-          ["Vista 3D", "No centro", "Os modelos, a barra de ferramentas da vista (Modelos, Resultado, Enquadrar, Caixa de corte, Mover modelo, Desenhar, Mapa, Terreno, Compartilhar e a chave **Cor por modelo**) e o ViewCube com as setas de movimento."],
+          ["Vista 3D", "No centro", "Os modelos, a barra de ferramentas da vista, em quatro abas: **Visualização** (Enquadrar, Cor por modelo, Caixa de corte, Vistas, Chão e Grid; depois do merge, também Resultado), **Montar** (Modelos, Mover modelo, Mapa e Terreno), **Conferir** (Medir, Interferências e Desenhar) e **Apresentar** (Tour virtual, Capturas e Compartilhar), e o ViewCube com as setas de movimento."],
           ["Log", "Embaixo, à esquerda", "Histórico do que o aplicativo fez: arquivos carregados, encaixes estimados, avisos e erros."],
         ]),
         img("barra-titulo", "Barra de título."),
@@ -109,7 +109,7 @@ export const PART1: Chapter[] = [
           "**Terreno**: nível, acabamento e transparência do chão.",
           "**Compartilhar**: cria um link para outra pessoa ver os modelos no navegador (precisa de conta).",
         ),
-        p("Na mesma barra, a chave **Cor por modelo** pinta cada modelo com uma cor (a mesma da bolinha do cartão). Desligada, os elementos aparecem com as cores do próprio arquivo."),
+        p("Na barra de ferramentas, aba **Visualização**, o botão **Cor por modelo** pinta cada modelo com uma cor (a mesma da bolinha do cartão). Desligada, os elementos aparecem com as cores do próprio arquivo."),
       ),
       sec("viewcube", "ViewCube",
         p("O cubo no canto superior direito mostra para onde a câmera está olhando e permite escolher uma vista."),
@@ -206,7 +206,7 @@ export const PART1: Chapter[] = [
       ),
       sec("mover", "Mover modelo arrastando",
         steps(
-          "Clique em **Mover modelo**, na barra da vista.",
+          "Clique em **Mover modelo**, na aba **Montar** da barra.",
           "Escolha na guia **Modelos** qual modelo será movido (a seleção é só pela lista, para não atrapalhar a navegação no 3D).",
           "Arraste no 3D: o modelo desliza em planta. Com **Shift** apertado no início, ele sobe ou desce.",
           "Durante o arrasto o aplicativo procura encaixes prováveis (pilares, vigas e paredes da base) e \"gruda\" o modelo na posição mais provável. Para a altura, gruda nos pavimentos.",

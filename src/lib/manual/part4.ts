@@ -31,7 +31,7 @@ export const PART4: Chapter[] = [
         list(
           "O painel lateral vira uma **gaveta** na parte de baixo, recolhida no início. Toque na alça (o traço no alto da gaveta) para abrir ou recolher.",
           "Os botões da barra de título mostram só os ícones: pasta (Projetos), paleta (Aparência), engrenagem (merge), seta (Baixar IFC), envio e interrogação (Ajuda).",
-          "A barra de ferramentas da vista fica no alto e rola para o lado. O botão **⤢** amplia a vista: esconde a barra de título, o painel e o Log; **⤡** traz tudo de volta.",
+          "A barra de ferramentas fica embaixo: toque numa aba para ver as ferramentas dela e toque de novo na mesma aba para recolher. Ao abrir uma ferramenta, as opções dela aparecem na barra; a seta **←** volta. O botão **⤢** amplia a vista: esconde a barra de título, o painel e o Log; **⤡** traz tudo de volta.",
           "Os painéis de seleção, de diferença e de corte abrem **na parte de baixo** da tela.",
           "O Log mostra as duas últimas linhas; toque para abrir.",
           "Um ponto laranja na alça da gaveta avisa que há um modelo esperando **Gerar 3D**.",

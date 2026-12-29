@@ -6,11 +6,11 @@ import { useDraggable } from "./lib/drag";
 
 export interface SectionState { box: SectionBox; show: boolean; fill: boolean; hatch: boolean }
 
-interface Props { s: SectionState; busy: boolean; storey?: string; face: number | null; onFace: (i: number | null) => void; onChange: (s: SectionState) => void; onFit: () => void; onStorey: () => void }
+interface Props { s: SectionState; busy: boolean; face: number | null; onFace: (i: number | null) => void; onChange: (s: SectionState) => void }
 
 const fmt = (n: number) => (Math.round(n * 1000) / 1000).toString();
 
-export default function SectionPanel({ s, busy, storey, face, onFace, onChange, onFit, onStorey }: Props) {
+export default function SectionPanel({ s, busy, face, onFace, onChange }: Props) {
   const set = (box: SectionBox) => onChange({ ...s, box });
   const dg = useDraggable("section", typeof matchMedia === "undefined" || !matchMedia("(max-width: 767px)").matches);
   const ang = face === null ? null : tiltOf(s.box, face), tilt = (k: 0 | 1, deg: number) => { if (face !== null && ang && Number.isFinite(deg)) set(tiltFace(s.box, face, k === 0 ? [deg, ang[1]] : [ang[0], deg])); };
@@ -50,11 +50,6 @@ export default function SectionPanel({ s, busy, storey, face, onFace, onChange, 
         {busy && s.fill && <span className="muted small" role="status">Calculando cortes…</span>}
       </div>
       <p className="muted small">Arraste as bolinhas laranja no 3D para mover cada face. Clique numa bolinha para escolher a face e arraste o anel azul para girá-la (Shift: de 15 em 15°). Cada face gira em torno do seu centro, até 80°.</p>
-      <div className="line wrap">
-        <button className="ghost" onClick={onFit}>Ajustar aos modelos</button>
-        <button className="ghost" disabled={!storey} title={storey ? `Pavimento: ${storey}` : "Selecione um elemento"} onClick={onStorey}>Cortar no pavimento selecionado</button>
-        <button className="ghost" onClick={() => onChange({ ...s, show: !s.show })}>{s.show ? "Ocultar caixa" : "Mostrar caixa"}</button>
-      </div>
     </aside>
   );
 }
