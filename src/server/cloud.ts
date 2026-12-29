@@ -5,6 +5,7 @@
 // links as the administrator allows (one at first); accounts of the team have no limit and use the AI.
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import { sha256Of } from "../lib/sha256";
+import { dropModel, keepModel, keptModel } from "../lib/model-store";
 import type { Brand, Guest, CarPose, GuestPose } from "../lib/tour-link";
 import type { SameViews, ViewKey } from "../lib/tour-link";
 import { ApiError, type Access, type Meet, type MeetEvents, type Room, type ServerInfo } from "./api";
@@ -138,15 +139,18 @@ export class Cloud {
   }
   async download(sha: string, _a: Access, onPct?: (pct: number) => void): Promise<Blob> {
     const f = await this.rpc<{ caminho: string; gz: boolean; partes: number }>("arquivo", { p_sha: sha }), parts: Blob[] = [];
+    const open = async (data: Blob, gz: boolean) => (gz ? new Response(data.stream().pipeThrough(new DecompressionStream("gzip"))).blob() : data);
+    const kept = await keptModel(sha); // the link is valid, and this browser already has the model: nothing to download
+    if (kept) { const b = await open(kept.data, kept.gz).catch(() => null); if (b && await sha256Of(b) === sha) { onPct?.(100); return b; } await dropModel(sha); }
     for (let i = 0; i < f.partes; i++) {
       const r = await fetch(`${this.c.url}/storage/v1/object/authenticated/${BUCKET}/${f.caminho}/${i}`, { headers: { Authorization: `Bearer ${await this.token(this.visitor)}`, apikey: this.c.chave } }).catch(() => { throw new ApiError("Sem conexão com o servidor.", 0); });
       if (!r.ok || !r.body) throw new ApiError(`O servidor respondeu ${r.status}.`, r.status);
       const total = Number(r.headers.get("content-length")) || 0; let got = 0;
       parts.push(await new Response(r.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({ transform(c, k) { got += c.length; onPct?.(Math.floor(((i + (total ? Math.min(1, got / total) : 0)) / f.partes) * 100)); k.enqueue(c); } }))).blob());
     }
-    const b = f.gz ? await new Response(new Blob(parts).stream().pipeThrough(new DecompressionStream("gzip"))).blob() : new Blob(parts);
+    const all = new Blob(parts), b = await open(all, f.gz);
     if (await sha256Of(b) !== sha) throw new ApiError("O arquivo recebido não confere com o original.", 422);
-    return b;
+    void keepModel(sha, all, f.gz); return b;
   }
   /** Asks for the realistic pictures: the scene goes to a bucket of its own and stays there only until they are ready. */
   async inAudience(room: string, session: string): Promise<boolean | null> { return this.rpc<boolean>("assistir_apresentacao", { p_sala: room, p_sessao: session }, this.team).catch(() => null); }
