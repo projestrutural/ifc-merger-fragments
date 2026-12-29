@@ -286,7 +286,7 @@ class CloudRoom implements Room {
  *  messages are only passed on, never stored. Drops reconnect by themselves. */
 class CloudMeet implements Meet {
   readonly uid = Math.random().toString(36).slice(2, 14); private ch?: RealtimeChannel; private on = false; private over = false; private tries = 0; private again = 0; private n = 1;
-  private at: GuestPose | null | undefined; private cars: CarPose[] | undefined; private due = false; private timer = 0; private last = 0; private known = ""; private readonly people = new Map<string, Guest>(); private mic: 0 | 1 | 2 = 0; private cam: 0 | 1 = 0; private tela: 0 | 1 = 0; private heard = 0;
+  private at: GuestPose | null | undefined; private cars: CarPose[] | undefined; private due = false; private timer = 0; private last = 0; private known = ""; private readonly people = new Map<string, Guest>(); private mic: 0 | 1 | 2 = 0; private cam: 0 | 1 = 0; private tela: 0 | 1 = 0; private ve: 0 | 1 = 0; private heard = 0;
   constructor(private sb: SupabaseClient, private token: () => Promise<string>, private code: string, private me: { nome: string; who: string }, private ev: MeetEvents) { void this.open(); window.addEventListener("online", this.now); document.addEventListener("visibilitychange", this.now); }
   private now = () => { if (this.over || this.ch || document.visibilityState !== "visible") return; clearTimeout(this.again); this.tries = 0; void this.open(); };
   private async open() {
@@ -306,10 +306,10 @@ class CloudMeet implements Meet {
     if (this.over) return; const ch = this.ch; this.ch = undefined; if (ch) leave(this.sb, ch); if (this.on) { this.on = false; this.ev.ligado(false); }
     clearTimeout(this.again); this.again = window.setTimeout(() => void this.open(), Math.min(20_000, 1000 * 2 ** this.tries++));
   }
-  private here() { if (this.on) void this.ch!.track({ nome: this.me.nome, who: this.me.who, voz: this.mic, cam: this.cam, tela: this.tela }); }
+  private here() { if (this.on) void this.ch!.track({ nome: this.me.nome, who: this.me.who, voz: this.mic, cam: this.cam, tela: this.tela, ve: this.ve }); }
   private crowd() {
-    if (!this.on) return; const st = this.ch!.presenceState<{ nome: string; who: string; voz?: number; cam?: number; tela?: number }>(), before = [...this.people.keys()]; this.people.clear();
-    for (const [uid, l] of Object.entries(st)) { const x = l[l.length - 1]; if (uid !== this.uid && x && uid.length < 40) this.people.set(uid, { uid, nome: short(x.nome), who: String(x.who ?? "").slice(0, 40), ...(x.voz === 0 || x.voz === 1 || x.voz === 2 ? { voz: x.voz } : {}), ...(x.cam === 0 || x.cam === 1 ? { cam: x.cam } : {}), ...(x.tela === 0 || x.tela === 1 ? { tela: x.tela } : {}) }); if (this.people.size >= 40) break; }
+    if (!this.on) return; const st = this.ch!.presenceState<{ nome: string; who: string; voz?: number; cam?: number; tela?: number; ve?: number }>(), before = [...this.people.keys()]; this.people.clear();
+    for (const [uid, l] of Object.entries(st)) { const x = l[l.length - 1]; if (uid !== this.uid && x && uid.length < 40) this.people.set(uid, { uid, nome: short(x.nome), who: String(x.who ?? "").slice(0, 40), ...(x.voz === 0 || x.voz === 1 || x.voz === 2 ? { voz: x.voz } : {}), ...(x.cam === 0 || x.cam === 1 ? { cam: x.cam } : {}), ...(x.tela === 0 || x.tela === 1 ? { tela: x.tela } : {}), ...(x.ve === 1 ? { ve: 1 as const } : {}) }); if (this.people.size >= 40) break; }
     this.n = this.people.size + 1; const l = [...this.people.values()].sort((a, b) => (a.uid < b.uid ? -1 : 1)), k = JSON.stringify(l); if (k !== this.known) { this.known = k; this.ev.gente(l); }
     if (l.some((x) => !before.includes(x.uid))) setTimeout(() => this.touch(), 700); // who has just come learns where this one is
   }
@@ -318,7 +318,7 @@ class CloudMeet implements Meet {
   /** 5 positions a second for two people, fewer with more of them: the free plan carries 100 messages a second, counting each one who receives. */
   private touch() { this.due = true; if (this.timer || this.over) return; this.timer = window.setTimeout(() => { this.timer = 0; if (!this.due || !this.on || this.at === undefined || this.n < 2) return; this.due = false; this.last = Date.now(); void this.ch!.send({ type: "broadcast", event: "p", payload: { u: this.uid, p: this.at, ...(this.cars ? { c: this.cars } : {}) } }); }, Math.max(0, this.last + Math.max(200, this.n * this.n * 20) * (Date.now() - this.heard < 3000 ? 2 : 1) - Date.now())); }
   say(texto: string) { if (this.on) void this.ch!.send({ type: "broadcast", event: "f", payload: { u: this.uid, n: this.me.nome, t: texto.slice(0, 500) } }); }
-  voice(mic: 0 | 1 | 2, cam: 0 | 1, tela: 0 | 1) { if (mic === this.mic && cam === this.cam && tela === this.tela) return; this.mic = mic; this.cam = cam; this.tela = tela; this.here(); }
+  voice(mic: 0 | 1 | 2, cam: 0 | 1, tela: 0 | 1, ve: 0 | 1) { if (mic === this.mic && cam === this.cam && tela === this.tela && ve === this.ve) return; this.ve = ve; this.mic = mic; this.cam = cam; this.tela = tela; this.here(); }
   signal(to: string, x: string) { if (this.on) void this.ch!.send({ type: "broadcast", event: "s", payload: { u: this.uid, d: to, x } }); }
   bridge(uid: string) { void this.sb.rpc("pedir_ponte", { p_link: this.code, p_a: this.uid, p_b: uid }).then(() => undefined, () => undefined); }
   punch(id: string, side: "a" | "b", at: string[]) { void this.sb.rpc("furar_ponte", { p_id: id, p_lado: side, p_enderecos: at }).then(() => undefined, () => undefined); }

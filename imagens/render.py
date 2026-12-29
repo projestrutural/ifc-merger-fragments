@@ -1045,6 +1045,14 @@ def celular(n, M):
     uv = np.zeros((len(P), 2)); uv[-4:] = ((0, 0), (1, 0), (1, 1), (0, 1)); mi = np.zeros(len(T), int); mi[-2:] = 1
     o = malha(f"celular {n}", eixos((np.c_[P, np.ones(len(P))] @ M.T)[:, :3]), np.array(T).ravel(), [telefones[n % 3], telefones[3 + n % 3]], uv=uv, mi=mi); o.data.polygons.foreach_set("use_smooth", np.zeros(len(T), dtype=bool)); return o
 telefones = []
+def tablet(n, M):
+    """O tablet de quem compartilha a tela, ou a vê em tela cheia (medidas de tablet.ts). A imagem vem em "telas", logo à frente deste vidro escuro."""
+    w, h, d, r = .238, .1396, .009, .016; A = np.array([(sx * (w - r) + r * np.cos(a), sy * (h - r) + r * np.sin(a)) for sx, sy, a0 in ((1, 1, 0), (-1, 1, 1), (-1, -1, 2), (1, -1, 3)) for a in np.linspace(a0, a0 + 1, 6) * np.pi / 2]); k = len(A)
+    P = np.r_[np.c_[A, np.zeros(k)], np.c_[A, np.full(k, -d)], np.c_[A, np.zeros(k)], np.c_[A, np.full(k, -d)]]
+    T = [(0, i, i + 1) for i in range(1, k - 1)] + [(k, k + i + 1, k + i) for i in range(1, k - 1)] + [t for i in range(k) for j in [(i + 1) % k] for t in ((2 * k + i, 3 * k + i, 3 * k + j), (2 * k + i, 3 * k + j, 2 * k + j))]
+    if not capas: capas.extend([liso("tablet: corpo", (.018, .021, .025), .4, .35), liso("tablet: vidro", (.004, .005, .006), .12, 0)])
+    mi = np.zeros(len(T), int); mi[:k - 2] = 1; o = malha(f"tablet {n}", eixos((np.c_[P, np.ones(len(P))] @ M.T)[:, :3]), np.array(T).ravel(), capas, mi=mi); o.data.polygons.foreach_set("use_smooth", np.zeros(len(T), dtype=bool)); return o
+capas = []
 def povo(vista):
     l = []
     for n, h in enumerate(vista["pessoas"][:80]):
@@ -1054,6 +1062,7 @@ def povo(vista):
             P /= np.maximum(s, 1e-6)[:, None]; mi = np.zeros(len(p["idx"]) // 3, int)
             for a, q, m in p["h"]["groups"]: mi[a // 3:(a + q) // 3] = m
             l.append(malha(f"pessoa {n}", eixos(P), p["idx"], [vestido(h["quem"], i, x, f) if f else roupas(h["quem"], i, x, int(h["tinta"]) % 7) for i, x in enumerate(p["h"]["mats"])], uv=p["uv"], mi=mi))
+            if h.get("tablet"): l.append(tablet(n, np.array(h["tablet"], float).reshape(4, 4).T))
             if h.get("celular"): l.append(celular(n, np.array(h["celular"], float).reshape(4, 4).T))
         except (OSError, ValueError, IndexError) as e: aviso("pessoa:", e)
     return l
