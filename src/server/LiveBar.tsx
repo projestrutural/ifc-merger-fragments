@@ -133,10 +133,19 @@ export default function LiveBar({ tour, share, inputs, selKey, setCamera, getSel
   const back = <>↩ Voltar à apresentação</>;
   const nameField = <label className="field small">Seu nome<input value={name} maxLength={40} placeholder="Como os outros vão ver você" onChange={(e) => setName(e.target.value)} /></label>;
 
+  const url = linkUrl(code, share.info, !!tour.run), own = ownLinks().find((l) => l.code === code);
+  /** The link of this page, whole, with what can be done with it: in the window of who is about to enter and of who is already in. */
+  const theLink = <>
+    <LiveUrl url={url} />
+    <div className="row-btns"><CopyButton primary text={url} label="Copiar link" />{"share" in navigator && <button type="button" className="ghost-btn" onClick={() => void navigator.share({ url }).catch(() => undefined)}>Enviar link…</button>}<button type="button" className="ghost-btn" aria-expanded={qr} onClick={() => setQr((v) => !v)}>QR code</button></div>
+    {qr && <QrBox url={url} title={own?.title ?? "Apresentação ao vivo"} until={own?.expires} />}
+  </>;
+
   if (!s) return <>
     {share.left && !dialog && <div role="status" className="live-bar card"><span className="live-name">Você saiu da apresentação</span><button className="primary sm" onClick={share.rejoin}>{back}</button><button className="ghost-btn" aria-label="Dispensar" title="Não vou voltar" onClick={share.forget}>✕</button></div>}
     <button className="ghost-btn" aria-label="Apresentação ao vivo" onClick={() => { setErr(""); setDialog("join"); }}>📡<span className="lbl"> Ao vivo</span></button>
     {dialog === "join" && <Modal title="Apresentação ao vivo" onClose={() => setDialog(null)}>
+      {theLink}
       {nameField}
       <form className="live-block" onSubmit={(e) => { e.preventDefault(); doJoin(); }}><b className="small">Entrar na apresentação</b>
         <label className="field small">Código de acesso<input className="pin-in" value={pin} maxLength={6} autoFocus autoComplete="off" placeholder="••••" onChange={(e) => setPin(e.target.value.toUpperCase())} /></label>
@@ -147,7 +156,6 @@ export default function LiveBar({ tour, share, inputs, selKey, setCamera, getSel
     </Modal>}
   </>;
   const others = people.filter((p) => p.uid !== me).length;
-  const url = linkUrl(code, share.info, !!tour.run), own = ownLinks().find((l) => l.code === code);
   return <>
     <button className="ghost-btn on" aria-label="Apresentação em andamento" onClick={() => setDialog("room")}>📡<span className="lbl"> {leading ? "Apresentando" : "Seguindo"}</span> {people.length || ""}</button>
     <div role="status" className="live-bar card">
@@ -160,9 +168,7 @@ export default function LiveBar({ tour, share, inputs, selKey, setCamera, getSel
     </div>
     {ask && leading && <div role="alertdialog" aria-label="Pedido para conduzir" className="live-ask card"><span><b>{ask.nome}</b> quer conduzir</span><button className="primary sm" onClick={() => { send({ t: "aceitar", uid: ask.uid }); setAsk(null); }}>Aceitar</button><button className="ghost-btn" onClick={() => { send({ t: "recusar", uid: ask.uid }); setAsk(null); }}>Recusar</button></div>}
     {dialog === "room" && <Modal title="Apresentação ao vivo" onClose={() => setDialog(null)}>
-      <LiveUrl url={url} />
-      <div className="row-btns"><CopyButton primary text={url} label="Copiar link" />{"share" in navigator && <button className="ghost-btn" onClick={() => void navigator.share({ url }).catch(() => undefined)}>Enviar link…</button>}<button className="ghost-btn" aria-expanded={qr} onClick={() => setQr((v) => !v)}>QR code</button></div>
-      {qr && <QrBox url={url} title={own?.title ?? "Apresentação ao vivo"} until={own?.expires} />}
+      {theLink}
       {s.pin && <div className="pin-box"><span className="muted small">Código de apresentação</span><b className="pin">{s.pin}</b><CopyButton text={s.pin} label="Copiar código" /><span className="muted small">Quem tiver o link e o código acompanha o que você mostra. Mande o código por outro meio, separado do link. Vale até {hour(s.expira)}.</span></div>}
       <div><b className="small">Participantes</b><ul className="live-people">{people.map((p) => <li key={p.uid}>{p.uid === leader ? "📡" : "👁"} {p.nome}{p.uid === me ? " (você)" : ""}{p.uid === leader ? <span className="muted small"> · conduzindo</span> : null}</li>)}</ul></div>
       <button className="ghost-btn danger wide" onClick={leave}>{s.dono ? "Encerrar apresentação" : "Sair da apresentação"}</button>
