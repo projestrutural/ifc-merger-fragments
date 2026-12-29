@@ -22,9 +22,9 @@ const authError = (e: { code?: string; status?: number; message: string }) => ne
   invalid_credentials: "E-mail ou senha incorretos.", email_not_confirmed: "Este e-mail ainda não foi confirmado. Abra a mensagem que enviamos ou peça outra abaixo.",
   user_already_exists: "Este e-mail já tem conta. Use Entrar ou Esqueci a senha.", email_exists: "Este e-mail já tem conta. Use Entrar ou Esqueci a senha.",
   weak_password: "Escolha uma senha mais forte, com 8 caracteres ou mais.", same_password: "A senha nova precisa ser diferente da anterior.", email_address_invalid: "Este e-mail não é válido.",
-  email_address_not_authorized: "O envio de e-mails ainda não foi ativado neste servidor. Avise o administrador.", over_email_send_rate_limit: "Muitos e-mails enviados agora. Tente de novo mais tarde.", over_request_rate_limit: "Muitas tentativas. Aguarde alguns minutos.",
-  signup_disabled: "A criação de contas está desligada. Fale com o administrador.", otp_expired: "Este link venceu ou já foi usado. Peça outro.",
-} as Record<string, string>)[e.code ?? ""] ?? (e.status >= 500 ? "O servidor não conseguiu enviar o e-mail agora. Tente mais tarde ou avise o administrador." : e.message), e.status ?? 0);
+  email_address_not_authorized: "O envio de e-mails ainda não foi ativado neste servidor. Avise em bim@projestrutural.com.br.", over_email_send_rate_limit: "Muitos e-mails enviados agora. Tente de novo mais tarde.", over_request_rate_limit: "Muitas tentativas. Aguarde alguns minutos.",
+  signup_disabled: "A criação de contas está desligada. Fale com bim@projestrutural.com.br.", otp_expired: "Este link venceu ou já foi usado. Peça outro.",
+} as Record<string, string>)[e.code ?? ""] ?? (e.status >= 500 ? "O servidor não conseguiu enviar o e-mail agora. Tente mais tarde ou avise em bim@projestrutural.com.br." : e.message), e.status ?? 0);
 
 export class Cloud {
   /** To the statistics of the link, as the account that is signed in or as a visitor. Leaving the page, only a `fetch` that outlives it arrives. */
