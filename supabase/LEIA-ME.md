@@ -48,6 +48,22 @@ select merger.liberar_premium('pessoa@exemplo.com', false, false, true, 3840);  
 
 A chave em `nuvem.json` é pública por natureza. **Nunca** coloque ali a chave secreta (`sb_secret_…` ou `service_role`).
 
+## Loja (Mercado Pago)
+
+A página `public/loja` vende envios de imagens, links, 4K sem marca d'água e Unreal, em pacotes e planos mensais. Preços, itens, vendas e **Quem vê a loja** ficam na dashboard, aba **Loja**. Até abrir para todos, só as contas da lista veem a loja; o banco recusa as outras.
+
+1. Em [Suas integrações](https://www.mercadopago.com.br/developers/panel/app) do Mercado Pago, crie um aplicativo.
+2. Em **Webhooks**, no modo produtivo, cadastre `https://dbvkchwrdqetlsbvtfuv.supabase.co/functions/v1/loja/aviso` e marque **Pagamentos** e **Planos e assinaturas**. Copie a **assinatura secreta**.
+3. No Supabase, em **Edge Functions → Secrets**, guarde `MP_ACCESS_TOKEN` (Access Token de produção) e `MP_WEBHOOK_SECRET` (a assinatura secreta). Nunca coloque essas chaves no código.
+
+- O banco guarda o preço de cada compra. A liberação só acontece depois que a função pergunta o pagamento ao Mercado Pago, e cada pagamento conta uma vez.
+- Envios e links comprados não vencem. Recursos com prazo saem sozinhos. O plano vale 1 mês e 3 dias a cada mensalidade paga.
+- Devolução ou contestação tira o que a compra deu. Para devolver, use o painel do Mercado Pago.
+- Mudar o preço de um plano não muda a mensalidade de quem já assinou.
+- Os links vendidos ocupam o espaço de `limite_contas_mb`. No plano gratuito do Supabase são 500 MB para todas as contas.
+
+Testes: `node --test supabase/testes/loja.test.mjs`.
+
 ## Criar em outro projeto
 
 Execute os arquivos de `migrations/` em ordem no SQL Editor, publique a função (`npx supabase functions deploy ia --project-ref SEU-PROJETO`), siga os passos acima e troque o endereço e a chave em `public/nuvem.json`.

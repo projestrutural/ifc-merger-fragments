@@ -52,7 +52,7 @@ export function Limits({ q }: { q?: Quota }) {
   return <div className="pic-limits" role="status"><b>Limite de envios</b><span className={full ? "max" : ""}>{!q ? "10 a cada 30 dias" : q.limite === null ? "sem limite" : full ? "atingido" : left === 1 ? "resta 1" : `restam ${left}`}</span>
     {q && q.limite !== null && <i aria-hidden="true"><i style={{ width: `${Math.min(100, (q.usados / q.limite) * 100)}%` }} /></i>}
     <small>{q && (q.limite === null ? `Conta da equipe: ${q.usados} ${q.usados === 1 ? "envio" : "envios"} nos últimos ${days} dias. ` : `${q.usados} de ${q.limite} ${q.limite === 1 ? "envio usado" : "envios usados"} neste período de ${days} dias. `)}Cada envio leva até {SEND.auto + SEND.mine} imagens: {SEND.auto} automáticas e {SEND.mine} fotos suas.</small>
-    {q && q.limite !== null && <small className={full ? "max" : ""}>{back ? <>O limite será restaurado em <b>{back}</b>, com {q.limite} novos envios.</> : `Os ${days} dias começam a contar no primeiro envio.`}</small>}
+    {q && q.limite !== null && <small className={full ? "max" : ""}>{back ? <>O limite será restaurado em <b>{back}</b>, com {q.incluidos ?? q.limite} novos envios.</> : `Os ${days} dias começam a contar no primeiro envio.`}</small>}
     {q?.andamento ? <small>{q.andamento === 1 ? "1 pedido está" : `${q.andamento} pedidos estão`} em andamento.{full ? "" : " Você pode enviar outro sem esperar."}</small> : null}</div>;
 }
 /** How far the sending is: first the scene is put together here, then it goes to the server. Without `pct`, only that it goes on. */

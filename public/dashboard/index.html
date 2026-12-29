@@ -84,7 +84,7 @@ main { grid-template-columns: minmax(0, 1fr); } .filtro-g { display: flex; align
 details.pr { padding: 0; } details.pr > summary { list-style: none; cursor: pointer; padding: 13px 14px; display: grid; grid-template-columns: minmax(0, 1fr) 20px; gap: 2px 8px; align-items: center; } details.pr > summary::-webkit-details-marker { display: none; }
 details.pr > summary b { font-weight: 600; overflow-wrap: anywhere; } details.pr > summary .s { grid-column: 1; font-size: 12px; color: var(--cinza); } details.pr > summary svg { grid-column: 2; grid-row: 1 / span 2; width: 18px; height: 18px; color: var(--cinza); transition: transform .15s; } details.pr[open] > summary svg { transform: rotate(180deg); }
 details.pr.padrao { background: #eef3ff; border-color: #c7d6fb; } .pr-dentro { padding: 0 14px 14px; } .pr-dentro h4 { margin: 12px 0 0; font-size: 12px; color: var(--cinza); font-weight: 600; }
-.pr-l { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 6px 0; border-top: 1px solid var(--linha); } .pr-l > span:not(.chave) { min-width: 0; overflow-wrap: anywhere; } .pr-l small { display: block; font-size: 12px; color: var(--cinza); } .pr-l input[type=number], .pr-l select { font: inherit; font-size: 16px; padding: 8px 9px; border: 1px solid var(--linha); border-radius: 9px; background: #fff; color: var(--texto); } .pr-l input[type=number]::placeholder { font-size: 14px; } .pr-l input[type=number] { width: 112px; text-align: right; flex: none; } .pr-l select { max-width: 170px; } .pr-l :disabled { opacity: .6; } .pr-l .chave input { opacity: 0; }
+.pr-l { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 6px 0; border-top: 1px solid var(--linha); } .pr-l > span:not(.chave) { min-width: 0; overflow-wrap: anywhere; } .pr-l small { display: block; font-size: 12px; color: var(--cinza); } .pr-l input[type=number], .pr-l input[type=text], .pr-l select { font: inherit; font-size: 16px; padding: 8px 9px; border: 1px solid var(--linha); border-radius: 9px; background: #fff; color: var(--texto); } .pr-l input[type=number]::placeholder { font-size: 14px; } .pr-l input[type=number] { width: 112px; text-align: right; flex: none; } .pr-l select { max-width: 170px; } .pr-l :disabled { opacity: .6; } .pr-l .chave input { opacity: 0; }
 .chave { position: relative; flex: none; width: 46px; height: 28px; } .chave input { position: absolute; inset: -8px; width: auto; height: auto; opacity: 0; margin: 0; z-index: 1; cursor: pointer; } .chave i { position: absolute; inset: 0; border-radius: 99px; background: #c3c9d4; transition: background .15s; } .chave i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; } .chave input:checked + i { background: var(--azul); } .chave input:checked + i::after { transform: translateX(18px); } .chave input:focus-visible + i { outline: 3px solid #93b4ff; outline-offset: 2px; } .chave input:disabled + i { opacity: .5; }
 .us-h { margin: 14px 0 6px; font-size: 12px; color: var(--cinza); font-weight: 600; } .us-via { display: flex; gap: 2px; height: 10px; border-radius: 9px; overflow: hidden; } .us-leg { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 7px; font-size: 12px; color: var(--cinza); } .us-leg i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; }
 .us-via i.v0, .us-leg i.v0, .us-g i.v0 { background: var(--azul); } .us-via i.v1, .us-leg i.v1, .us-g i.v1 { background: #d97706; } .us-via i.v2, .us-leg i.v2 { background: #8b94a5; } .us-g { margin-top: 4px; } .grafico.us-g div i { min-height: 0; border-radius: 0; opacity: 1; } .grafico.us-g div i:first-of-type { border-radius: 4px 4px 0 0; }
@@ -100,6 +100,7 @@ details.pr.padrao { background: #eef3ff; border-color: #c7d6fb; } .pr-dentro { p
 <main id="galeria" hidden></main>
 <main id="uso" hidden></main>
 <main id="premium" hidden></main>
+<main id="loja" hidden></main>
 <dialog id="pr-hist"></dialog>
 <div id="escolha" hidden></div>
 <dialog id="opcoes" aria-label="Opções da imagem"></dialog>
@@ -108,6 +109,7 @@ details.pr.padrao { background: #eef3ff; border-color: #c7d6fb; } .pr-dentro { p
   <button type="button" data-aba="galeria"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="8.5" cy="8.5" r="1.8"/><path d="m21 15-5-5L5 21"/></svg>Galeria</button>
   <button type="button" data-aba="uso"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>Uso</button>
   <button type="button" data-aba="premium"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8 6.6 19.7l1.1-6.1L3.2 9.4l6.1-.8Z"/></svg>Premium</button>
+  <button type="button" data-aba="loja"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 4H5l2.6 11.5h11L21 7.5H6"/></svg>Loja</button>
 </nav>
 <div id="ver" role="dialog" aria-modal="true" aria-label="Imagem" hidden></div>
 <script type="module">
@@ -137,7 +139,7 @@ async function iniciar() {
 function entrar(msg) {
   $("abas").hidden = true; $("sair").hidden = $("conta").hidden = true; $("quando").textContent = "Entre com a conta da equipe";
   const email = h("input", { type: "email", autocomplete: "username", placeholder: "E-mail", required: true }), senha = h("input", { type: "password", autocomplete: "current-password", placeholder: "Senha", required: true }), erro = h("p", { className: "mal", role: "alert" }, msg || "");
-  $("painel").hidden = false; $("galeria").hidden = $("premium").hidden = $("uso").hidden = true;
+  $("painel").hidden = false; $("galeria").hidden = $("premium").hidden = $("uso").hidden = $("loja").hidden = true;
   $("painel").replaceChildren(h("section", { className: "cartao" }, h("h2", {}, "Entrar"), h("form", { className: "entrar", onsubmit: async (e) => {
     e.preventDefault(); erro.textContent = "Entrando…";
     const { error } = await sb.auth.signInWithPassword({ email: email.value.trim(), password: senha.value });
@@ -225,7 +227,7 @@ function linksCartao() {
 }
 // ---- Recursos Premium: a mesma aba da Central (premium_contas, premium_alterar e premium_padrao). Cada mudança vale na hora e fica no histórico.
 const PR = { busca: "", d: null, t: 0, vez: 0 };
-const PR_NOME = { mb_por_link: "MB por link", limite_links: "links", limite_mb: "espaço (MB)", limite_envios: "envios de imagens", renovar_dias: "renovar a cada (dias)", dias_link: "validade do link (dias)", renovar_agora: "renovou os envios agora", estender_link: "estendeu o link", dias: "dias a mais", ate: "agora vale até", editar_premium: "editar os recursos Premium", incluir_ifc: "IFC no link", unreal: "Unreal Engine", imagens: "imagens por e-mail", imagens_largura: "resolução", sem_marca: "marca d'água" };
+const PR_NOME = { comprou: "comprou na loja", devolveu: "devolução na loja", mb_por_link: "MB por link", limite_links: "links", limite_mb: "espaço (MB)", limite_envios: "envios de imagens", renovar_dias: "renovar a cada (dias)", dias_link: "validade do link (dias)", renovar_agora: "renovou os envios agora", estender_link: "estendeu o link", dias: "dias a mais", ate: "agora vale até", editar_premium: "editar os recursos Premium", incluir_ifc: "IFC no link", unreal: "Unreal Engine", imagens: "imagens por e-mail", imagens_largura: "resolução", sem_marca: "marca d'água" };
 const nBR = (v) => Number(v || 0).toLocaleString("pt-BR", { maximumFractionDigits: 1 }), dBR = (t) => new Date(t).toLocaleDateString("pt-BR");
 const prValor = (k, v) => v == null ? (k === "limite_links" ? "sem limite" : "padrão") : k === "renovar_agora" ? "sim" : k === "sem_marca" ? (v ? "desligada" : "ligada") : typeof v === "boolean" ? (v ? "liberado" : "bloqueado") : k === "imagens_largura" ? res(v) : k === "ate" ? new Date(v).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : String(v);
 /* Devolve à fila um pedido que falhou (base_29). As imagens que já tinham ficado prontas são aproveitadas. */
@@ -325,6 +327,43 @@ async function prHist(email) {
   d.replaceChildren(tit, h("p", { className: "vazio" }, "Carregando…"), fechar); if (!d.open) d.showModal();
   const { data, error } = await sb.rpc("premium_historico", { p_email: email });
   d.replaceChildren(tit, error ? h("p", { className: "mal" }, prErro(error)) : data.length ? h("ul", { className: "lista" }, data.map((x) => h("li", {}, h("div", { className: "s" }, `${dia(x.quando)} · ${x.computador === "painel do celular" ? "dashboard" : x.computador || "sem nome"}${email ? "" : ` · ${x.email}`}`), h("div", {}, Object.entries(x.mudanca).map(([k, v]) => `${PR_NOME[k] ?? k}: ${prValor(k, v)}`).join("; "))))) : h("p", { className: "vazio", style: "margin-bottom:12px" }, "Nenhuma mudança ainda."), fechar);
+}
+// ---- Loja: preços, quem vê e vendas (loja_gestao, loja_item e loja_abrir, base_34). A cobrança é da função "loja", no Mercado Pago.
+const LJ = { d: null, pronta: null, url: "" }, reais = (c) => `R$ ${(c / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
+const ljErro = (e) => /loja_|schema cache/.test(e.message) && /find|cache/i.test(e.message) ? "Falta aplicar a atualização base_34 no Supabase." : prErro(e);
+async function lojaAba() {
+  const el = $("loja"); if (!LJ.d) el.replaceChildren(h("p", { className: "vazio cartao" }, "Carregando a loja…"));
+  if (LJ.pronta !== true) try { const c = await (await fetch("../nuvem.json", { cache: "no-cache" })).json(); LJ.url = `${c.url}/functions/v1/loja/aviso`; const r = await fetch(`${c.url}/functions/v1/loja/estado`, { headers: { apikey: c.chave } }); LJ.pronta = r.ok ? !!(await r.json()).pronta : false; } catch { LJ.pronta = null; }
+  const { data, error } = await sb.rpc("loja_gestao"); if (error) { el.replaceChildren(h("p", { className: "aviso", role: "alert", style: "margin:0" }, ljErro(error))); return; }
+  LJ.d = data; ljDesenha();
+}
+function ljDesenha() {
+  const d = LJ.d, abertas = new Set([...document.querySelectorAll("#loja details[open]")].map((x) => x.dataset.conta)), abre = (x) => { if (abertas.has(x.dataset.conta)) x.open = true; return x; }, num = (t, v, s, c) => h("div", { className: "num" }, h("small", {}, t), h("b", { className: c ?? "" }, v), h("span", {}, s));
+  const EST = { criada: ["não concluída", ""], pendente: ["esperando pagamento", "esp"], paga: ["✓ paga", "ok"], recusada: ["recusada", "mal"], devolvida: ["devolvida", "mal"], cancelada: ["cancelada", "esp"] };
+  $("loja").replaceChildren(...[
+    LJ.pronta === false && h("div", { className: "aviso" }, h("b", {}, "Falta ligar o Mercado Pago. "), "Guarde MP_ACCESS_TOKEN e MP_WEBHOOK_SECRET nos segredos do Supabase. Endereço para os avisos (Webhooks) do Mercado Pago:", h("div", { style: "overflow-wrap:anywhere;font-size:13px;margin-top:6px;user-select:all" }, LJ.url)),
+    d.divergentes > 0 && h("div", { className: "aviso" }, `${d.divergentes} pagamento${d.divergentes === 1 ? "" : "s"} com valor diferente do preço, sem liberação automática. Confira no Mercado Pago.`),
+    h("section", { className: "cartao" }, h("h2", {}, "Números"), h("div", { className: "nums" }, num("Recebido · 30 dias", reais(d.recebido_30), ""), num("Planos ativos", d.planos, ""), num("Espaço dos links", `${nBR(d.espaco_usado_mb)}`, ` de ${nBR(d.espaco_mb)} MB`, d.espaco_usado_mb > d.espaco_mb * .8 ? "mal" : ""), num("Vendas pagas", d.vendas.filter((v) => v.pago).length, " das últimas 100"))),
+    abre(ljAcesso()), h("h2", { style: "margin:4px 2px 0" }, "Itens", h("a", { href: "../loja/index.html", target: "_blank", rel: "noopener", style: "text-transform:none;letter-spacing:0;font-weight:400" }, "ver a loja")), ...d.itens.map((i) => abre(ljItem(i))),
+    h("section", { className: "cartao" }, h("h2", {}, "Vendas"), d.vendas.length ? h("ul", { className: "lista" }, d.vendas.map((v) => h("li", {}, h("div", { className: "t" }, v.tipo === "plano" ? `Plano ${v.nome}` : v.nome, h("span", { className: EST[v.estado]?.[1] }, EST[v.estado]?.[0] ?? v.estado)), h("div", { className: "s" }, `${v.email} · ${reais(v.preco)} · ${dia(v.pago ?? v.criado)}${v.vence ? ` · ${v.valendo ? "vale" : "valeu"} até ${dBR(v.vence)}` : ""}`)))) : h("p", { className: "vazio" }, "Nenhuma venda ainda."))].filter(Boolean));
+}
+function ljAcesso() {
+  const d = LJ.d, el = h("details", { className: "cartao pr padrao", "data-conta": "(acesso)" }), lista = h("textarea", { rows: 4, "aria-label": "Contas que veem a loja, uma por linha", style: "width:100%;font:inherit;padding:9px;border:1px solid var(--linha);border-radius:9px" }); lista.value = d.acesso.join("\n");
+  const gravar = (aberta) => prGravar(el, "loja_abrir", { p_aberta: aberta, p_emails: lista.value.split(/[\s,;]+/).filter(Boolean) }, (r) => { if (r) LJ.d = r; return ljAcesso(); });
+  el.append(h("summary", {}, h("b", {}, "Quem vê a loja"), h("span", { className: "s" }, d.aberta ? "Aberta para todas as contas" : `Só ${d.acesso.length === 1 ? "1 conta escolhida" : `${d.acesso.length} contas escolhidas`}`), prSeta()), h("div", { className: "pr-dentro" },
+    prLinha("Aberta para todos", d.aberta ? "qualquer conta confirmada vê e compra" : "só as contas abaixo veem", h("span", { className: "chave" }, h("input", { type: "checkbox", checked: d.aberta, onchange: (e) => { const sim = e.target.checked; if (!confirm(sim ? "Abrir a loja para todas as contas? Elas passam a ver os preços e podem comprar." : "Fechar a loja? Só as contas da lista continuam vendo. Os planos já pagos continuam valendo e sendo cobrados.")) { e.target.checked = !sim; return; } gravar(sim); } }), h("i"))),
+    h("h4", {}, "Contas escolhidas, uma por linha"), lista, h("p", { className: "pr-diz", role: "status" }), h("div", { className: "pr-acts" }, h("button", { type: "button", className: "botao claro", onclick: () => gravar(d.aberta) }, "Salvar lista")))); return el;
+}
+function ljItem(i) {
+  const el = h("details", { className: "cartao pr", "data-conta": i.id }), c = i.concede, gravar = (campos) => prGravar(el, "loja_item", { p_id: i.id, p_campos: campos }, (r) => { if (r) LJ.d = r; return ljItem(LJ.d.itens.find((x) => x.id === i.id)); });
+  /* "10 envios de imagens" acompanha o número quando ele muda. */
+  const k = prCampos(c, true, (campos) => { const [q, v] = Object.entries(campos)[0], nome = i.nome.replace(new RegExp(`\\b${c[q]}\\b`), v); gravar({ ...campos, ...((q === "envios" || q === "links") && nome !== i.nome ? { nome } : {}) }); });
+  const preco = h("input", { type: "text", inputmode: "decimal", value: (i.preco / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, useGrouping: false }), style: "width:110px", onchange: (e) => { const t = e.target.value.replace(/[R$\s]/g, ""), v = Math.round(Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t) * 100); if (!(v >= 100 && v <= 10000000)) { alert("Escreva um preço a partir de R$ 1,00."); return ljDesenha(); } gravar({ preco: v }); } });
+  const texto = (campo, max) => h("input", { type: "text", maxlength: max, value: i[campo], style: "width:min(260px,58vw)", onchange: (e) => gravar({ [campo]: e.target.value.trim() }) });
+  el.append(h("summary", {}, h("b", {}, i.tipo === "plano" ? `Plano ${i.nome}` : i.nome), h("span", { className: "s" }, `${reais(i.preco)}${i.tipo === "plano" ? " por mês" : ""}${i.ativo ? "" : " · fora da loja"}`), prSeta()), h("div", { className: "pr-dentro" },
+    prLinha("À venda", null, h("span", { className: "chave" }, h("input", { type: "checkbox", checked: i.ativo, onchange: (e) => gravar({ ativo: e.target.checked }) }), h("i"))), prLinha("Preço (R$)", i.tipo === "plano" ? "por mês; quem já assinou continua no preço antigo" : "uma vez", preco), prLinha("Nome", null, texto("nome", 60)), "links" in c && i.tipo === "pacote" ? null : prLinha("Descrição", null, texto("descricao", 200)),
+    "envios" in c ? prLinha("Envios de imagens", null, k.numero("envios", 1, 3650)) : null, "links" in c ? prLinha("Links", null, k.numero("links", 1, 3650)) : null, "dias_link" in c ? prLinha("Validade dos novos links", "dias", k.numero("dias_link", 1, 3650)) : null, "dias" in c ? prLinha("Vale por", "dias", k.numero("dias", 1, 3650)) : null,
+    c.largura || c.unreal ? h("p", { className: "vazio", style: "font-size:12px;margin-top:10px" }, `Inclui ${[c.largura && "4K", c.sem_marca && "sem marca d'água", c.unreal && "Unreal Engine"].filter(Boolean).join(", ")}.`) : null, h("p", { className: "pr-diz", role: "status" }))); return el;
 }
 // ---- Uso: o que cada link gastou, por quem compartilhou e por participante (estatisticas, base_33). Os números vêm do navegador de cada pessoa.
 const US = { dias: 30, busca: "", d: null, vez: 0, erro: "" }, soma = (l, f) => l.reduce((s, x) => s + (Number(f(x)) || 0), 0);
@@ -594,8 +633,8 @@ function abrir(p, n, lista, mini) {
   history.pushState({ ver: 1 }, ""); ver.hidden = false; document.body.style.overflow = "hidden"; mostrar().catch(() => {}); ver.querySelector(".fechar")?.focus({ preventScroll: true });
 }
 window.addEventListener("popstate", () => { if (fecharVer && $("opcoes").open) { $("opcoes").close(); history.pushState({ ver: 1 }, ""); } else { if ($("opcoes").open) $("opcoes").close(); fecharVer?.(); } }); // o botão Voltar do celular fecha a imagem, sem sair da dashboard
-document.querySelectorAll("#abas button").forEach((b) => { b.onclick = () => { aba = b.dataset.aba; document.querySelectorAll("#abas button").forEach((x) => x.setAttribute("aria-current", String(x === b ? "page" : false))); $("painel").hidden = aba !== "painel"; $("galeria").hidden = aba !== "galeria"; $("premium").hidden = aba !== "premium"; $("uso").hidden = aba !== "uso"; escolha(); window.scrollTo(0, 0); if (aba === "premium") premium(); else if (aba === "uso") uso(); else if (D) desenhar(); }; });
-$("atualizar").onclick = () => { urls.clear(); ler(); if (aba === "premium") premium(); else if (aba === "uso") uso(); };
+document.querySelectorAll("#abas button").forEach((b) => { b.onclick = () => { aba = b.dataset.aba; document.querySelectorAll("#abas button").forEach((x) => x.setAttribute("aria-current", String(x === b ? "page" : false))); $("painel").hidden = aba !== "painel"; $("galeria").hidden = aba !== "galeria"; $("premium").hidden = aba !== "premium"; $("uso").hidden = aba !== "uso"; $("loja").hidden = aba !== "loja"; escolha(); window.scrollTo(0, 0); if (aba === "premium") premium(); else if (aba === "uso") uso(); else if (aba === "loja") lojaAba(); else if (D) desenhar(); }; });
+$("atualizar").onclick = () => { urls.clear(); ler(); if (aba === "premium") premium(); else if (aba === "uso") uso(); else if (aba === "loja") lojaAba(); };
 $("sair").onclick = async () => { await sb.auth.signOut(); location.reload(); };
 iniciar();
 </script>

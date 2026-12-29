@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { CopyButton, LiveUrl, QrBox, linkUrl, type OwnLink } from "./ShareDialog";
 import type { ServerInfo } from "./api";
 import { AccountLine, NO_LINKS, noLinksLeft, useServer } from "./context";
+import { NoLinks } from "./shop";
 
 const mb = (n: number) => `${(n / 1024 / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB`;
 export default function SendLinkDialog({ info, file, onCreate, onClose }: {
@@ -32,7 +33,7 @@ export default function SendLinkDialog({ info, file, onCreate, onClose }: {
           <p className="muted small">Este aparelho não consegue passar o arquivo direto para outro aplicativo. Posso guardar o arquivo no servidor e criar um link de download para enviar por WhatsApp, e-mail etc.</p>
           <p className="warn-box small">O arquivo fica guardado enquanto o link valer ({info.diasLink} dias); qualquer pessoa com o link pode baixá-lo.</p>
           <AccountLine />
-          {spent && <p className="warn-box small">{NO_LINKS}</p>}
+          {spent && <NoLinks text={NO_LINKS} />}
           <button className="primary sm wide" disabled={busy || spent} onClick={() => void create()}>{busy ? step || "Preparando…" : "Guardar no servidor e criar link"}</button>
         </>}
         {link && <>

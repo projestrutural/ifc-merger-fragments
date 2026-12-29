@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useQr } from "../lib/qr";
 import { copyText, type ServerInfo } from "./api";
 import { AccountLine, granted, NO_LINKS, noLinksLeft, useServer } from "./context";
+import { NoLinks } from "./shop";
 
 export interface OwnLink { code: string; del: string; title: string; made: string; expires: string; /** made inside the Tour virtual: opens straight in it */ tour?: boolean; /** access code of the last presentation; the server keeps only its digest */ pin?: string; pinExpires?: string }
 export interface Created { link: OwnLink; room?: ShareRoom }
@@ -66,7 +67,7 @@ export default function ShareDialog({ info, count, left, busy: appBusy, onCreate
           {left > 0 && <p className="warn-box small">{left} modelo(s) sem 3D ficam de fora do link. Use Gerar 3D antes, se precisar deles.</p>}
           <label className="check small"><input type="checkbox" checked={ifc && granted(info, "ifc")} disabled={busy || noIfc} onChange={(e) => { if (!e.target.checked) setIfc(false); else void premium("ifc").then(setIfc); }} /><span><b>Incluir os arquivos IFC</b> <span className="premium">⭐ Premium</span><br /><span className="muted">{noIfc ? "Um dos modelos veio de um link, sem o IFC." : "Quem receber poderá gerar o IFC final, comparar revisões e ler os perfis de aço. Sem isso, vai só o 3D otimizado, bem menor."}</span></span></label>
           <AccountLine />
-          {spent && <p className="warn-box small">{NO_LINKS}</p>}
+          {spent && <NoLinks text={NO_LINKS} />}
           <button className="primary sm wide" disabled={busy || appBusy || !count || spent} onClick={() => void create(false)}>{busy && !asking ? step || "Preparando…" : appBusy ? "Aguarde os modelos abrirem…" : "Criar link"}</button>
           <button className="ghost-btn wide code-btn" disabled={busy || appBusy || !count || spent} title="Cria o link e já gera o código para apresentar ao vivo" onClick={() => void create(true)}>{busy && asking ? step || "Preparando…" : "📡 Link com código de apresentação"}</button>
         </>}

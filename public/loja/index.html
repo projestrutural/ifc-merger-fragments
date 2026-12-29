@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="origin">
+<link rel="icon" href="../dashboard/icone-192.png">
+<title>Loja · IFC Merger Fragments</title>
+<style>
+/* Desenho: Subframe, "Loja · Cotas e recursos". */
+:root { --fundo: #eef1f4; --cartao: #fff; --linha: #e2e6eb; --borda: #c9d0d9; --texto: #14181f; --cinza: #525a66; --azul: #1d5bea; --azul-t: #1d4ed8; --vivo: #2f6bff; --escuro: #14181f; --erro: #b91c1c; --verde: #15803d; }
+* { box-sizing: border-box; } [hidden] { display: none !important; }
+html, body { margin: 0; background: var(--fundo); color: var(--texto); font: 14px/20px Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+h1, h2, h3, p { margin: 0; } button, input { font: inherit; color: inherit; } button { cursor: pointer; } button:disabled { cursor: default; opacity: .55; }
+:focus-visible { outline: 2px solid var(--vivo); outline-offset: 2px; }
+header { background: var(--cartao); border-bottom: 1px solid var(--linha); padding: calc(12px + env(safe-area-inset-top)) 24px 12px; } header > div { max-width: 1040px; margin: 0 auto; display: flex; align-items: center; gap: 16px; }
+header b { font-size: 16px; font-weight: 600; display: block; } header small { font-size: 12px; line-height: 16px; color: var(--cinza); display: block; } header .cresce { flex: 1; min-width: 0; } #conta { color: var(--cinza); overflow-wrap: anywhere; text-align: right; }
+.volta { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border: 1px solid var(--linha); border-radius: 8px; background: var(--cartao); } .volta svg { width: 18px; height: 18px; }
+main { max-width: 1088px; margin: 0 auto; padding: 32px 24px calc(64px + env(safe-area-inset-bottom)); display: grid; gap: 40px; grid-template-columns: minmax(0, 1fr); }
+section { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); } h1, h2 { font-size: 20px; line-height: 24px; font-weight: 600; } h3 { font-size: 16px; line-height: 20px; font-weight: 600; } .sub { color: var(--cinza); } .cab { display: grid; gap: 4px; }
+.hoje { background: var(--escuro); color: #fff; border-radius: 8px; padding: 24px; gap: 20px; } .hoje dl { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; } .hoje div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 4px; } .hoje dd { margin: 0; font-size: 30px; line-height: 34px; font-weight: 600; } .hoje dt { color: #d4d8de; }
+.planos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; } .plano { background: var(--cartao); border: 1px solid var(--linha); border-radius: 8px; padding: 24px; display: flex; flex-direction: column; gap: 20px; } .plano.forte { border: 2px solid var(--vivo); padding: 23px; }
+.preco { display: flex; align-items: flex-end; gap: 8px; color: var(--cinza); } .preco b { font-size: 34px; line-height: 36px; font-weight: 600; color: var(--texto); }
+.plano ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; flex: 1; align-content: start; } .plano li { display: flex; gap: 8px; } .plano li svg { width: 14px; height: 14px; margin-top: 3px; color: var(--vivo); flex: none; }
+.botao { min-height: 44px; border-radius: 8px; border: 1px solid var(--vivo); background: var(--cartao); color: var(--azul-t); font-weight: 500; padding: 10px 16px; } .botao.cheio { background: var(--azul); border-color: var(--azul); color: #fff; } .botao.neutro { border-color: var(--borda); color: var(--texto); }
+.quadro { background: var(--cartao); border: 1px solid var(--linha); border-radius: 8px; list-style: none; margin: 0; padding: 0; } .quadro > li { display: flex; align-items: center; gap: 24px; padding: 20px 24px; border-top: 1px solid var(--linha); } .quadro > li:first-child { border-top: 0; } .quadro .cab { flex: 1; min-width: 0; }
+.opcoes { display: flex; gap: 12px; flex-wrap: wrap; justify-content: flex-end; } .opcao { width: 208px; min-height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid var(--borda); border-radius: 8px; background: var(--cartao); padding: 0 16px; font-weight: 500; text-align: left; } .opcao b { font-weight: 500; color: var(--azul-t); white-space: nowrap; }
+@media (hover: hover) { .opcao:not(:disabled):hover { border-color: var(--vivo); background: #f5f8ff; } }
+.compras > li { padding: 16px 24px; gap: 16px; } .compras .d { display: grid; justify-items: end; gap: 4px; font-weight: 500; } .compras strong { font-weight: 500; } .lk { border: 0; background: none; padding: 8px 0; margin: -4px 0 -8px; color: var(--azul-t); min-height: 36px; } .lk.mal, .mal { color: var(--erro); }
+.nota { font-size: 12px; line-height: 16px; color: var(--cinza); } .aviso { background: var(--cartao); border: 1px solid var(--borda); border-radius: 8px; padding: 14px 16px; } .aviso.ok { border-color: #86c99c; background: #f0fdf4; } .aviso.at { border-color: #f0c36a; background: #fffaeb; }
+dialog { border: 0; border-radius: 12px; padding: 24px; width: min(440px, calc(100vw - 32px)); color: inherit; } dialog::backdrop { background: rgba(20, 24, 31, .5); } dialog form { display: grid; gap: 16px; } label { display: grid; gap: 6px; font-weight: 500; } label small { font-weight: 400; color: var(--cinza); } input { border: 1px solid var(--borda); border-radius: 8px; padding: 11px 12px; font-size: 16px; width: 100%; background: #fff; } .bts { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.entrar { max-width: 420px; background: var(--cartao); border: 1px solid var(--linha); border-radius: 8px; padding: 24px; } .entrar form { display: grid; gap: 12px; }
+@media (max-width: 767px) { header { padding-left: 16px; padding-right: 16px; } #conta { font-size: 12px; max-width: 45%; } main { padding: 24px 16px calc(48px + env(safe-area-inset-bottom)); gap: 32px; } .hoje { padding: 24px 20px; } .hoje dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; } .hoje dd { font-size: 26px; }
+  .pacotes > li { flex-direction: column; align-items: stretch; gap: 16px; padding: 20px; } .pacotes .cab { flex: none; } .opcoes { flex-wrap: nowrap; } .opcao { flex: 1 1 0; width: auto; min-width: 0; padding: 0 12px; } .compras > li { padding: 16px 20px; } }
+</style>
+</head>
+<body>
+<header><div><button class="volta" id="volta" type="button" aria-label="Voltar ao aplicativo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button><div class="cresce"><b>Loja</b><small>IFC Merger Fragments</small></div><span id="conta"></span></div></header>
+<main id="pagina"><p class="sub">Carregando…</p></main>
+<dialog id="janela"></dialog>
+<script type="module">
+import { createClient } from "../dashboard/supabase.mjs";
+// A loja das cotas e dos recursos Premium. O preço e a liberação são do banco (base_34); a cobrança, da função "loja", no Mercado Pago.
+// A sessão é a do IFC Merger neste aparelho (ifm-nuvem-equipe).
+const $ = (i) => document.getElementById(i);
+const h = (t, a = {}, ...f) => { const e = document.createElement(t); for (const [k, v] of Object.entries(a)) { if (v == null || v === false) continue; if (k.startsWith("on")) e[k] = v; else if (k === "className") e.className = v; else e.setAttribute(k, v === true ? "" : v); } e.append(...f.flat(9).filter((x) => x != null && x !== false)); return e; };
+const reais = (c) => `R$ ${(c / 100).toLocaleString("pt-BR", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 })}`, data = (t, menos = 0) => new Date(new Date(t).getTime() - menos * 864e5).toLocaleDateString("pt-BR"), n = (v, um, varios) => `${Number(v).toLocaleString("pt-BR")} ${Number(v) === 1 ? um : varios}`;
+const espaco = (mb) => mb >= 1000 ? `${(mb / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} GB` : `${mb} MB`, RES = { 1138: "Muito baixa", 1422: "Baixa", 1707: "HD", 1920: "Full HD", 2276: "Full HD+", 2560: "QHD 2K", 3840: "4K", 5120: "Superwide" };
+const certo = () => { const d = document.createElement("div"); d.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>'; return d.firstChild; };
+let sb, cfg, D = null, pronta = false, recado = null;
+
+$("volta").onclick = () => { if (window.opener) window.close(); setTimeout(() => { location.href = "../"; }, 150); };
+async function funcao(acao, corpo) {
+  const { data: s } = await sb.auth.getSession();
+  const r = await fetch(`${cfg.url}/functions/v1/loja/${acao}`, { method: corpo ? "POST" : "GET", headers: { apikey: cfg.chave, ...(corpo ? { "Content-Type": "application/json", Authorization: `Bearer ${s.session?.access_token ?? ""}` } : {}) }, body: corpo && JSON.stringify(corpo) }).catch(() => null);
+  const v = await r?.json().catch(() => null); if (!r) throw new Error("Sem conexão. Tente de novo."); if (!r.ok || !v) throw new Error(v?.erro ?? "O servidor não respondeu. Tente de novo."); return v;
+}
+async function iniciar() {
+  try { cfg = await (await fetch("../nuvem.json", { cache: "no-cache" })).json(); sb = createClient(cfg.url, cfg.chave, { auth: { storageKey: "ifm-nuvem-equipe", detectSessionInUrl: false, persistSession: true, autoRefreshToken: true } }); }
+  catch { return $("pagina").replaceChildren(h("p", { className: "aviso at" }, "Não consegui ler a configuração do servidor. Tente de novo mais tarde.")); }
+  const { data } = await sb.auth.getSession(); if (!data.session) return entrar();
+  $("conta").textContent = data.session.user.email ?? ""; pronta = await funcao("estado").then((e) => !!e.pronta, () => false);
+  const volta = new URLSearchParams(location.search).get("compra"); if (volta) history.replaceState(null, "", location.pathname);
+  if (volta && /^[0-9a-f]{32}$/.test(volta)) recado = { t: "Conferindo o seu pagamento…" };
+  if (await ler() && recado) await conferir(volta, 4);
+}
+function entrar() {
+  const email = h("input", { type: "email", autocomplete: "username", required: true }), senha = h("input", { type: "password", autocomplete: "current-password", required: true }), diz = h("p", { role: "alert", className: "mal" });
+  $("pagina").replaceChildren(h("section", { className: "entrar" }, h("div", { className: "cab" }, h("h1", {}, "Entre para continuar"), h("p", { className: "sub" }, "Use a mesma conta do IFC Merger. Se ainda não tiver, crie no aplicativo.")), h("form", { onsubmit: async (e) => { e.preventDefault(); diz.textContent = ""; const { error } = await sb.auth.signInWithPassword({ email: email.value.trim(), password: senha.value }); if (error) diz.textContent = error.message === "Invalid login credentials" ? "E-mail ou senha incorretos." : error.message; else location.reload(); } },
+    h("label", {}, "E-mail", email), h("label", {}, "Senha", senha), diz, h("button", { className: "botao cheio", type: "submit" }, "Entrar"))));
+}
+async function ler() {
+  const { data, error } = await sb.rpc("loja_ver");
+  if (error) { D = null; $("pagina").replaceChildren(h("p", { className: "aviso at", role: "alert" }, /loja_ver|schema cache/.test(error.message) ? "A loja ainda não foi instalada no servidor." : /Failed to fetch|NetworkError|Load failed/i.test(error.message) ? "Sem conexão. Recarregue a página." : error.message)); return false; }
+  D = data; desenhar(); return true;
+}
+/* O aviso do Mercado Pago pode demorar alguns segundos: pergunta de novo algumas vezes. */
+async function conferir(id, vezes) {
+  let c; for (let i = 0; i < vezes; i++) { if (i) await new Promise((r) => setTimeout(r, 3000)); try { c = await funcao("conferir", { compra: id }); } catch (e) { recado = { t: e.message, c: "at" }; if (i === vezes - 1) { desenhar(); return; } continue; } if (c.estado !== "criada" && c.estado !== "pendente") break; }
+  recado = c.estado === "paga" ? { t: `Pagamento confirmado: ${c.tipo === "plano" ? "plano " : ""}${c.nome}. Já vale na sua conta.`, c: "ok" } : c.estado === "recusada" ? { t: "O pagamento foi recusado. Nada foi cobrado; você pode tentar de novo.", c: "at" } : { t: "O pagamento ainda não foi confirmado. No Pix leva alguns segundos; no boleto, até 3 dias úteis. A liberação é automática.", c: "at" };
+  await ler();
+}
+function itens(c) { // o que um plano dá, em linhas
+  return [c.envios && `${n(c.envios, "envio", "envios")} de imagens por mês`, c.links && `${n(c.links, "link", "links")} por mês, com ${espaco(c.links * D.mb_por_link)} de espaço`, c.dias_link && `Links valem ${n(c.dias_link, "dia", "dias")}`, c.largura ? `Imagens em ${RES[c.largura] ?? `${c.largura} px`}${c.sem_marca ? ", sem marca d'água" : ""}` : c.sem_marca && "Imagens sem marca d'água", c.unreal && "Tour no Unreal Engine"].filter(Boolean);
+}
+const GRUPOS = [["envios", "Imagens fotorrealistas", (i) => i.descricao, (c) => n(c.envios, "envio", "envios")], ["links", "Links para compartilhar", (i) => `${espaco(D.mb_por_link)} por link.${i.concede.dias_link ? ` Seus novos links passam a valer ${n(i.concede.dias_link, "dia", "dias")}.` : ""}`, (c) => n(c.links, "link", "links")], ["largura", "4K sem marca d'água", (i) => i.descricao], ["unreal", "Unreal Engine", (i) => i.descricao]];
+function desenhar() {
+  const c = D.conta, q = c.imagensEnvios ?? {}, planos = D.itens.filter((i) => i.tipo === "plano"), pac = D.itens.filter((i) => i.tipo === "pacote"), meu = D.compras.find((x) => x.tipo === "plano" && x.estado === "paga" && x.valendo);
+  const resta = (lim, uso) => lim == null ? "Sem limite" : Math.max(0, lim - uso).toLocaleString("pt-BR"), num = (v, t) => h("div", {}, h("dt", {}, t), h("dd", {}, v));
+  const linhas = GRUPOS.map(([k, titulo, texto, nome]) => { const l = pac.filter((i) => i.concede[k]); return l.length && h("li", {}, h("div", { className: "cab" }, h("h3", {}, titulo), h("p", { className: "sub" }, texto(l[0]))), h("div", { className: "opcoes" }, l.map((i) => h("button", { type: "button", className: "opcao", disabled: !pronta, "aria-label": `Comprar ${i.nome}, ${reais(i.preco)}`, onclick: () => comprar(i) }, h("span", {}, nome ? nome(i.concede) : i.concede.dias ? n(i.concede.dias, "dia", "dias") : i.nome), h("b", {}, reais(i.preco)))))); }).filter(Boolean);
+  $("pagina").replaceChildren(...[
+    recado && h("p", { className: `aviso ${recado.c ?? ""}`, role: "status" }, recado.t), !pronta && h("p", { className: "aviso at" }, "O pagamento ainda não foi configurado. Você pode ver os itens, mas não comprar."), !D.aberta && h("p", { className: "aviso" }, "A loja está em preparação e só aparece para as contas escolhidas na Dashboard."),
+    h("section", { className: "hoje" }, h("h1", {}, "Sua conta hoje"), h("dl", {}, num(c.recursos?.imagens ? resta(q.limite, q.usados ?? 0) : "0", q.limite === null ? "para envios de imagens" : "envios de imagens restantes"), num(resta(c.limiteLinks, c.linksCriados ?? 0), c.limiteLinks == null ? "para criar links" : "links para criar"), num(RES[c.imagensLargura] ?? `${c.imagensLargura} px`, c.semMarca ? "sem marca d'água" : "com marca d'água"), num(n(c.diasLink, "dia", "dias"), "de validade em cada link"))),
+    planos.length > 0 && h("section", {}, h("div", { className: "cab" }, h("h2", {}, "Planos mensais"), h("p", { className: "sub" }, "O que sobrar de envios e links continua na sua conta. Cancele quando quiser.")), h("div", { className: "planos" }, planos.map((i, k) => { const forte = planos.length > 1 && k === planos.length - 1, este = meu?.item === i.id;
+      return h("article", { className: `plano${forte ? " forte" : ""}` }, h("div", { className: "cab" }, h("h3", {}, i.nome), h("p", { className: "sub" }, i.descricao)), h("div", { className: "preco" }, h("b", {}, reais(i.preco)), "por mês"), h("ul", {}, itens(i.concede).map((t) => h("li", {}, certo(), h("span", {}, t)))), h("button", { type: "button", className: `botao${forte ? " cheio" : ""}`, disabled: !pronta || !!meu, onclick: () => comprar(i) }, este ? "Seu plano atual" : meu ? "Cancele o plano atual para trocar" : `Assinar o ${i.nome}`)); }))),
+    linhas.length > 0 && h("section", {}, h("div", { className: "cab" }, h("h2", {}, "Pacotes avulsos"), h("p", { className: "sub" }, "Pague uma vez. Envios e links comprados não vencem.")), h("ul", { className: "quadro pacotes" }, linhas)),
+    h("section", {}, h("h2", {}, "Minhas compras"), D.compras.length ? h("ul", { className: "quadro compras" }, D.compras.map(linha)) : h("p", { className: "sub" }, "Suas compras aparecem aqui."), h("p", { className: "nota" }, "O pagamento é feito na página do Mercado Pago. O aplicativo não vê nem guarda os dados do seu cartão."))].filter(Boolean));
+}
+function linha(c) {
+  const plano = c.tipo === "plano", t = { criada: `Pagamento não concluído, pedido em ${data(c.criado)}`, pendente: `Esperando o pagamento, pedido em ${data(c.criado)}`, recusada: `Pagamento recusado em ${data(c.criado)}`, devolvida: "Valor devolvido", cancelada: c.valendo ? `Cancelado. Vale até ${data(c.vence)}` : "Cancelado",
+    paga: plano ? c.valendo ? `Pago. Próxima cobrança em ${data(c.vence, 3)}` : `Mensalidade não recebida. Valeu até ${data(c.vence)}` : c.vence ? c.valendo ? `Pago. Vale até ${data(c.vence)}` : `Venceu em ${data(c.vence)}` : `Pago em ${data(c.pago)}` }[c.estado];
+  return h("li", {}, h("div", { className: "cab" }, h("strong", {}, plano ? `Plano ${c.nome}` : c.nome), h("span", { className: "sub" }, t)), h("div", { className: "d" }, reais(c.preco), plano && c.estado === "paga" ? h("button", { type: "button", className: "lk mal", onclick: () => cancelar(c) }, "Cancelar plano") : (c.estado === "criada" || c.estado === "pendente") && pronta ? h("button", { type: "button", className: "lk", onclick: async (e) => { e.currentTarget.disabled = true; e.currentTarget.textContent = "Conferindo…"; await conferir(c.id, 1); window.scrollTo({ top: 0 }); } }, "Conferir agora") : null));
+}
+function janela(titulo, corpo, sim, acao, perigo) {
+  const d = $("janela"), diz = h("p", { role: "alert", className: "mal", hidden: true }), b = h("button", { type: "submit", className: "botao cheio", ...(perigo ? { style: "background:var(--erro);border-color:var(--erro)" } : {}) }, sim), nao = h("button", { type: "button", className: "botao neutro", onclick: () => d.close() }, "Voltar");
+  d.setAttribute("aria-label", titulo); d.replaceChildren(h("form", { onsubmit: async (e) => { e.preventDefault(); b.disabled = nao.disabled = true; b.textContent = "Aguarde…"; diz.hidden = true; try { await acao(); } catch (x) { diz.textContent = x.message; diz.hidden = false; b.disabled = nao.disabled = false; b.textContent = sim; } } }, h("h2", {}, titulo), corpo, diz, h("div", { className: "bts" }, nao, b))); d.showModal();
+}
+function comprar(i) {
+  const plano = i.tipo === "plano", email = plano && h("input", { type: "email", required: true, autocomplete: "email", value: D.conta.email ?? "" });
+  janela(plano ? `Plano ${i.nome}` : i.nome, [h("div", { className: "preco" }, h("b", {}, reais(i.preco)), plano ? "por mês" : "uma vez"), h("p", { className: "sub" }, plano ? "Cobrado todo mês pelo Mercado Pago até você cancelar aqui, em Minhas compras." : i.concede.dias ? `Vale por ${n(i.concede.dias, "dia", "dias")} a partir do pagamento. Se já tiver, os dias somam.` : "Fica na sua conta até você usar."), plano && h("label", {}, "E-mail da sua conta Mercado Pago", email, h("small", {}, "Precisa ser o mesmo com que você entra no Mercado Pago. Com outro e-mail, a cobrança é recusada."))], "Ir para o pagamento",
+    async () => { const r = await funcao("comprar", { item: i.id, ...(plano ? { email: email.value.trim() } : {}) }); if (!/^https:\/\//.test(r.url)) throw new Error("O endereço do pagamento veio inválido."); location.href = r.url; });
+}
+function cancelar(c) {
+  janela("Cancelar o plano?", h("p", { className: "sub" }, `As cobranças param agora. Você continua com o plano ${c.nome} até ${data(c.vence)}, e os envios e links que sobrarem ficam na sua conta.`), "Cancelar plano", async () => { await funcao("cancelar", { compra: c.id }); $("janela").close(); recado = { t: "Plano cancelado. Não haverá novas cobranças.", c: "ok" }; await ler(); window.scrollTo({ top: 0 }); }, true);
+}
+window.addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); }); // voltou do Mercado Pago pelo botão Voltar
+iniciar();
+</script>
+</body>
+</html>

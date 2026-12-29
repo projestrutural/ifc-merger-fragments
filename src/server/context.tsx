@@ -1,6 +1,7 @@
 import { showUnsent, unsentCount } from "./unsent";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import AccountUse from "./AccountUse";
+import { openShop } from "./shop";
 import { api, ApiError, findServer, type Premium, type ServerInfo } from "./api";
 
 interface Ctx {
@@ -89,8 +90,8 @@ export function ServerProvider({ children }: { children: ReactNode }) {
       {children}
       {locked && <div className="modal" style={{ zIndex: 80 }} role="dialog" aria-modal="true" aria-label="Recurso Premium"><div className="card modal-box">
         <h3>⭐ Recurso Premium</h3>
-        <p className="small">{PREMIUM[locked.r]} precisa de liberação para cada usuário.{locked.email ? <> A conta <b>{locked.email}</b> ainda não tem.</> : null} Peça a liberação ao administrador.</p>
-        <div className="row-btns end"><button className="primary sm" autoFocus onClick={() => setLocked(null)}>Entendi</button></div>
+        <p className="small">{PREMIUM[locked.r]} precisa de liberação para cada usuário.{locked.email ? <> A conta <b>{locked.email}</b> ainda não tem.</> : null}{info?.loja && locked.r !== "ifc" ? " Você pode comprar na loja." : " Peça a liberação ao administrador."}</p>
+        <div className="row-btns end">{info?.loja && locked.r !== "ifc" ? <><button className="ghost-btn" onClick={() => setLocked(null)}>Agora não</button><button className="primary sm" autoFocus onClick={() => { setLocked(null); openShop(refresh); }}>🛒 Ver na loja</button></> : <button className="primary sm" autoFocus onClick={() => setLocked(null)}>Entendi</button>}</div>
       </div></div>}
       {asking && <div className="modal" style={{ zIndex: 80 }} role="dialog" aria-modal="true" aria-label="Conta">
         <form className="card modal-box" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
@@ -130,6 +131,7 @@ export function AccountButton() {
   return <div className="account-wrap" ref={box}><button className="ghost-btn account-btn" aria-haspopup="true" aria-expanded={open} aria-label={`Conta: ${info.email}`} title={info.email} onClick={() => setOpen((o) => !o)}><i className="account-dot" aria-hidden="true">{info.email[0]!.toUpperCase()}</i><span className="lbl">{info.email.split("@")[0]}</span></button>
     {open && <div className="card account-menu" role="group" aria-label="Conta"><header><b>{info.email}</b>{info.equipe && <em>Equipe</em>}</header>
       <AccountUse info={info} resolution={w ? nomeResolucao(w) : undefined} />
+      {info.loja && <button className="primary sm" onClick={() => { setOpen(false); openShop(refresh); }}>Abrir a loja</button>}
       {left ? <div className="account-left" role="alert"><p>Você tem {left === 1 ? "1 imagem não enviada, que será descartada" : `${left} imagens não enviadas, que serão descartadas`} ao sair da conta. Quer escolher e enviar agora?</p><button className="primary sm" autoFocus onClick={() => { setOpen(false); showUnsent(); }}>Escolher e enviar</button><button className="ghost-btn" onClick={() => { setOpen(false); void leave(); }}>Sair sem enviar</button></div>
         : <button className="ghost-btn" onClick={() => { const n = unsentCount(); if (n) { setLeft(n); return; } setOpen(false); void leave(); }}>Sair da conta</button>}</div>}</div>;
 }
