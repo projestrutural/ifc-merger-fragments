@@ -30,7 +30,7 @@ export const PART1: Chapter[] = [
           ["Log", "Embaixo, à esquerda", "Histórico do que o aplicativo fez: arquivos carregados, encaixes estimados, avisos e erros."],
         ]),
         img("barra-titulo", "Barra de título."),
-        tip("O botão **«** no canto do painel lateral oculta o painel; **»** mostra de novo. A borda direita do painel e a borda de cima do Log podem ser arrastadas para mudar o tamanho; duplo clique volta ao tamanho padrão."),
+        tip("Modelos, Elementos e Materiais ficam em uma janela flutuante: arraste pela barra de cima para mudar de lugar, **✕** recolhe no botão **☰** e o **☰** abre de novo. A borda direita do painel e a borda de cima do Log podem ser arrastadas para mudar o tamanho; duplo clique volta ao tamanho padrão."),
       ),
       sec("privacidade", "Onde ficam os seus arquivos",
         p("Os arquivos IFC são lidos e processados **no seu próprio navegador**. Abrir, visualizar, filtrar, unir e baixar não envia os modelos para a internet."),
@@ -99,7 +99,7 @@ export const PART1: Chapter[] = [
       sec("barra-vista", "Barra de ferramentas da vista",
         p("Na parte de baixo da vista 3D (no celular, no alto, rolando para o lado):"),
         list(
-          "**Modelos**: abre o painel lateral na aba **Modelos**, inclusive no celular, e retorna à vista dos modelos carregados. Se houver comparação ativa, ela é preservada e pode ser reaberta por **Voltar à comparação**.",
+          "**Modelos**: abre a janela na aba **Modelos**, inclusive no celular, e retorna à vista dos modelos carregados. Se houver comparação ativa, ela é preservada e pode ser reaberta por **Voltar à comparação**.",
            "**Resultado**: aparece depois do merge e mostra o arquivo gerado como um modelo só; **Modelos** volta aos modelos separados.",
           "**Enquadrar**: ajusta a câmera para caber tudo o que está visível. Isso também acontece sozinho a cada arquivo carregado e ao reabrir um projeto.",
           "**Caixa de corte**: liga e desliga o corte. Veja o capítulo próprio.",

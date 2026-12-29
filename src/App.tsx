@@ -29,7 +29,7 @@ import { useGeo } from "./useGeo";
 import ViewNotices from "./Notices";
 import { downloadBlob } from "./lib/download";
 import { sizeText, UNIT_NAME, unitDoubt, withUnit } from "./lib/unit-check";
-import { HelpOverlay, LogBox, SideGrip, foldSide, ZenButton } from "./Panels";
+import { HelpOverlay, LogBox, SideWindow, sideOpen, ZenButton } from "./Panels";
 import GeoMenu from "./GeoMenu";
 import GeoFitPanel from "./GeoFitPanel";
 import MeasurePanel from "./MeasurePanel";
@@ -162,7 +162,7 @@ export default function App() {
   const [projOpen, setProjOpen] = useState(false);
   const [resume, setResume] = useState<StoredProject | null>(null);
   const [help, setHelp] = useState(false);
-  const [sheet, setSheet] = useState(() => !matchMedia("(max-width: 767px)").matches);
+  const [sheet, setSheet] = useState(sideOpen);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const inShare = useRef(new URLSearchParams(location.search).has("v"));
   const [shareOpen, setShareOpen] = useState(false), [sendLink, setSendLink] = useState<{ bytes: Uint8Array; name: string } | null>(null), server = useServer(), srvInfo = server.info;
@@ -530,7 +530,7 @@ export default function App() {
     e.stopPropagation(); setLookOpen(false); setGroundOpen(false); geoS.setMenu(false);
   };
   /** The models panel makes room for the view (or comes back). */
-  const tuck = (open: boolean) => { setSheet(open); foldSide(!open); };
+  const tuck = setSheet;
   const onPick = async (e: React.MouseEvent) => {
     const v = viewer.current;
     if (v && !moveOn && (e.target as HTMLElement).tagName === "CANVAS" && v.isClick(e)) tuck(false);
@@ -836,9 +836,7 @@ export default function App() {
         )}
 
         {models.length > 0 && (
-          <aside className={`card side ${sheet ? "" : "closed"}`} onClick={(e) => e.stopPropagation()}>
-            <button className={`handle ${models.some((m) => !m.frag && m.status !== "Falhou") ? "dot" : ""}`} onClick={() => tuck(!sheet)} aria-label="Recolher painel" />
-            <SideGrip />
+          <SideWindow open={sheet} setOpen={setSheet} busy={models.some((m) => !m.frag && m.status !== "Falhou")}>
             <div className="seg tabs"><button className={tab === "models" ? "on" : ""} onClick={() => setTab("models")}>Modelos</button><button className={tab === "elements" ? "on" : ""} onClick={() => setTab("elements")}>Elementos</button><button className={tab === "materials" ? "on" : ""} onClick={() => setTab("materials")}>Materiais</button></div>
             {tab === "models" && cmp.compare && cmp.showPanel && (
               <ComparePanel
@@ -946,7 +944,7 @@ export default function App() {
                 onDeleteProfile={(name) => saveProfiles(profiles.filter((x) => x.name !== name))}
               />
             )}
-          </aside>
+          </SideWindow>
         )}
 
         {drawOn && (

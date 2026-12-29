@@ -27,9 +27,9 @@ export const PART4: Chapter[] = [
     intro: "O aplicativo funciona no navegador do celular e do tablet, com a tela reorganizada.",
     sections: [
       sec("tela-celular", "O que muda",
-        img("celular", "No celular: barra só com ícones, ferramentas no alto, Log com duas linhas e o painel como gaveta embaixo."),
+        img("celular", "No celular: barra só com ícones, ferramentas, Log com duas linhas e os modelos em uma janela que se recolhe."),
         list(
-          "O painel lateral vira uma **gaveta** na parte de baixo, recolhida no início. Toque na alça (o traço no alto da gaveta) para abrir ou recolher.",
+          "Modelos, Elementos e Materiais ficam recolhidos no botão **☰**, no alto à esquerda. Toque nele para abrir a janela flutuante, arraste pela barra de cima para mudar de lugar e toque em **✕**, ou no modelo 3D, para recolher.",
           "Os botões da barra de título mostram só os ícones: pasta (Projetos), paleta (Aparência), engrenagem (merge), seta (Baixar IFC), envio e interrogação (Ajuda).",
           "A barra de ferramentas fica embaixo: toque numa aba para ver as ferramentas dela e toque de novo na mesma aba para recolher. Ao abrir uma ferramenta, as opções dela aparecem na barra; a seta **←** volta. O botão **⤢** amplia a vista: esconde a barra de título, o painel e o Log; **⤡** traz tudo de volta.",
           "Os painéis de seleção, de diferença e de corte abrem **na parte de baixo** da tela.",
