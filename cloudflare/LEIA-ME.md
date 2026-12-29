@@ -1,8 +1,10 @@
 # Publicação no Cloudflare
 
-O site fica no Cloudflare Pages, projeto `ifc-merger-view` (https://ifc-merger-view.pages.dev), com os dois aplicativos no mesmo endereço: `/ifc-merger-fragments/` e `/ifc-visita-3d/`. O fluxo `.github/workflows/cloudflare.yml` compila os dois e publica a cada envio para `main` deste repositório, ou em **Actions › Publicar no Cloudflare › Run workflow**.
+O site fica no Cloudflare Pages, projeto `projestrutural`, ramo `app` (https://app.projestrutural.pages.dev), com os dois aplicativos no mesmo endereço: `/ifc-merger-fragments/` e `/ifc-visita-3d/`. O fluxo `.github/workflows/cloudflare.yml` compila os dois e publica a cada envio para `main` deste repositório, ou em **Actions › Publicar no Cloudflare › Run workflow**.
 
-O projeto `ifc-online-tour` (https://ifc-online-tour.pages.dev, pasta `tour/`) só leva ao Tour virtual no outro endereço: em endereços diferentes, o tour não receberia os modelos nem o login.
+O endereço `projestrutural.pages.dev` (pasta `raiz/`) só leva ao endereço base. Os dois aplicativos ficam no mesmo endereço porque, separados, o tour não receberia os modelos nem o login.
+
+Domínio próprio com DNS fora do Cloudflare vale só para o ramo `main`: ao ligar `app.projestrutural.com.br`, publique o site também em `main`.
 
 ## Ligar a publicação (uma vez)
 

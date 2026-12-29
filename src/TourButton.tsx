@@ -11,7 +11,7 @@ import { defaultFilters, EMPTY_FILTERS } from "./lib/ifc-categories";
 
 const VISIT = "https://projestrutural.github.io/ifc-visita-3d/";
 /** Where both apps are at the same address, side by side: GitHub Pages, Cloudflare Pages (cloudflare/), the domain of the company, or here. */
-const SIDE_BY_SIDE = /^(projestrutural\.github\.io|([a-z0-9-]+\.)?ifc-merger-view\.pages\.dev|app\.projestrutural\.com\.br|localhost)$/;
+const SIDE_BY_SIDE = /^(projestrutural\.github\.io|([a-z0-9-]+\.)?projestrutural\.pages\.dev|app\.projestrutural\.com\.br|localhost)$/;
 
 export default function TourButton({ inside, models, site, project, projectId, sketches, say }: { /** with a server the tour opens on this screen, with link and presentation */ inside?: () => void; models: Model[]; site: () => Tour["site"]; project: string; projectId: string; sketches: Sketch[]; say: (t: string, k?: "ok" | "warn" | "err") => void }) {
   const shown = models.filter((m) => m.visible && m.frag);
