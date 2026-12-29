@@ -257,8 +257,8 @@ const PR_RES = [...[["Muito baixa", 640], ["Baixa", 800], ["HD", 960], ["FULL HD
 const prRes = (w, padrao) => { const r = PR_RES.find((x) => x.w === Number(w)); return r ? `${r.n} (${r.w} × ${r.a})` : `${w} px${padrao ? "" : " (antiga)"}`; };
 const prOpcoes = (v, vazio) => [...(vazio ? [["", vazio]] : []), ...PR_RES.map((r) => [String(r.w), r.n]), ...(v && !PR_RES.some((r) => r.w === Number(v)) ? [[String(v), `${v} px`]] : [])];
 const prMedida = (w) => { const r = PR_RES.find((x) => x.w === Number(w)); return h("div", { className: "cinza mini" }, r ? `${r.w} × ${r.a}` : `${w} px`); };
-const PR_NOME = { mb_por_link: "MB por link", limite_links: "links", limite_mb: "espaço (MB)", limite_envios: "envios de imagens", renovar_dias: "renovar a cada (dias)", dias_link: "validade do link (dias)", renovar_agora: "renovou os envios agora", estender_link: "estendeu o link", dias: "dias a mais", ate: "agora vale até", editar_premium: "editar os recursos Premium", incluir_ifc: "IFC no link", unreal: "Unreal Engine", imagens: "imagens por e-mail", imagens_largura: "resolução", sem_marca: "sem marca d'água" };
-const prValor = (k, v) => v === null || v === undefined ? "padrão" : k === "renovar_agora" ? "sim" : typeof v === "boolean" ? (v ? "liberado" : "bloqueado") : k === "imagens_largura" ? prRes(v, true) : k === "ate" ? new Date(v).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : String(v);
+const PR_NOME = { mb_por_link: "MB por link", limite_links: "links", limite_mb: "espaço (MB)", limite_envios: "envios de imagens", renovar_dias: "renovar a cada (dias)", dias_link: "validade do link (dias)", renovar_agora: "renovou os envios agora", estender_link: "estendeu o link", dias: "dias a mais", ate: "agora vale até", editar_premium: "editar os recursos Premium", incluir_ifc: "IFC no link", unreal: "Unreal Engine", imagens: "imagens por e-mail", imagens_largura: "resolução", sem_marca: "marca d'água" };
+const prValor = (k, v) => v === null || v === undefined ? "padrão" : k === "renovar_agora" ? "sim" : k === "sem_marca" ? (v ? "desligada" : "ligada") : typeof v === "boolean" ? (v ? "liberado" : "bloqueado") : k === "imagens_largura" ? prRes(v, true) : k === "ate" ? new Date(v).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : String(v);
 async function premium() {
   if (!$("premium").firstChild) {
     const q = h("input", { type: "search", placeholder: "Buscar pelo e-mail", value: PR.busca, "aria-label": "Buscar conta pelo e-mail", oninput: (e) => { PR.busca = e.target.value; clearTimeout(PR.t); PR.t = setTimeout(() => prLer(), 300); } });
@@ -278,7 +278,7 @@ function prDesenhar() {
   $("pr-padrao").replaceChildren(h("b", {}, "Como cada limite conta: "), `Links são total (não renovam; apagar um link não devolve a vez). Espaço é o ocupado ao mesmo tempo pelos modelos da conta. Envios de imagens são por período: o período começa no primeiro envio e, depois dos dias de "Renovar limites", os envios voltam a zero. Cada envio leva até ${p.por_envio ?? 24} imagens; a resolução vale para cada imagem. A validade do link é quantos dias cada link novo fica no ar; os links que já existem não mudam.`, h("br"),
     h("b", {}, "Linha Padrão: "), "o espaço, os envios, os dias, a validade do link e a resolução valem para toda conta com o campo vazio; links, IFC, Unreal e sem marca valem para as contas que se cadastrarem depois; a chave Imagens libera as imagens por e-mail para toda conta confirmada. Contas da equipe têm tudo liberado e sem limite.");
   const th = (t, sub, c) => h("th", { className: c ? "c" : "" }, t, sub && h("small", {}, sub));
-  $("pr-tab").replaceChildren(l.length ? h("table", {}, h("thead", {}, h("tr", {}, th("Conta"), th("Links", "total · já criados"), th("Espaço (MB)", "ao mesmo tempo · em uso"), th("Envios de imagens", "por período · usados"), th("Renovar limites", "a cada (dias)"), th("Validade do link", "dias, links novos"), th("IFC", "no link", 1), th("Unreal", "", 1), th("Imagens", "por e-mail", 1), th("Resolução", "por imagem"), th("Sem", "marca d'água", 1), th("Ações"), th(""))),
+  $("pr-tab").replaceChildren(l.length ? h("table", {}, h("thead", {}, h("tr", {}, th("Conta"), th("Links", "total · já criados"), th("Espaço (MB)", "ao mesmo tempo · em uso"), th("Envios de imagens", "por período · usados"), th("Renovar limites", "a cada (dias)"), th("Validade do link", "dias, links novos"), th("IFC", "no link", 1), th("Unreal", "", 1), th("Imagens", "por e-mail", 1), th("Resolução", "por imagem"), th("Marca d'água", "nas imagens", 1), th("Ações"), th(""))),
     h("tbody", {}, prPadrao(p), l.map(prLinha))) : h("p", { className: "cinza", style: "padding:12px" }, PR.busca ? "Nenhuma conta com esse e-mail." : "Nenhuma conta ainda."));
   prLinks();
 }
@@ -306,7 +306,7 @@ function prLinks() {
 }
 function prPadrao(p) {
   const d = PR.diz["(padrão)"];
-  const chave = (k, campo, t) => h("label", { className: "chave", title: t }, h("input", { type: "checkbox", checked: !!p[k], "aria-label": `${t} (padrão)`, onchange: (e) => prPad({ [campo]: e.target.checked }) }), h("i"));
+  const chave = (k, campo, t) => h("label", { className: "chave", title: t }, h("input", { type: "checkbox", checked: !!p[k] !== (k === "sem_marca"), "aria-label": `${t} (padrão)`, onchange: (e) => prPad({ [campo]: e.target.checked !== (k === "sem_marca") }) }), h("i"));
   const numero = (k, campo, min, max) => h("input", { type: "number", min, max, step: 1, value: p[k] ?? "", "aria-label": `${PR_NOME[campo] ?? campo} padrão`, onchange: (e) => { const v = e.target.value.trim(); if (v === "") { e.target.value = p[k] ?? ""; return; } prPad({ [campo]: Math.round(Number(v)) }); } });
   return h("tr", { className: "padrao" },
     h("td", { className: "quem" }, h("b", {}, "Padrão"), h("span", { className: "cinza mini" }, "o que vale para as contas novas e para os campos vazios")),
@@ -317,7 +317,7 @@ function prPadrao(p) {
     h("td", {}, numero("dias_link", "dias_link", 1, 3650), h("span", { className: "cinza mini" }, " dias")),
     h("td", { className: "c" }, chave("ifc", "incluir_ifc", "IFC no link, para contas novas")), h("td", { className: "c" }, chave("unreal", "unreal", "Unreal Engine, para contas novas")), h("td", { className: "c" }, chave("imagens_gratis", "imagens", "Imagens por e-mail para toda conta confirmada")),
     h("td", {}, h("select", { "aria-label": "Resolução padrão", onchange: (e) => prPad({ imagens_largura: Number(e.target.value) }) }, prOpcoes(p.largura ?? 1920).map(([v, t]) => h("option", { value: v, selected: String(p.largura ?? 1920) === v }, t))), prMedida(p.largura ?? 1920)),
-    h("td", { className: "c" }, chave("sem_marca", "sem_marca", "Sem marca d'água, para contas novas")),
+    h("td", { className: "c" }, chave("sem_marca", "sem_marca", "Marca d'água, para contas novas")),
     h("td", { className: "acts" }, h("button", { className: "liso mini", onclick: () => prHist("(padrão)") }, "Histórico")),
     h("td", {}, d ? h("span", { className: `diz ${d.ok ? "ok" : "mal"}`, role: "status" }, d.t) : p.mudou ? h("span", { className: "cinza mini", title: `por ${p.mudou.computador || "?"}` }, `mudou ${new Date(p.mudou.quando).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}`) : null));
 }
@@ -328,7 +328,7 @@ async function prPad(campos) {
   prDesenhar();
 }
 function prLinha(c) {
-  const ok = true, eq = c.equipe, chave = (k, extra = {}) => h("label", { className: "chave", title: PR_NOME[k] }, h("input", { type: "checkbox", checked: !!c[k], disabled: !ok, "aria-label": `${PR_NOME[k]} para ${c.email}`, onchange: (e) => prMudar(c, { [k]: e.target.checked }), ...extra }), h("i"));
+  const ok = true, eq = c.equipe, chave = (k, extra = {}) => h("label", { className: "chave", title: PR_NOME[k] }, h("input", { type: "checkbox", checked: !!c[k] !== (k === "sem_marca") /* o banco guarda o contrário: sem_marca */, disabled: !ok, "aria-label": `${PR_NOME[k]} para ${c.email}`, onchange: (e) => prMudar(c, { [k]: e.target.checked !== (k === "sem_marca") }), ...extra }), h("i"));
   const numero = (k, x) => h("input", { type: "number", min: x.min, max: x.max, step: 1, value: c[k] ?? "", placeholder: x.vazio ?? "", disabled: !ok, "aria-label": `${PR_NOME[k]} de ${c.email}`,
     onchange: (e) => { const v = e.target.value.trim(); if (v === "" && !x.vazio) { e.target.value = c[k] ?? ""; return; } prMudar(c, { [k]: v === "" ? null : Math.round(Number(v)) }); } });
   const larg = prOpcoes(c.imagens_largura, eq ? "Equipe (4K)" : "Padrão");
@@ -343,7 +343,7 @@ function prLinha(c) {
     h("td", { className: "c" }, chave("incluir_ifc")), h("td", { className: "c" }, chave("unreal")), h("td", { className: "c" }, chave("imagens", { title: PR.d.padrao?.imagens_gratis ? "Hoje liberado para toda conta confirmada; esta chave vale quando imagens_gratis voltar a 0" : "" })),
     h("td", {}, h("select", { disabled: !ok, "aria-label": `Resolução das imagens de ${c.email}`, onchange: (e) => prMudar(c, { imagens_largura: e.target.value ? Number(e.target.value) : null }) }, larg.map(([v, t]) => h("option", { value: v, selected: String(c.imagens_largura ?? "") === v }, t))), prMedida(c.imagens_largura ?? (eq ? 3840 : PR.d.padrao?.largura ?? 1920))),
     h("td", { className: "c" }, chave("sem_marca")),
-    h("td", { className: "acts" }, ok ? h("button", { className: "liso mini", disabled: !tudo, title: "IFC no link, Unreal, imagens, sem marca d'água e 3840 px", onclick: () => confirm(`Liberar todos os recursos Premium para ${c.email}?`) && prMudar(c, { incluir_ifc: true, unreal: true, imagens: true, sem_marca: true, imagens_largura: 3840, ...(eq ? { limite_links: null, limite_mb: null, limite_envios: null } : {}) }) }, "Liberar tudo") : null,
+    h("td", { className: "acts" }, ok ? h("button", { className: "liso mini", disabled: !tudo, title: "IFC no link, Unreal, imagens, marca d'água desligada e 3840 px", onclick: () => confirm(`Liberar todos os recursos Premium para ${c.email}?`) && prMudar(c, { incluir_ifc: true, unreal: true, imagens: true, sem_marca: true, imagens_largura: 3840, ...(eq ? { limite_links: null, limite_mb: null, limite_envios: null } : {}) }) }, "Liberar tudo") : null,
       ok ? h("button", { className: "liso mini", disabled: !(c.incluir_ifc || c.unreal || c.imagens || c.sem_marca || c.imagens_largura), onclick: () => confirm(`Voltar ${c.email} para a conta comum (sem recursos Premium; links e espaço ficam como estão)?`) && prMudar(c, { incluir_ifc: false, unreal: false, imagens: false, sem_marca: false, imagens_largura: null }) }, "Tirar tudo") : null,
       ok && c.envios_usados > 0 ? h("button", { className: "liso mini", title: "Zera os envios do período agora; o próximo envio começa um período novo", onclick: () => confirm(`Renovar agora os envios de ${c.email}? Os ${c.envios_usados} envios deste período deixam de contar.`) && prMudar(c, { renovar_agora: true }) }, "Renovar agora") : null,
       h("button", { className: "liso mini", onclick: () => prHist(c.email) }, "Histórico")),

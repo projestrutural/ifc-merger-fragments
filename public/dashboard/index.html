@@ -220,9 +220,9 @@ function linksCartao() {
 }
 // ---- Recursos Premium: a mesma aba da Central (premium_contas, premium_alterar e premium_padrao). Cada mudança vale na hora e fica no histórico.
 const PR = { busca: "", d: null, t: 0, vez: 0 };
-const PR_NOME = { mb_por_link: "MB por link", limite_links: "links", limite_mb: "espaço (MB)", limite_envios: "envios de imagens", renovar_dias: "renovar a cada (dias)", dias_link: "validade do link (dias)", renovar_agora: "renovou os envios agora", estender_link: "estendeu o link", dias: "dias a mais", ate: "agora vale até", editar_premium: "editar os recursos Premium", incluir_ifc: "IFC no link", unreal: "Unreal Engine", imagens: "imagens por e-mail", imagens_largura: "resolução", sem_marca: "sem marca d'água" };
+const PR_NOME = { mb_por_link: "MB por link", limite_links: "links", limite_mb: "espaço (MB)", limite_envios: "envios de imagens", renovar_dias: "renovar a cada (dias)", dias_link: "validade do link (dias)", renovar_agora: "renovou os envios agora", estender_link: "estendeu o link", dias: "dias a mais", ate: "agora vale até", editar_premium: "editar os recursos Premium", incluir_ifc: "IFC no link", unreal: "Unreal Engine", imagens: "imagens por e-mail", imagens_largura: "resolução", sem_marca: "marca d'água" };
 const nBR = (v) => Number(v || 0).toLocaleString("pt-BR", { maximumFractionDigits: 1 }), dBR = (t) => new Date(t).toLocaleDateString("pt-BR");
-const prValor = (k, v) => v == null ? (k === "limite_links" ? "sem limite" : "padrão") : k === "renovar_agora" ? "sim" : typeof v === "boolean" ? (v ? "liberado" : "bloqueado") : k === "imagens_largura" ? res(v) : k === "ate" ? new Date(v).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : String(v);
+const prValor = (k, v) => v == null ? (k === "limite_links" ? "sem limite" : "padrão") : k === "renovar_agora" ? "sim" : k === "sem_marca" ? (v ? "desligada" : "ligada") : typeof v === "boolean" ? (v ? "liberado" : "bloqueado") : k === "imagens_largura" ? res(v) : k === "ate" ? new Date(v).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : String(v);
 /* Devolve à fila um pedido que falhou (base_29). As imagens que já tinham ficado prontas são aproveitadas. */
 async function tentar(b, p) {
   b.disabled = true; b.textContent = "Enviando…"; const { data, error } = await sb.rpc("tentar_imagens", { p_id: p.id });
@@ -253,7 +253,8 @@ const prLinha = (t, sub, campo) => h("label", { className: "pr-l" }, h("span", {
 /* Os campos de um cartão: o que vale agora (v), quem pode mudar e a função que grava. */
 function prCampos(v, pode, gravar) {
   return {
-    chave: (campo, k = campo) => h("span", { className: "chave" }, h("input", { type: "checkbox", checked: !!v[k], disabled: !pode, onchange: (e) => gravar({ [campo]: e.target.checked }) }), h("i")),
+    /* inv: a tela mostra o contrário do que o banco guarda (sem_marca vira "Marca d'água"). */
+    chave: (campo, k = campo, inv = false) => h("span", { className: "chave" }, h("input", { type: "checkbox", checked: !!v[k] !== inv, disabled: !pode, onchange: (e) => gravar({ [campo]: e.target.checked !== inv }) }), h("i")),
     numero: (campo, min, max, vazio, k = campo) => h("input", { type: "number", inputmode: "numeric", min, max, step: 1, value: v[k] ?? "", placeholder: vazio ?? "", disabled: !pode, onchange: (e) => {
       const t = e.target.value.trim(); if (t === "" && (vazio == null || e.target.validity.badInput)) { e.target.value = v[k] ?? ""; return; }
       if (t !== "" && !(Number(t) >= min && Number(t) <= max)) { alert(`Escreva um número de ${min} a ${max.toLocaleString("pt-BR")}.`); e.target.value = v[k] ?? ""; return; }
@@ -288,14 +289,14 @@ function prPadrao() {
     prLinha("Espaço por link", "MB para cada link liberado", c.numero("mb_por_link", 1, 10000000)), prLinha("Envios de imagens", `por período · até ${p.por_envio ?? 24} imagens em cada envio`, c.numero("limite_envios", 0, 100000, null, "envios")), prLinha("Renovar limites", "a cada quantos dias", c.numero("renovar_dias", 1, 3650, null, "dias")),
     prLinha("Validade do link", "dias, só para links novos", c.numero("dias_link", 1, 3650)), prLinha("Resolução", prMedida(p.largura ?? 1920), c.resolucao(p.largura ?? 1920)), prLinha("Imagens por e-mail", "para toda conta confirmada", c.chave("imagens", "imagens_gratis")),
     h("h4", {}, "Só para contas que se cadastrarem depois"),
-    prLinha("Links", "total de links que a conta pode criar", c.numero("limite_links", 0, 100000, null, "links")), prLinha("IFC no link", null, c.chave("incluir_ifc", "ifc")), prLinha("Unreal Engine", null, c.chave("unreal")), prLinha("Sem marca d'água", null, c.chave("sem_marca")),
+    prLinha("Links", "total de links que a conta pode criar", c.numero("limite_links", 0, 100000, null, "links")), prLinha("IFC no link", null, c.chave("incluir_ifc", "ifc")), prLinha("Unreal Engine", null, c.chave("unreal")), prLinha("Marca d'água", p.sem_marca ? "as imagens saem sem a marca" : "aparece nas imagens", c.chave("sem_marca", "sem_marca", true)),
     h("p", { className: "pr-diz", role: "status" }), h("div", { className: "pr-acts" }, h("button", { type: "button", className: "botao claro", onclick: () => prHist("(padrão)") }, "Histórico"))));
   return el;
 }
 function prConta(c) {
   const eq = c.equipe && !!PR.eq /* base_31 */, pode = PR.d.pode_editar && (!c.equipe || eq), p = PR.d.padrao, el = h("details", { className: "cartao pr", "data-conta": c.email });
   const gravar = (campos) => prGravar(el, "premium_alterar", { p_email: c.email, p_campos: campos }, (r) => prConta(r ?? c)), k = prCampos(c, pode, gravar);
-  const tem = [c.incluir_ifc && "IFC", c.unreal && "Unreal", c.imagens && "Imagens", c.sem_marca && "sem marca", c.imagens_largura && res(c.imagens_largura)].filter(Boolean), tudo = c.incluir_ifc && c.unreal && c.imagens && c.sem_marca && c.imagens_largura === 3840 && !(eq && (c.limite_links ?? c.limite_mb ?? c.limite_envios) != null);
+  const tem = [c.incluir_ifc && "IFC", c.unreal && "Unreal", c.imagens && "Imagens", c.sem_marca && "sem marca d'água", c.imagens_largura && res(c.imagens_largura)].filter(Boolean), tudo = c.incluir_ifc && c.unreal && c.imagens && c.sem_marca && c.imagens_largura === 3840 && !(eq && (c.limite_links ?? c.limite_mb ?? c.limite_envios) != null);
   // Na equipe, vazio é sem limite e tudo já vem liberado; o que for mudado aqui vale só para esta pessoa (base_31).
   const menos = eq ? [!c.incluir_ifc && "sem IFC", !c.unreal && "sem Unreal", !c.imagens && "sem imagens", c.limite_links != null && `${c.limite_links} links`, c.limite_mb != null && `${nBR(c.limite_mb)} MB`, c.limite_envios != null && `${c.limite_envios} envios`].filter(Boolean) : [];
   el.append(h("summary", {}, h("b", {}, c.email), h("span", { className: "s" }, c.equipe ? [h("span", { className: "tag" }, menos.length ? "equipe" : "equipe: tudo liberado"), menos.length ? ` ${menos.join(" · ")}` : null] : tem.length ? tem.join(" · ") : "conta comum"), prSeta()), h("div", { className: "pr-dentro" },
@@ -306,9 +307,9 @@ function prConta(c) {
     prLinha("Renovar limites", c.renova_em ? `a cada (dias) · renova em ${dBR(c.renova_em)}` : "a cada quantos dias", k.numero("renovar_dias", 1, 3650, String(p.dias ?? 30))),
     prLinha("Validade do link", "dias, só para links novos", k.numero("dias_link", 1, 3650, String(p.dias_link ?? 30))),
     prLinha("Resolução", prMedida(c.imagens_largura ?? (eq ? 3840 : p.largura ?? 1920)), k.resolucao(c.imagens_largura, eq ? "Equipe (4K)" : "Padrão")),
-    prLinha("IFC no link", null, k.chave("incluir_ifc")), prLinha("Unreal Engine", null, k.chave("unreal")), prLinha("Imagens por e-mail", p.imagens_gratis ? "hoje liberado para todos no Padrão" : null, k.chave("imagens")), prLinha("Sem marca d'água", null, k.chave("sem_marca")),
+    prLinha("IFC no link", null, k.chave("incluir_ifc")), prLinha("Unreal Engine", null, k.chave("unreal")), prLinha("Imagens por e-mail", p.imagens_gratis ? "hoje liberado para todos no Padrão" : null, k.chave("imagens")), prLinha("Marca d'água", c.sem_marca ? "as imagens saem sem a marca" : "aparece nas imagens", k.chave("sem_marca", "sem_marca", true)),
     h("p", { className: "pr-diz", role: "status" }),
-    h("div", { className: "pr-acts" }, pode ? [h("button", { type: "button", className: "botao claro", disabled: tudo, onclick: () => confirm(`Liberar todos os recursos Premium para ${c.email}? (IFC no link, Unreal, imagens, sem marca d'água e resolução 4K)`) && gravar({ incluir_ifc: true, unreal: true, imagens: true, sem_marca: true, imagens_largura: 3840, ...(eq ? { limite_links: null, limite_mb: null, limite_envios: null } : {}) }) }, "Liberar tudo"),
+    h("div", { className: "pr-acts" }, pode ? [h("button", { type: "button", className: "botao claro", disabled: tudo, onclick: () => confirm(`Liberar todos os recursos Premium para ${c.email}? (IFC no link, Unreal, imagens, marca d'água desligada e resolução 4K)`) && gravar({ incluir_ifc: true, unreal: true, imagens: true, sem_marca: true, imagens_largura: 3840, ...(eq ? { limite_links: null, limite_mb: null, limite_envios: null } : {}) }) }, "Liberar tudo"),
       h("button", { type: "button", className: "botao claro", disabled: !tem.length, onclick: () => confirm(`${eq ? `Tirar os recursos Premium de ${c.email}` : `Voltar ${c.email} para a conta comum`}? Os números de links, espaço e envios ficam como estão.`) && gravar({ incluir_ifc: false, unreal: false, imagens: false, sem_marca: false, imagens_largura: null }) }, "Tirar tudo"),
       c.envios_usados > 0 ? h("button", { type: "button", className: "botao claro", onclick: () => confirm(`Renovar agora os envios de ${c.email}? Os ${c.envios_usados} envios deste período deixam de contar.`) && gravar({ renovar_agora: true }) }, "Renovar envios") : null] : null,
       h("button", { type: "button", className: "botao claro", onclick: () => prHist(c.email) }, "Histórico"))));
