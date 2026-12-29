@@ -425,6 +425,17 @@ select teste.nega('select public.premium_alterar(''outra@e'', ''{"unreal": true}
 reset role; update merger.equipe set premium = true where uid = (select id from auth.users where email = 'ana@e'); set role authenticated; select teste.sou('ana@e');
 select teste.ok((public.premium_contas()->>'pode_editar')::boolean and public.premium_alterar('outra@e', '{"dias_link": 11}')->>'dias_link' = '11', 'com a permissão, muda');
 select teste.ok(public.premium_historico('outra@e')->0->>'computador' = 'dashboard · ana', 'o histórico diz quem mudou pela dashboard'); select public.premium_alterar('outra@e', '{"dias_link": null}');
+-- uso dos links (base_33)
+do $$ declare c text; r jsonb; s1 text := repeat('a', 32); s2 text := repeat('b', 32); u jsonb := '{"baixado": 5000000, "guardado": 10, "tour": 60}'; k jsonb := '[{"n": 1700000000000, "ha": 90, "s": 80, "enviado": 1000000, "recebido": 2000000, "direta": 60, "central": 20, "servidor": 0, "pessoas": 2, "rtt": 40, "perda10": 12, "camera": true}]'; begin
+  perform teste.sou('ana@e'); select x->>'codigo' into c from jsonb_array_elements(public.links_compartilhados()) x where (x->>'pronto')::boolean limit 1; perform teste.ok(c is not null, 'há um link para medir');
+  perform teste.sou('v1'); perform public.registrar_uso(c, s1, ' Bia ', u, k); perform public.registrar_uso(c, s1, null, '{"baixado": 1}', k); perform public.registrar_uso(repeat('0', 32), s2, 'x', u, k);
+  perform teste.nega(format('select public.registrar_uso(%L, ''curto'')', c), 'PT400', 'sessão inválida'); perform teste.nega('select public.estatisticas()', 'PT403', 'visitante não vê as estatísticas'); perform teste.nega('select * from merger.uso_links', '42501', 'nem a tabela');
+  perform teste.sou('outra@e'); perform public.registrar_uso(c, s2, 'Outra', '{"baixado": "x", "tour": -5}', '[{"n": 5, "s": 1e30, "ha": 5, "enviado": -3, "pessoas": 9999}, {"n": 0}, 3]'); perform teste.nega('select public.estatisticas()', 'PT403', 'conta comum também não');
+  perform teste.sou('ana@e'); r := public.estatisticas(7); perform teste.ok(jsonb_array_length(r->'links') = 1 and jsonb_array_length(r->'links'->0->'aberturas') = 2 and jsonb_array_length(r->'links'->0->'chamadas') = 2, 'link que não existe não conta; repetir não duplica');
+  r := (select x from jsonb_array_elements(r->'links'->0->'aberturas') x where x->>'nome' = 'Bia'); perform teste.ok(r->>'baixado' = '5000000' and r->'email' = 'null' and not r ? 'sessao', 'visitante com nome e sem e-mail; o total não diminui');
+  r := (select x from jsonb_array_elements(public.estatisticas(7)->'links'->0->'chamadas') x where x->>'nome' = 'Bia'); perform teste.ok(r->>'s' = '80' and r->>'direta' = '60' and r->>'central' = '20' and (r->>'perda')::numeric = 1.2 and (r->>'camera')::boolean, 'a chamada, com o caminho');
+  r := (select x from jsonb_array_elements(public.estatisticas(7)->'links'->0->'chamadas') x where x->>'nome' = 'Outra'); perform teste.ok(r->>'email' = 'outra@e' and r->>'s' = '86400' and r->>'enviado' = '0' and r->>'pessoas' = '100', 'conta com e-mail; números absurdos são contidos'); end $$;
+reset role; delete from merger.uso_links; set role authenticated;
 -- quem edita (base_31)
 reset role; insert into merger.equipe (uid, nome) select id, 'outra' from auth.users where email = 'outra@e'; set role authenticated;
 select teste.sou('outra@e'); select teste.ok(not (public.premium_equipe()->>'pode')::boolean, 'da equipe, sem a permissão, só vê quem edita');

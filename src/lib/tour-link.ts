@@ -8,13 +8,15 @@ import type { Sketch } from "./sketch-types";
 // Inside the merger (`&dentro=1`, only with the company's server) the visit runs in a frame and the two pages talk with postMessage.
 // The merger keeps the link and the live room; the visit only tells where the visitor is and shows where the presenter is.
 /** `state` is the visit's VisitState, which the merger carries without looking inside. */
+/** What a call used, measured in the browser of each one: seconds in all and by way (direct, by a computer of the office, by the server), bytes, other people at once, round trip in ms, lost packets in %. */
+export interface Call { ini: number; s: number; up: number; down: number; direct: number; relay: number; server: number; people: number; rtt: number; loss: number; cam: boolean }
 export type FromVisit = { ifcTour: 1 } & ({ t: "inicio"; modelos: { n: number; layer: string; placement: TourPlacement }[] } | { t: "estado"; s: unknown } | { t: "sair" }
   // Together: the people of the same share link see each other and talk. `oi` = the visit is listening.
   | { t: "oi" } | { t: "juntos"; nome: string; who: string } | { t: "pose"; p: GuestPose | null; /** cars this person was the last to drive */ c?: CarPose[] } | { t: "fala"; texto: string }
   // Voice (lib/visit/voice.ts): the microphone of this visitor (0 off, 1 near, 2 everybody), what two browsers say to call each other, and sound for those out of reach of a call.
   | { t: "voz"; mic: 0 | 1 | 2; /** camera */ cam?: 0 | 1; /** sharing the screen */ tela?: 0 | 1; /** watching it large */ ve?: 0 | 1 } | { t: "sinal"; para: string; d: string } | { t: "som"; para: string[]; b: Uint8Array }
   // No direct call: `ponte` asks an image center to pass the packets on; `furo` tells it the addresses of this side.
-  | { t: "ponte"; com: string } | { t: "furo"; id: string; lado: "a" | "b"; e: string[] }
+  | { t: "ponte"; com: string } | { t: "furo"; id: string; lado: "a" | "b"; e: string[] } | { t: "consumo"; c: Call }
   // Unreal Engine (Premium): `abrir` false = is it offered here?; true = the person wants it (the merger asks for the account and answers `pode`).
   | { t: "unreal"; abrir: boolean }
   // Pictures by e-mail (Premium). `ver`: is it offered?; `pedir`: account and permission; `enviar`: the scene with the chosen views.

@@ -5,6 +5,7 @@
 // links as the administrator allows (one at first); accounts of the team have no limit and use the AI.
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import { sha256Of } from "../lib/sha256";
+import { Usage } from "./usage";
 import { dropModel, keepModel, keptModel } from "../lib/model-store";
 import type { Brand, Guest, CarPose, GuestPose } from "../lib/tour-link";
 import type { SameViews, ViewKey } from "../lib/tour-link";
@@ -26,6 +27,12 @@ const authError = (e: { code?: string; status?: number; message: string }) => ne
 } as Record<string, string>)[e.code ?? ""] ?? (e.status >= 500 ? "O servidor não conseguiu enviar o e-mail agora. Tente mais tarde ou avise o administrador." : e.message), e.status ?? 0);
 
 export class Cloud {
+  /** To the statistics of the link, as the account that is signed in or as a visitor. Leaving the page, only a `fetch` that outlives it arrives. */
+  readonly usage = new Usage(async (args, last) => {
+    const who = (await this.team.auth.getSession()).data.session ? this.team : this.visitor, token = await this.token(who);
+    const r = await fetch(`${this.c.url}/rest/v1/rpc/registrar_uso`, { method: "POST", keepalive: last, headers: { "Content-Type": "application/json", apikey: this.c.chave, Authorization: `Bearer ${token}` }, body: JSON.stringify(args) });
+    if (!r.ok) throw Object.assign(new Error(`registrar_uso ${r.status}`), { gone: r.status === 404 || r.status === 400 });
+  });
   private visitor: SupabaseClient; private team: SupabaseClient; private entering: Promise<void> | null = null; private uploads = new Map<string, SupabaseClient>();
   constructor(private c: CloudConfig) {
     const make = (name: string) => createClient(c.url, c.chave, { auth: { storageKey: `ifm-nuvem-${name}`, detectSessionInUrl: false } });
@@ -80,7 +87,7 @@ export class Cloud {
       const { error } = await t.auth.updateUser({ password: String(body.senha ?? "") }); if (error) throw authError(error); return ok;
     }
     if (path === "links") { await this.sweep(); return this.keep(await this.rpc<T & { envio: string }>("criar_link", { p_titulo: body.titulo, p_arquivos: body.arquivos, p_cena: body.cena }, t), t); }
-    if (p[0] === "links" && p.length === 2) return this.rpc<T>("abrir_link", { p_codigo: p[1] });
+    if (p[0] === "links" && p.length === 2) { const r = await this.rpc<T>("abrir_link", { p_codigo: p[1] }); this.usage.open(p[1]!); return r; }
     if (p[0] === "links" && p[2] === "concluir") { await this.rpc("concluir_link", { p_codigo: p[1], p_apagar: body.apagar }); return ok; }
     if (p[0] === "links" && p[2] === "apagar") { await this.rpc("apagar_link", { p_codigo: p[1], p_apagar: body.apagar }); if ((await t.auth.getSession()).data.session) void this.sweep(); return ok; }
     if (p[0] === "links" && p[2] === "entrar") return this.rpc<T>("entrar_apresentacao", { p_codigo: p[1], p_pin: body.pin });
@@ -141,7 +148,7 @@ export class Cloud {
     const f = await this.rpc<{ caminho: string; gz: boolean; partes: number }>("arquivo", { p_sha: sha }), parts: Blob[] = [];
     const open = async (data: Blob, gz: boolean) => (gz ? new Response(data.stream().pipeThrough(new DecompressionStream("gzip"))).blob() : data);
     const kept = await keptModel(sha); // the link is valid, and this browser already has the model: nothing to download
-    if (kept) { const b = await open(kept.data, kept.gz).catch(() => null); if (b && await sha256Of(b) === sha) { onPct?.(100); return b; } await dropModel(sha); }
+    if (kept) { const b = await open(kept.data, kept.gz).catch(() => null); if (b && await sha256Of(b) === sha) { onPct?.(100); this.usage.model(kept.data.size, true); return b; } await dropModel(sha); }
     for (let i = 0; i < f.partes; i++) {
       const r = await fetch(`${this.c.url}/storage/v1/object/authenticated/${BUCKET}/${f.caminho}/${i}`, { headers: { Authorization: `Bearer ${await this.token(this.visitor)}`, apikey: this.c.chave } }).catch(() => { throw new ApiError("Sem conexão com o servidor.", 0); });
       if (!r.ok || !r.body) throw new ApiError(`O servidor respondeu ${r.status}.`, r.status);
@@ -150,7 +157,7 @@ export class Cloud {
     }
     const all = new Blob(parts), b = await open(all, f.gz);
     if (await sha256Of(b) !== sha) throw new ApiError("O arquivo recebido não confere com o original.", 422);
-    void keepModel(sha, all, f.gz); return b;
+    this.usage.model(all.size, false); void keepModel(sha, all, f.gz); return b;
   }
   /** Asks for the realistic pictures: the scene goes to a bucket of its own and stays there only until they are ready. */
   async inAudience(room: string, session: string): Promise<boolean | null> { return this.rpc<boolean>("assistir_apresentacao", { p_sala: room, p_sessao: session }, this.team).catch(() => null); }

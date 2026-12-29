@@ -81,7 +81,7 @@ export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => T
     const hear = (e: MessageEvent) => {
       const m = e.data as FromVisit; if (!frame.current || e.source !== frame.current.contentWindow || e.origin !== location.origin || m?.ifcTour !== 1) return;
       const r = cur.current; if (!r) return;
-      if (m.t === "oi" || m.t === "juntos" || m.t === "pose" || m.t === "fala" || m.t === "voz" || m.t === "sinal" || m.t === "som" || m.t === "ponte" || m.t === "furo") { onMeet.current(m); return; }
+      if (m.t === "oi" || m.t === "juntos" || m.t === "pose" || m.t === "fala" || m.t === "voz" || m.t === "sinal" || m.t === "som" || m.t === "ponte" || m.t === "furo" || m.t === "consumo") { onMeet.current(m); return; }
       if (m.t === "compartilhar") { if (m.passo === "abrir") ar.current.share.open(); else if (m.passo === "criar") void ar.current.share.make((x) => { if (cur.current?.id === r.id) post({ ifcTour: 1, t: "compartilhar", ...x }); }); else if (m.passo === "apresentar") void ar.current.share.present(m.link, (sala) => { if (cur.current?.id === r.id) post({ ifcTour: 1, t: "compartilhar", sala }); }); else tellShare(); return; }
       if (m.t === "imagens") {
         const say = ar.current.say; void answerPhotos(ar.current.photos, m, (x) => { if (cur.current?.id === r.id) post({ ifcTour: 1, t: "imagens", ...x }); }, (n, email) => say(`📷 Pedido de ${n} imagem(ns) recebido. Elas chegam em ${email}.`, "ok"), (n) => { unsent.tour = n; });

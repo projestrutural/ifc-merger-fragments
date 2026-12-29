@@ -2,7 +2,7 @@
 // side keeps the connection, because it has the link and the session. With or without a live presentation.
 import { useEffect, useRef } from "react";
 import type { Guest } from "../lib/tour-link";
-import { canMeet, openMeet, type Meet } from "./api";
+import { canMeet, openMeet, usage, type Meet } from "./api";
 import type { TourHook } from "./useTour";
 
 export function useMeet(tour: TourHook, code: string | null | undefined) {
@@ -22,15 +22,18 @@ export function useMeet(tour: TourHook, code: string | null | undefined) {
   };
   tour.onMeet.current = (m) => {
     if (m.t === "oi") { state(); if (room.current) post({ ifcTour: 1, t: "gente", lista: room.current.list }); }
-    else if (m.t === "juntos") { me.current = { nome: String(m.nome).slice(0, 40), who: String(m.who).slice(0, 40) }; enter(); }
+    else if (m.t === "juntos") { me.current = { nome: String(m.nome).slice(0, 40), who: String(m.who).slice(0, 40) }; usage()?.called(me.current.nome); enter(); }
     else if (m.t === "pose") room.current?.m.pose(m.p, m.c);
     else if (m.t === "fala") room.current?.m.say(m.texto);
     else if (m.t === "voz") room.current?.m.voice(m.mic, m.cam ? 1 : 0, m.tela ? 1 : 0, m.ve ? 1 : 0);
     else if (m.t === "sinal") room.current?.m.signal(m.para, m.d);
     else if (m.t === "som") room.current?.m.sound(m.para, m.b);
     else if (m.t === "ponte") room.current?.m.bridge(m.com);
+    else if (m.t === "consumo") { const k = m.c, n = (x: unknown) => typeof x === "number" && Number.isFinite(x) && x >= 0; if (k && [k.ini, k.s, k.up, k.down, k.direct, k.relay, k.server, k.people, k.rtt, k.loss].every(n)) usage()?.call(k); }
     else if (m.t === "furo") room.current?.m.punch(m.id, m.lado, m.e);
   };
+  useEffect(() => { if (code) usage()?.open(code); }, [code]);
+  useEffect(() => { usage()?.walking(!!run && !!code); }, [run, code]);
   // Another tour, or none; a link that began (presentation started here) or ended.
   useEffect(() => { me.current = null; return leave; }, [run]);
   useEffect(() => { if (!run) return; if (room.current && room.current.code !== code) { leave(); post({ ifcTour: 1, t: "gente", lista: [] }); } state(); if (me.current && code) enter(); }, [run, code]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -86,6 +86,9 @@ details.pr > summary b { font-weight: 600; overflow-wrap: anywhere; } details.pr
 details.pr.padrao { background: #eef3ff; border-color: #c7d6fb; } .pr-dentro { padding: 0 14px 14px; } .pr-dentro h4 { margin: 12px 0 0; font-size: 12px; color: var(--cinza); font-weight: 600; }
 .pr-l { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 6px 0; border-top: 1px solid var(--linha); } .pr-l > span:not(.chave) { min-width: 0; overflow-wrap: anywhere; } .pr-l small { display: block; font-size: 12px; color: var(--cinza); } .pr-l input[type=number], .pr-l select { font: inherit; font-size: 16px; padding: 8px 9px; border: 1px solid var(--linha); border-radius: 9px; background: #fff; color: var(--texto); } .pr-l input[type=number]::placeholder { font-size: 14px; } .pr-l input[type=number] { width: 112px; text-align: right; flex: none; } .pr-l select { max-width: 170px; } .pr-l :disabled { opacity: .6; } .pr-l .chave input { opacity: 0; }
 .chave { position: relative; flex: none; width: 46px; height: 28px; } .chave input { position: absolute; inset: -8px; width: auto; height: auto; opacity: 0; margin: 0; z-index: 1; cursor: pointer; } .chave i { position: absolute; inset: 0; border-radius: 99px; background: #c3c9d4; transition: background .15s; } .chave i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; } .chave input:checked + i { background: var(--azul); } .chave input:checked + i::after { transform: translateX(18px); } .chave input:focus-visible + i { outline: 3px solid #93b4ff; outline-offset: 2px; } .chave input:disabled + i { opacity: .5; }
+.us-h { margin: 14px 0 6px; font-size: 12px; color: var(--cinza); font-weight: 600; } .us-via { display: flex; gap: 2px; height: 10px; border-radius: 9px; overflow: hidden; } .us-leg { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 7px; font-size: 12px; color: var(--cinza); } .us-leg i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; }
+.us-via i.v0, .us-leg i.v0, .us-g i.v0 { background: var(--azul); } .us-via i.v1, .us-leg i.v1, .us-g i.v1 { background: #d97706; } .us-via i.v2, .us-leg i.v2 { background: #8b94a5; } .us-g { margin-top: 4px; } .grafico.us-g div i { min-height: 0; border-radius: 0; opacity: 1; } .grafico.us-g div i:first-of-type { border-radius: 4px 4px 0 0; }
+.us-dono { text-transform: none; letter-spacing: 0; font-size: 14px; color: var(--texto); overflow-wrap: anywhere; } .us .t, .us .s { overflow-wrap: anywhere; } .us-p { padding-left: 10px; border-left: 2px solid var(--linha); margin-top: 3px; } .us-p b { color: var(--texto); font-weight: 550; }
 .pr-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } .pr-acts .botao { padding: 9px 12px; font-size: 14px; } .pr-acts .botao:disabled { opacity: .45; } .pr-diz { font-size: 13px; min-height: 18px; margin: 8px 0 0; } .tag { display: inline-block; font-size: 11px; font-weight: 500; line-height: 16px; border-radius: 99px; padding: 0 8px; background: #e0e7ff; color: #3730a3; }
 #pr-hist { width: min(560px, calc(100vw - 24px)); max-height: 82vh; border: 0; border-radius: 14px; padding: 16px; color: inherit; } #pr-hist::backdrop { background: rgba(11,15,23,.55); } #pr-hist h3 { margin: 0 0 8px; font-size: 16px; overflow-wrap: anywhere; } #pr-hist .lista { margin-bottom: 12px; } #pr-hist .lista li { overflow-wrap: anywhere; }
 @media (min-width: 620px) { #galeria { max-width: 1280px; } .grade { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; } .nums { grid-template-columns: repeat(4, 1fr); } }
@@ -95,6 +98,7 @@ details.pr.padrao { background: #eef3ff; border-color: #c7d6fb; } .pr-dentro { p
 <header><img src="icone-192.png" alt=""><h1>Dashboard<small id="conta" hidden></small><small id="quando">Carregando…</small></h1><button id="atualizar" type="button" aria-label="Atualizar agora">↻</button><button id="sair" type="button" hidden>Sair</button></header>
 <main id="painel"></main>
 <main id="galeria" hidden></main>
+<main id="uso" hidden></main>
 <main id="premium" hidden></main>
 <dialog id="pr-hist"></dialog>
 <div id="escolha" hidden></div>
@@ -102,6 +106,7 @@ details.pr.padrao { background: #eef3ff; border-color: #c7d6fb; } .pr-dentro { p
 <nav id="abas" hidden>
   <button type="button" data-aba="painel" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Painel</button>
   <button type="button" data-aba="galeria"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="8.5" cy="8.5" r="1.8"/><path d="m21 15-5-5L5 21"/></svg>Galeria</button>
+  <button type="button" data-aba="uso"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>Uso</button>
   <button type="button" data-aba="premium"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8 6.6 19.7l1.1-6.1L3.2 9.4l6.1-.8Z"/></svg>Premium</button>
 </nav>
 <div id="ver" role="dialog" aria-modal="true" aria-label="Imagem" hidden></div>
@@ -132,7 +137,7 @@ async function iniciar() {
 function entrar(msg) {
   $("abas").hidden = true; $("sair").hidden = $("conta").hidden = true; $("quando").textContent = "Entre com a conta da equipe";
   const email = h("input", { type: "email", autocomplete: "username", placeholder: "E-mail", required: true }), senha = h("input", { type: "password", autocomplete: "current-password", placeholder: "Senha", required: true }), erro = h("p", { className: "mal", role: "alert" }, msg || "");
-  $("painel").hidden = false; $("galeria").hidden = $("premium").hidden = true;
+  $("painel").hidden = false; $("galeria").hidden = $("premium").hidden = $("uso").hidden = true;
   $("painel").replaceChildren(h("section", { className: "cartao" }, h("h2", {}, "Entrar"), h("form", { className: "entrar", onsubmit: async (e) => {
     e.preventDefault(); erro.textContent = "Entrando…";
     const { error } = await sb.auth.signInWithPassword({ email: email.value.trim(), password: senha.value });
@@ -320,6 +325,63 @@ async function prHist(email) {
   d.replaceChildren(tit, h("p", { className: "vazio" }, "Carregando…"), fechar); if (!d.open) d.showModal();
   const { data, error } = await sb.rpc("premium_historico", { p_email: email });
   d.replaceChildren(tit, error ? h("p", { className: "mal" }, prErro(error)) : data.length ? h("ul", { className: "lista" }, data.map((x) => h("li", {}, h("div", { className: "s" }, `${dia(x.quando)} · ${x.computador === "painel do celular" ? "dashboard" : x.computador || "sem nome"}${email ? "" : ` · ${x.email}`}`), h("div", {}, Object.entries(x.mudanca).map(([k, v]) => `${PR_NOME[k] ?? k}: ${prValor(k, v)}`).join("; "))))) : h("p", { className: "vazio", style: "margin-bottom:12px" }, "Nenhuma mudança ainda."), fechar);
+}
+// ---- Uso: o que cada link gastou, por quem compartilhou e por participante (estatisticas, base_33). Os números vêm do navegador de cada pessoa.
+const US = { dias: 30, busca: "", d: null, vez: 0, erro: "" }, soma = (l, f) => l.reduce((s, x) => s + (Number(f(x)) || 0), 0);
+const usMB = (b) => b > 0 && b < 1e5 ? `${Math.max(1, Math.round(b / 1000))} KB` : b >= 1e9 ? `${(b / 1e9).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} GB` : `${(b / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: b < 1e7 ? 1 : 0 })} MB`;
+const usT = (s) => { s = Math.round(s); return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min${s < 600 && s % 60 ? ` ${s % 60} s` : ""}` : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`; };
+const usN = (n, um, mais) => `${n} ${n === 1 ? um : mais}`, usHora = (t) => new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+const usQual = (c) => !c.rtt && !c.perda ? null : c.perda < 2 && c.rtt < 250 ? ["boa", "ok"] : c.perda < 6 && c.rtt < 500 ? ["regular", "esp"] : ["ruim", "mal"];
+const usVia = (c) => { const l = [[c.direta, "direta"], [c.central, "pela Central"], [c.servidor, "pelo servidor"]].filter(([s]) => s > 0), t = soma(l, (x) => x[0]); return l.length ? l.map(([s, n]) => l.length > 1 ? `${n} ${Math.round(s / t * 100)}%` : n).join(", ") : "sem ligação"; };
+/* As partes de cada pessoa que se sobrepõem no tempo são a mesma chamada. */
+function usChamadas(l) {
+  const r = []; for (const c of [...l].sort((a, b) => a.inicio < b.inicio ? -1 : 1)) { const a = Date.parse(c.inicio), b = Math.max(Date.parse(c.fim), a + c.s * 1000), g = r.at(-1); if (g && a <= g.b) { g.b = Math.max(g.b, b); g.l.push(c); } else r.push({ a, b, l: [c] }); }
+  return r.map((g) => ({ ...g, s: Math.max(...g.l.map((c) => c.s)), n: Math.max(new Set(g.l.map((c) => c.p)).size, ...g.l.map((c) => c.pessoas)) })).reverse();
+}
+function usPessoas(x) {
+  const m = new Map(), de = (o) => { let q = m.get(o.p); if (!q) m.set(o.p, q = { p: o.p, nome: null, email: null, vezes: 0, tour: 0, baixado: 0, guardado: 0, s: 0, enviado: 0, recebido: 0, direta: 0, central: 0, servidor: 0, chamadas: 0, visto: "" }); q.nome = o.nome || q.nome; q.email = o.email || q.email; return q; };
+  for (const a of x.aberturas) { const q = de(a); q.vezes++; q.tour += a.tour; q.baixado += a.baixado; q.guardado += a.guardado; if (a.visto > q.visto) q.visto = a.visto; }
+  for (const c of x.chamadas) { const q = de(c); q.chamadas++; for (const k of ["s", "enviado", "recebido", "direta", "central", "servidor"]) q[k] += c[k]; }
+  return [...m.values()].sort((a, b) => b.s - a.s || (a.visto < b.visto ? 1 : -1));
+}
+const usQuem = (q) => q.nome || (q.email ? quem(q.email) : "Visitante sem nome");
+function usLink(x) {
+  const g = usPessoas(x), ch = usChamadas(x.chamadas), url = `${SITE}?v=${x.codigo}`, cm = soma(x.chamadas, (c) => c.enviado + c.recebido), md = soma(x.aberturas, (a) => a.baixado), poupou = soma(x.aberturas, (a) => a.guardado);
+  return h("details", { className: "cartao pr", "data-conta": x.codigo }, h("summary", {}, h("b", {}, x.titulo), h("span", { className: "s" }, [usN(g.length, "pessoa", "pessoas"), ch.length ? `${usN(ch.length, "chamada", "chamadas")}, ${usT(soma(ch, (c) => c.s))}` : "sem chamadas", usMB(cm + md)].join(" · ")), prSeta()), h("div", { className: "pr-dentro" },
+    h("p", { className: "vazio", style: "font-size:12px" }, `${x.criado ? `Criado em ${dBR(x.criado)} · ` : ""}${x.expira ? `vale até ${dBR(x.expira)} · ` : "fora do ar"}`, x.expira ? h("a", { href: url, target: "_blank", rel: "noopener" }, "abrir") : null),
+    h("p", { className: "vazio", style: "font-size:12px;margin-bottom:4px" }, `Modelos: ${usMB(md)} baixados${poupou ? `, ${usMB(poupou)} reaproveitados do aparelho` : ""} · Chamadas: ${usMB(cm)}`),
+    h("h4", {}, "Participantes"), h("ul", { className: "lista us" }, g.map((q) => h("li", {}, h("div", { className: "t" }, usQuem(q), h("span", { className: "s" }, dia(q.visto))), h("div", { className: "s" }, q.email || "sem conta"),
+      h("div", { className: "s" }, [usN(q.vezes, "abertura", "aberturas"), q.tour ? `${usT(q.tour)} no tour` : null, `${usMB(q.baixado)} de modelos`].filter(Boolean).join(" · ")),
+      q.chamadas ? h("div", { className: "s" }, `${usT(q.s)} em chamada · ${usMB(q.enviado)} enviados, ${usMB(q.recebido)} recebidos · ligação ${usVia(q)}`) : null))),
+    ch.length ? [h("h4", {}, "Chamadas"), h("ul", { className: "lista us" }, ch.map((c) => h("li", {}, h("div", { className: "t" }, `${dia(new Date(c.a))} até ${usHora(c.a + (c.b - c.a))}`, h("span", {}, usT(c.s))), h("div", { className: "s" }, `${usN(c.n, "participante", "participantes")} · ${usMB(soma(c.l, (y) => y.enviado + y.recebido))}`),
+      c.l.map((y) => { const u = usQual(y); return h("div", { className: "s us-p" }, h("b", {}, usQuem(y)), ` ${usT(y.s)}${y.camera ? " com câmera" : ""} · ↑ ${usMB(y.enviado)} ↓ ${usMB(y.recebido)} · ${usVia(y)}`, u ? [" · ", h("span", { className: u[1] }, `${u[0]}${y.rtt ? ` (${y.rtt} ms)` : ""}`)] : null); }))))] : null));
+}
+function usDesenha() {
+  const el = $("us-corpo"); if (!el) return; if (US.erro) { el.replaceChildren(h("p", { className: "aviso", role: "alert", style: "margin:0" }, US.erro)); return; } if (!US.d) return;
+  const t = US.busca.trim().toLowerCase(), tem = (x) => !t || [x.titulo, x.dono, ...x.aberturas.flatMap((a) => [a.nome, a.email])].some((v) => (v || "").toLowerCase().includes(t));
+  const l = US.d.links.filter(tem), ab = l.flatMap((x) => x.aberturas), cs = l.flatMap((x) => x.chamadas), ch = l.flatMap((x) => usChamadas(x.chamadas)), abertas = new Set([...el.querySelectorAll("details[open]")].map((x) => x.dataset.conta));
+  const cm = soma(cs, (c) => c.enviado + c.recebido), md = soma(ab, (a) => a.baixado), v = ["direta", "central", "servidor"].map((k) => soma(cs, (c) => c[k])), vt = soma(v, (x) => x), pct = (n) => vt ? Math.round(n / vt * 100) : 0;
+  const k = (d) => new Date(d).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }), n = 14, dias = [...Array(n)].map((_, i) => { const d = new Date(US.d.agora); d.setDate(d.getDate() - n + 1 + i); return { d, k: k(d), m: 0, c: 0 }; }), em = new Map(dias.map((x) => [x.k, x]));
+  for (const a of ab) { const x = em.get(k(a.inicio)); if (x) x.m += a.baixado; } for (const c of cs) { const x = em.get(k(c.inicio)); if (x) x.c += c.enviado + c.recebido; } const max = Math.max(1, ...dias.map((x) => x.m + x.c));
+  const donos = new Map(); for (const x of l) { if (!donos.has(x.dono)) donos.set(x.dono, []); donos.get(x.dono).push(x); }
+  const num = (a, b, c) => h("div", { className: "num" }, h("small", {}, a), h("b", {}, b), h("span", {}, c));
+  el.replaceChildren(h("section", { className: "cartao" }, h("h2", {}, "Resumo", h("span", {}, `últimos ${US.dias} dias`)), h("div", { className: "nums" },
+      num("Chamadas", ch.length, ` · ${usT(soma(ch, (c) => c.s))}`), num("Pessoas", new Set(ab.map((a) => a.p)).size, ` em ${usN(l.length, "link", "links")}`), num("Modelos baixados", usMB(md), ` · ${usN(ab.length, "abertura", "aberturas")}`), num("Voz, vídeo e tela", usMB(cm), " enviados e recebidos")),
+    vt ? [h("h4", { className: "us-h" }, "Como as chamadas passaram"), h("div", { className: "us-via", role: "img", "aria-label": `Ligação direta ${pct(v[0])}%, pela Central ${pct(v[1])}%, pelo servidor ${pct(v[2])}%` }, v.map((x, i) => x ? h("i", { className: `v${i}`, style: `flex:${x}` }) : null)), h("div", { className: "us-leg" }, ["Direta", "Central", "Servidor"].map((x, i) => h("span", {}, h("i", { className: `v${i}` }), `${x} ${pct(v[i])}%`)))] : null,
+    h("h4", { className: "us-h" }, "MB por dia, últimos 14 dias"), h("div", { className: "grafico us-g", role: "img", "aria-label": "MB de modelos e de chamadas por dia nos últimos 14 dias" }, dias.map((x) => h("div", { title: `${x.d.toLocaleDateString("pt-BR")}: ${usMB(x.m)} de modelos, ${usMB(x.c)} de chamadas` }, x.m + x.c ? h("span", {}, Math.round((x.m + x.c) / 1e6)) : null, x.c ? h("i", { className: "v1", style: `height:${Math.max(2, Math.round(x.c / max * 62))}px` }) : null, h("i", { className: "v0", style: `height:${Math.round(x.m / max * 62)}px` }), x.d.getDate()))),
+    h("div", { className: "us-leg" }, h("span", {}, h("i", { className: "v0" }), "Modelos"), h("span", {}, h("i", { className: "v1" }), "Chamadas"))),
+    ...(l.length ? [...donos].flatMap(([e, ls]) => [h("h2", { style: "margin:4px 2px 0" }, h("b", { className: "us-dono" }, e), h("span", {}, usN(ls.length, "link", "links"))), ...ls.map((x) => { const d = usLink(x); d.open = abertas.has(x.codigo); return d; })]) : [h("p", { className: "vazio cartao" }, t ? "Nada encontrado com esse texto." : "Nenhum uso registrado neste período. A contagem começou quando esta aba foi criada.")]),
+    h("p", { className: "vazio", style: "font-size:12px;padding:0 2px" }, `Medido no navegador de cada pessoa. A chamada direta não passa pelo Supabase. Cada registro sai sozinho depois de ${US.d.guarda_dias} dias. Nada da conversa é gravado.`));
+}
+async function usLer() {
+  const vez = ++US.vez, { data, error } = await sb.rpc("estatisticas", { p_dias: US.dias }); if (vez !== US.vez) return;
+  US.erro = error ? (/Failed to fetch|NetworkError|Load failed/i.test(error.message) ? "Sem conexão. Tente de novo." : /estatisticas|PGRST202|Could not find/i.test(error.message) ? "Falta aplicar a atualização base_33 no Supabase." : error.message) : ""; if (!error) US.d = data; usDesenha();
+}
+async function uso() {
+  const el = $("uso");
+  if (!$("us-corpo")) el.replaceChildren(h("div", { className: "chips", role: "group", "aria-label": "Período" }, [7, 30, 90, 180].map((n) => h("button", { type: "button", "aria-pressed": String(n === US.dias), onclick: (e) => { US.dias = n; e.currentTarget.parentNode.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === e.currentTarget))); usLer(); } }, `${n} dias`))),
+    h("input", { type: "search", className: "pr-busca", placeholder: "Buscar por nome, e-mail ou projeto", "aria-label": "Buscar por nome, e-mail ou projeto", oninput: (e) => { US.busca = e.target.value; usDesenha(); } }), h("div", { id: "us-corpo", style: "display:grid;gap:12px" }, h("p", { className: "vazio cartao" }, "Carregando…")));
+  await usLer();
 }
 /* Endereços assinados: valem 1 hora, então depois de 50 minutos são pedidos de novo. O que ainda não chegou na nuvem não fica anotado. */
 async function assinar(caminhos) {
@@ -532,8 +594,8 @@ function abrir(p, n, lista, mini) {
   history.pushState({ ver: 1 }, ""); ver.hidden = false; document.body.style.overflow = "hidden"; mostrar().catch(() => {}); ver.querySelector(".fechar")?.focus({ preventScroll: true });
 }
 window.addEventListener("popstate", () => { if (fecharVer && $("opcoes").open) { $("opcoes").close(); history.pushState({ ver: 1 }, ""); } else { if ($("opcoes").open) $("opcoes").close(); fecharVer?.(); } }); // o botão Voltar do celular fecha a imagem, sem sair da dashboard
-document.querySelectorAll("#abas button").forEach((b) => { b.onclick = () => { aba = b.dataset.aba; document.querySelectorAll("#abas button").forEach((x) => x.setAttribute("aria-current", String(x === b ? "page" : false))); $("painel").hidden = aba !== "painel"; $("galeria").hidden = aba !== "galeria"; $("premium").hidden = aba !== "premium"; escolha(); window.scrollTo(0, 0); if (aba === "premium") premium(); else if (D) desenhar(); }; });
-$("atualizar").onclick = () => { urls.clear(); ler(); if (aba === "premium") premium(); };
+document.querySelectorAll("#abas button").forEach((b) => { b.onclick = () => { aba = b.dataset.aba; document.querySelectorAll("#abas button").forEach((x) => x.setAttribute("aria-current", String(x === b ? "page" : false))); $("painel").hidden = aba !== "painel"; $("galeria").hidden = aba !== "galeria"; $("premium").hidden = aba !== "premium"; $("uso").hidden = aba !== "uso"; escolha(); window.scrollTo(0, 0); if (aba === "premium") premium(); else if (aba === "uso") uso(); else if (D) desenhar(); }; });
+$("atualizar").onclick = () => { urls.clear(); ler(); if (aba === "premium") premium(); else if (aba === "uso") uso(); };
 $("sair").onclick = async () => { await sb.auth.signOut(); location.reload(); };
 iniciar();
 </script>

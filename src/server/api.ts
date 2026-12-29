@@ -29,6 +29,8 @@ export const openRoom = (): Room => cloud!.room();
 export interface Meet { /** name, or the person to appear as, changed */ be(nome: string, who: string): void; pose(p: GuestPose | null, c?: CarPose[]): void; say(texto: string): void; close(): void; /** who this visitor is to the others */ readonly uid: string; voice(mic: 0 | 1 | 2, cam: 0 | 1, tela: 0 | 1, ve: 0 | 1): void; signal(to: string, d: string): void; sound(to: string[], b: Uint8Array): void; bridge(uid: string): void; punch(id: string, side: "a" | "b", at: string[]): void }
 export interface MeetEvents { ligado(on: boolean): void; gente(l: Guest[]): void; pose(uid: string, p: GuestPose | null, c?: CarPose[]): void; fala(uid: string, nome: string, texto: string): void; sinal(uid: string, d: string): void; som(uid: string, para: string[], b: Uint8Array): void; ponte(uid: string, id: string, lado: "a" | "b", e: string[]): void }
 export const canMeet = () => !!cloud;
+/** The statistics of the link that is open. */
+export const usage = () => cloud?.usage;
 export const openMeet = (code: string, me: { nome: string; who: string }, on: MeetEvents): Meet | null => cloud?.meet(code, me, on) ?? null;
 
 export type FileKind = "ifc" | "frag" | "meta" | "zip";
