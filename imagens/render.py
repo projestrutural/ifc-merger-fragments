@@ -905,8 +905,11 @@ def bairro():
         calc = quadras + gramas; tapete("calçadas do bairro", calc, chao + .07, cal)
         verde = lambda l, k: [(a + k, b - k, c + k, d - k) for a, b, c, d in l]; tapete("quintais do bairro", verde(calc, 3.4), chao + .09, gramado_em_volta())
     aviso("bairro:", n[0], "peças perto,", n[1], "quadras longe"); return n[0] + n[1]
+_antes = set(bpy.data.objects)
 try: bairro()
 except Exception as e: aviso("sem bairro em volta:", e)
+for o in bpy.data.objects:
+    if o not in _antes and not (o.data and o.data.name.startswith(("árvore", "copa"))): o.pass_index = 2  # vizinhança, para a vista aérea esmaecida; as árvores vão pela distância
 
 # ---- luminárias: as do modelo acendem; onde não há nenhuma à vista, linhas de luz rentes ao teto, em volta dos pontos de vista.
 # Só iluminam para baixo: rentes ao teto e à parede, para os outros lados fariam manchas brancas.
@@ -1224,7 +1227,58 @@ def medir(quadro, meta):
     p = os.path.join(saida, "prova.exr"); w, h = tamanho(192, quadro); r.resolution_x, r.resolution_y = w, h; cy.samples = 24; cy.use_denoising = False; r.image_settings.file_format = "OPEN_EXR"; r.filepath = p; bpy.ops.render.render(write_still=True)
     im = bpy.data.images.load(p); a = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im); os.remove(p); l = a.reshape(-1, 4)[:, :3] @ np.array([.2126, .7152, .0722]); return float(np.clip(math.log2(min(meta / claridade(l), (.15 + 3.1 * meta) / max(1e-4, float(np.percentile(l, 88))))), -5, 5))  # e o que está sob a luminária não estoura
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from montar import legendar, miniatura, limpa, tamanho  # noqa: E402
+from montar import abrir, legendar, miniatura, limpa, tamanho, transicao  # noqa: E402
+# ---- vista aérea com a vizinhança esmaecida, para o edifício se destacar: a mesma imagem, em mais duas versões (esmaecida-N-1.jpg e esmaecida-N-2.jpg), sem outro cálculo de luz.
+ESMAECER = os.environ.get("IMAGENS_ESMAECER") == "1"; SEPARA = None
+def separador():
+    """Material que pinta tudo pelo que é: vermelho = o modelo, verde = qualquer objeto (o céu fica preto). Índice do objeto: 1 modelo, 2 vizinhança, 3 terreno do modelo, 0 árvores plantadas, pessoas e o resto. O terreno e o resto vão se apagando com a distância da obra."""
+    global SEPARA
+    if SEPARA: return SEPARA
+    tp = lambda m: H["materiais"][int(m["m"])].get("tipo") or ""; mod = [m for m in H["malhas"] if tp(m) not in ("vizinhos", "site")]
+    if not mod: return None
+    for o in bpy.data.objects:
+        if o.type == "MESH" and o.name.startswith("piso de fundo"): o.pass_index = 2
+    for o, k, quais in obras: t_ = H["materiais"][k].get("tipo") or ""; o.pass_index = 2 if t_ == "vizinhos" else 3 if t_ == "site" else 1
+    q = np.array([[*m["de"], *m["ate"]] for m in mod], float); x0, x1, y0, y1 = q[:, 0].min(), q[:, 3].max(), -q[:, 5].max(), -q[:, 2].min()
+    m = bpy.data.materials.new("separa"); m.use_nodes = True; t = m.node_tree; t.nodes.clear(); N, K = t.nodes.new, t.links.new
+    def conta(op, a, b=None):
+        n = N("ShaderNodeMath"); n.operation = op
+        for j, v in enumerate((a, b)):
+            if v is None: continue
+            if isinstance(v, (int, float)): n.inputs[j].default_value = v
+            else: K(v, n.inputs[j])
+        return n.outputs[0]
+    g = N("ShaderNodeNewGeometry"); s_ = N("ShaderNodeSeparateXYZ"); K(g.outputs["Position"], s_.inputs[0]); fora = lambda v, c, l: conta("MAXIMUM", conta("SUBTRACT", conta("ABSOLUTE", conta("SUBTRACT", v, float(c))), float(l)), 0.0)
+    a, b = fora(s_.outputs[0], (x0 + x1) / 2, (x1 - x0) / 2), fora(s_.outputs[1], (y0 + y1) / 2, (y1 - y0) / 2); d_ = conta("SQRT", conta("ADD", conta("MULTIPLY", a, a), conta("MULTIPLY", b, b)))  # distância, em planta, até o retângulo do modelo
+    i = N("ShaderNodeObjectInfo").outputs["Object Index"]; e_ = lambda n: conta("COMPARE", i, float(n))
+    terreno = N("ShaderNodeMapRange"); terreno.interpolation_type = "SMOOTHSTEP"; K(d_, terreno.inputs[0]); ini = max(6.0, min(20.0, .35 * math.hypot(x1 - x0, y1 - y0) / 2)); terreno.inputs[1].default_value = ini; terreno.inputs[2].default_value = ini * 2.75; terreno.inputs[3].default_value = 1; terreno.inputs[4].default_value = 0
+    soma = conta("ADD", e_(1), conta("MULTIPLY", conta("ADD", e_(3), e_(0)), terreno.outputs[0]))
+    for n_ in t.nodes:
+        if n_.type == "MATH" and n_.operation == "COMPARE": n_.inputs[2].default_value = .5
+    c = N("ShaderNodeCombineColor"); K(soma, c.inputs[0]); c.inputs[1].default_value = 1; em = N("ShaderNodeEmission"); K(c.outputs[0], em.inputs[0]); K(em.outputs[0], N("ShaderNodeOutputMaterial").inputs[0])
+    SEPARA = (m, float(min(x["de"][1] for x in mod))); return SEPARA
+def aerea(v):
+    if not ESMAECER or v.get("corte") or v.get("raio") or float(v["olhar"]) > -.12: return False
+    z = separador(); return bool(z) and float(v["p"][1]) - z[1] > 10
+def esmaecer(base, num, lv, v, q, marca):
+    """base: a imagem pronta, antes da legenda. Não mexe nela."""
+    p = os.path.join(saida, "separa.exr"); vl = bpy.context.view_layer; mundo_ = sc.world
+    try:
+        vl.material_override = SEPARA[0]; sc.world = None; cy.samples = 24; cy.use_denoising = False; r.image_settings.file_format = "OPEN_EXR"; r.filepath = p; bpy.ops.render.render(write_still=True)
+    finally: vl.material_override = None; sc.world = mundo_; cy.use_denoising = True
+    im = bpy.data.images.load(p); w_, h_ = im.size; z = np.empty(w_ * h_ * 4, np.float32); im.pixels.foreach_get(z); bpy.data.images.remove(im); os.remove(p)
+    z = np.clip(z.reshape(h_, w_, 4), 0, 1); obra_ = z[:, :, :1]; volta = np.clip(z[:, :, 1:2] - obra_, 0, 1); parte = float(obra_.mean()), float(volta.mean())
+    if parte[0] < .015 or parte[1] < .12: aviso("vizinhança: não se aplica à vista", num, [round(x, 3) for x in parte]); return
+    x = abrir(base)[:, :, :3]; L_ = (x @ np.array([.2126, .7152, .0722], np.float32))[:, :, None]; alvo_ = np.array([.784, .808, .839], np.float32)
+    claro = float(np.percentile(L_[obra_ > .9], 90)) if (obra_ > .9).any() else .9
+    def perto_de(t, k):
+        c = x * (1 - .675 * t) + L_ * (.675 * t); c = c * (1 - .62 * t) + alvo_ * (.62 * t); o = x if k < .02 else (1 - np.exp(-k * x)) / (1 - math.exp(-k)); return x * (1 - obra_ - volta) + o * obra_ + c * volta
+    k_ = 0.0  # quanto clarear o edifício: até as partes claras chegarem perto do branco, sem estourar; no máximo como na simulação
+    while k_ < 2.1 and (1 - math.exp(-(k_ + .1) * claro)) / (1 - math.exp(-(k_ + .1))) < .9: k_ += .1
+    for j, (t, k) in enumerate(((.5, 0.0), (.72, k_)), 1):
+        a = np.ones((h_, w_, 4), np.float32); a[:, :, :3] = np.clip(perto_de(t, k), 0, 1); im = bpy.data.images.new("esmaecida", w_, h_); im.colorspace_settings.name = "Non-Color"; im.pixels.foreach_set(a.ravel()); meio = os.path.join(saida, "esmaecida.png"); im.file_format = "PNG"; im.save(filepath=meio); bpy.data.images.remove(im)
+        legendar(meio, ler(q[0], q[1], np.uint8).tobytes() if q else None, os.path.join(saida, f"esmaecida-{num}-{j}.jpg"), marca=marca, sombra=True)
+    aviso("vizinhança esmaecida", num, "obra", round(parte[0], 3), "volta", round(parte[1], 3), "clareou", round(k_, 1))
 R = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 PERGUNTAR = os.environ.get("IMAGENS_PERGUNTAR") == "1"  # antes de cada imagem, o trabalhador.py diz se ela é deste computador (sim), de outro (nao) ou se acabou (fim)
 for n, v in (reversed if os.environ.get("IMAGENS_ORDEM") == "desc" else iter)(list(enumerate(H["vistas"][:24]))):
@@ -1254,9 +1308,17 @@ for n, v in (reversed if os.environ.get("IMAGENS_ORDEM") == "desc" else iter)(li
             if q and not f.is_linked: t.links.new(t.nodes["costas"].outputs["Backfacing"], f)
             elif not q and f.is_linked: t.links.remove(f.links[0]); f.default_value = 0
     sc.view_settings.exposure = 0; sc.view_settings.exposure = e = medir(v.get("quadro"), alvo(v)) + float(CF.get("clarear") or 0); aviso("calculando", num)
-    r.resolution_x, r.resolution_y = tamanho(lv, v.get("quadro")); cy.samples = amostras; cy.adaptive_threshold = limiar; cy.use_denoising = True; final = os.path.join(saida, f"imagem-{num}.jpg"); q = v.get("legenda"); marca = not (v.get("sem_marca") or H.get("sem_marca") or os.environ.get("IMAGENS_SEM_MARCA") == "1"); r.image_settings.file_format = "PNG" if q or marca else "JPEG"; r.image_settings.quality = 95; r.filepath = os.path.join(saida, "sem-legenda.png") if q or marca else final; bpy.ops.render.render(write_still=True)
+    r.resolution_x, r.resolution_y = tamanho(lv, v.get("quadro")); cy.samples = amostras; cy.adaptive_threshold = limiar; cy.use_denoising = True; final = os.path.join(saida, f"imagem-{num}.jpg"); q = v.get("legenda"); marca = not (v.get("sem_marca") or H.get("sem_marca") or os.environ.get("IMAGENS_SEM_MARCA") == "1"); r.image_settings.file_format = "PNG" if q or marca or aerea(v) else "JPEG"; r.image_settings.quality = 95; r.filepath = os.path.join(saida, "sem-legenda.png") if q or marca or aerea(v) else final; bpy.ops.render.render(write_still=True)
     limpa(r.filepath, os.path.join(saida, f"limpa-{num}.jpg"))  # a limpa fica sem legenda e sem marca: serve a outros pedidos da mesma vista
-    if q or marca: legendar(r.filepath, ler(q[0], q[1], np.uint8).tobytes() if q else None, final, marca=marca)
+    base = r.filepath
+    if aerea(v):
+        try: esmaecer(base, num, lv, v, q, marca)
+        except Exception as e_: aviso("vizinhança: sem as versões esmaecidas,", e_)
+    if base != final: legendar(base, ler(q[0], q[1], np.uint8).tobytes() if q else None, final, marca=marca)
     for o in gente: me = o.data; bpy.data.objects.remove(o); bpy.data.meshes.remove(me)
     miniatura(final, os.path.join(saida, f"mini-{num}.jpg"))
+    l_ = [os.path.join(saida, f"esmaecida-{num}-{j}.jpg") for j in (1, 2)]
+    if ESMAECER and aerea(v) and all(os.path.exists(x) for x in l_):
+        try: aviso("vídeo da transição", num, transicao(final, *l_, os.path.join(saida, f"transicao-{num}.mp4")))
+        except Exception as e_: aviso("sem o vídeo da transição:", e_)
     aviso("pronta", num, "exposição", round(e, 2))

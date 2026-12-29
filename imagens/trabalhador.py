@@ -445,6 +445,34 @@ def parcial(p):
             ficha(p["id"], parcial=[int(re.search(r"(\d+)\.jpg$", a)[1]) for a in l]); anotar("aviso", f"As primeiras {len(l)} imagens foram enviadas para {p['email']}; as outras {total - len(l)} vão quando ficarem prontas", p)
         except Exception as e: anotar("aviso", f"As primeiras imagens não foram enviadas ({e}); vão todas juntas no fim", p)
     PARCIAL[p["id"]] = th = threading.Thread(target=mandar, daemon=True); th.start()
+OPCOES = ("como sempre", "vizinhança esmaecida", "vizinhança esmaecida e edifício mais claro")
+def avalia_vizinhanca(p):
+    """Vistas aéreas em três versões, em avaliação: só nos pedidos da própria empresa. "opcoes_vizinhanca": false no config.json desliga. Quem ajuda outro computador pode não saber o e-mail: calcula, e o dono decide se envia."""
+    if CF.get("opcoes_vizinhanca") is False: return False
+    e = str(p.get("email") or "").strip().lower(); return not e or e.endswith("@projestrutural.com.br") or e in {str(CF["conta"].get("email") or "").lower(), str(CF["email"].get("avisar") or "").lower(), str(CF["email"].get("capturas") or "").lower()}
+def enviar_opcoes(p):
+    """Um e-mail a mais para cada vista aérea, com as três versões lado a lado. Uma falha aqui não refaz o pedido."""
+    if not avalia_vizinhanca(p) or ficha(p["id"]).get("opcoes"): return
+    try:
+        pastas_ = [local(p["id"], False), *reversed(pastas(p["id"]))]; feitas = []
+        for a in fotos(p["id"]):
+            k = int(re.search(r"-(\d+)\.jpg$", a)[1]); l = [next((x for d in pastas_ for x in [os.path.join(d, f"esmaecida-{k}-{j}.jpg")] if jpeg_ok(x)), None) for j in (1, 2)]
+            if None in l: continue
+            c = CF["email"]; m = EmailMessage(); titulo = " ".join(str(p["titulo"]).split()); m["Subject"] = f"Três opções de vizinhança: {titulo}, {nome(p, k)}"; m["From"] = c["remetente"]; m["To"] = p["email"]
+            if c.get("responder"): m["Reply-To"] = c["responder"]
+            m.set_content(f"A vista aérea {nome(p, k)} de “{titulo}” em três versões, para comparar:\n\n" + "\n".join(f"{j}. {t}" for j, t in enumerate(OPCOES, 1)) + "\n"); l = [a, *l]; ids = [make_msgid() for _ in l]
+            m.add_alternative(f'''<div style="font:16px/1.5 system-ui,Segoe UI,Arial,sans-serif;color:#1c232b;max-width:720px;margin:auto"><p>A vista aérea de “{html.escape(titulo)}” em três versões, para comparar:</p>{"".join(f'<p style="margin:18px 0 6px;font-weight:600">{j}. {t[0].upper() + t[1:]}</p><img src="cid:{i[1:-1]}" alt="Opção {j}" style="width:100%;border-radius:10px;display:block">' for j, (t, i) in enumerate(zip(OPCOES, ids), 1))}</div>''', subtype="html")
+            for j, (f, i) in enumerate(zip(l, ids), 1): m.get_payload()[1].add_related(ler_imagem(f), "image", "jpeg", cid=i, filename=f"{nome(p, k)}-opcao-{j}.jpg", disposition="inline")
+            v = next((x for d in pastas_ for x in [os.path.join(d, f"transicao-{k}.mp4")] if os.path.exists(x) and os.path.getsize(x) > 10000), None); cartas = [m]
+            if v:
+                if sum(os.path.getsize(x) for x in [*l, v]) > 17_000_000:  # não cabe junto: vai num segundo e-mail
+                    m = EmailMessage(); m["Subject"] = f"Vídeo da transição da vizinhança: {titulo}, {nome(p, k)}"; m["From"] = c["remetente"]; m["To"] = p["email"]; m.set_content("Em anexo, o vídeo que passa da imagem como está até a vizinhança mais esmaecida, e volta.\n"); cartas.append(m)
+                m.add_attachment(open(v, "rb").read(), "video", "mp4", filename=f"{nome(p, k)}-transicao.mp4")
+            with correio() as s:
+                for m in cartas: s.send_message(m)
+            feitas.append(k)
+        if feitas: ficha(p["id"], opcoes=feitas); anotar("aviso", f"Três opções de vizinhança enviadas de {len(feitas)} vista(s) aérea(s)", p)
+    except Exception as e: anotar("aviso", f"As opções de vizinhança não foram enviadas: {e}", p)
 def enviar_plateia(p, fotos):
     """Visita guiada: quem assistiu com a conta recebe as mesmas imagens, uma mensagem para cada um, sem ver o endereço dos outros. Uma falha aqui não refaz o pedido."""
     feitos = ficha(p["id"]).get("plateia") or []; faltam = [e for e in p.get("tambem") or [] if e not in feitos and re.fullmatch(r"[^@\s<>\"]+@[^@\s<>\"]+", str(e))]
@@ -1081,7 +1109,7 @@ def esperar_pasta(p):
 def copiar(de, para, k):
     """Leva as imagens prontas do trabalho deste computador para a pasta compartilhada, cada uma de uma vez."""
     criar(para)
-    for x in (f"limpa-{k}.jpg", f"mini-{k}.jpg", f"imagem-{k}.jpg"):  # a imagem por último: quem espera olha para ela
+    for x in (f"limpa-{k}.jpg", f"mini-{k}.jpg", f"esmaecida-{k}-1.jpg", f"esmaecida-{k}-2.jpg", f"transicao-{k}.mp4", f"imagem-{k}.jpg"):  # a imagem por último: quem espera olha para ela
         a = os.path.join(de, x)
         if os.path.exists(a):
             with open(a, "rb") as f: gravar(os.path.join(para, x), f.read())
@@ -1097,7 +1125,7 @@ def renderizar(p, cena, d, largura, so=None, nomes=None, perguntar=None, pronta=
     if AGORA["parar"]: raise Cancelado()
     prazo = max(1, float(CF.get("limite_minutos", 330)) * 60); limite = time.time() + prazo; t = [time.time(), False]; ult = []
     with open(os.path.join(saida, "registro.txt"), "w", encoding="utf-8") as reg:
-        PROCESSO = q = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.PIPE if perguntar else None, text=True, encoding="utf-8", errors="replace", env={**os.environ, "PYTHONIOENCODING": "utf-8", **({"IMAGENS_PERGUNTAR": "1"} if perguntar else {}), **({"IMAGENS_SEM_MARCA": "1"} if sem_marca(p) else {}), "IMAGENS_LARGURAS": json.dumps(larguras if larguras is not None else {k: w for k, w in enumerate(recursos(p["id"])["larguras"], 1)}), **(ambiente or {})}, **({"creationflags": 0x00004000} if os.name == "nt" else {}))  # Windows: prioridade abaixo da normal; fecha junto com a janela do programa
+        PROCESSO = q = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.PIPE if perguntar else None, text=True, encoding="utf-8", errors="replace", env={**os.environ, "PYTHONIOENCODING": "utf-8", **({"IMAGENS_PERGUNTAR": "1"} if perguntar else {}), **({"IMAGENS_ESMAECER": "1"} if avalia_vizinhanca(p) else {}), **({"IMAGENS_SEM_MARCA": "1"} if sem_marca(p) else {}), "IMAGENS_LARGURAS": json.dumps(larguras if larguras is not None else {k: w for k, w in enumerate(recursos(p["id"])["larguras"], 1)}), **(ambiente or {})}, **({"creationflags": 0x00004000} if os.name == "nt" else {}))  # Windows: prioridade abaixo da normal; fecha junto com a janela do programa
         relogio = threading.Timer(prazo, q.kill); relogio.daemon = True; relogio.start()
         try:
             for l in q.stdout:
@@ -1297,7 +1325,7 @@ def fazer(n, p, t0):
             if not ja: enviar(p, l)
             elif resto: enviar(p, resto, modo=("resto", len(ja)))  # as primeiras já foram
             ficha(p["id"], dono_recebeu=True)
-        enviar_plateia(p, l)
+        enviar_opcoes(p); enviar_plateia(p, l)
     except Cancelado:
         ficha(p["id"], estado="falhou", erro="Cancelado no painel", fim=time.time()); anotar("cancelado", "Pedido cancelado", p)
     except ParaAtualizar:  # volta para a fila sem gastar tentativa; as imagens prontas ficam e são aproveitadas por quem pegar o pedido
