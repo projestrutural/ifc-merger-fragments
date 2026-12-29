@@ -35,10 +35,11 @@ export default function ProjectsDialog({ onSaveCopy, current, busy, onOpen, onNe
       <div className="card modal-box projects" onClick={(e) => e.stopPropagation()}>
         <div className="line">
           <h3>📂 Projetos neste navegador</h3>
-          <div className="row">
-            {onSaveCopy ? <button className="primary sm" onClick={() => void saveCopy()} disabled={busy || copy !== ""}>{copy === "busy" ? "Salvando…" : copy === "ok" ? "✓ Cópia salva" : "💾 Salvar cópia nos meus projetos"}</button> : <button className="ghost-btn" onClick={onNew} disabled={busy}>+ Novo projeto</button>}
-            <button className="icon" aria-label="Fechar" onClick={onClose}>✕</button>
-          </div>
+          <button className="icon" aria-label="Fechar" onClick={onClose}>✕</button>
+        </div>
+        <div className="row-btns">
+          <button className="ghost-btn" onClick={onNew} disabled={busy}>+ Novo projeto</button>
+          {onSaveCopy && <button className="primary sm" onClick={() => void saveCopy()} disabled={busy || copy !== ""}>{copy === "busy" ? "Salvando…" : copy === "ok" ? "✓ Cópia salva" : "💾 Salvar cópia nos meus projetos"}</button>}
         </div>
         <p className="muted small">Salvos automaticamente enquanto você trabalha, com os arquivos IFC guardados só neste navegador. Limpar os dados do navegador apaga os projetos, e eles não aparecem em outro computador.</p>
         {err && <p role="alert" className="err-text small">{err}</p>}
