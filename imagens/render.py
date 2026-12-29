@@ -1282,7 +1282,7 @@ def medir(quadro, meta):
     p = os.path.join(saida, "prova.exr"); w, h = tamanho(192, quadro); r.resolution_x, r.resolution_y = w, h; cy.samples = 24; cy.use_denoising = False; r.image_settings.file_format = "OPEN_EXR"; r.filepath = p; bpy.ops.render.render(write_still=True)
     im = bpy.data.images.load(p); a = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im); os.remove(p); l = a.reshape(-1, 4)[:, :3] @ np.array([.2126, .7152, .0722]); return float(np.clip(math.log2(min(meta / claridade(l), (.15 + 3.1 * meta) / max(1e-4, float(np.percentile(l, 88))))), -5, 5))  # e o que está sob a luminária não estoura
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from montar import abrir, legendar, miniatura, limpa, tamanho, transicao  # noqa: E402
+from montar import abrir, legendar, miniatura, limpa, tamanho, filme  # noqa: E402
 # ---- vista aérea com a vizinhança esmaecida, para o edifício se destacar: a mesma imagem, em mais duas versões (esmaecida-N-1.jpg e esmaecida-N-2.jpg), sem outro cálculo de luz.
 ESMAECER = os.environ.get("IMAGENS_ESMAECER") == "1"; SEPARA = None
 def separador():
@@ -1315,26 +1315,92 @@ def separador():
 def aerea(v):
     if not ESMAECER or v.get("corte") or v.get("raio") or float(v["olhar"]) > -.12: return False
     z = separador(); return bool(z) and float(v["p"][1]) - z[1] > 10
-def esmaecer(base, num, lv, v, q, marca):
-    """base: a imagem pronta, antes da legenda. Não mexe nela."""
-    p = os.path.join(saida, "separa.exr"); vl = bpy.context.view_layer; mundo_ = sc.world
+def separar():
+    """Quanto de cada ponto da imagem é o modelo e quanto é a vizinhança, da câmera e no tamanho de agora."""
+    p = os.path.join(saida, "separa.exr"); vl = bpy.context.view_layer; mundo_ = sc.world; antes = cy.samples
     try:
         vl.material_override = SEPARA[0]; sc.world = None; cy.samples = 24; cy.use_denoising = False; r.image_settings.file_format = "OPEN_EXR"; r.filepath = p; bpy.ops.render.render(write_still=True)
-    finally: vl.material_override = None; sc.world = mundo_; cy.use_denoising = True
+    finally: vl.material_override = None; sc.world = mundo_; cy.use_denoising = True; cy.samples = antes
     im = bpy.data.images.load(p); w_, h_ = im.size; z = np.empty(w_ * h_ * 4, np.float32); im.pixels.foreach_get(z); bpy.data.images.remove(im); os.remove(p)
-    z = np.clip(z.reshape(h_, w_, 4), 0, 1); obra_ = z[:, :, :1]; volta = np.clip(z[:, :, 1:2] - obra_, 0, 1); parte = float(obra_.mean()), float(volta.mean())
+    z = np.clip(z.reshape(h_, w_, 4), 0, 1); obra_ = z[:, :, :1]; return obra_, np.clip(z[:, :, 1:2] - obra_, 0, 1)
+def luz_de(x): return (x @ np.array([.2126, .7152, .0722], np.float32))[:, :, None]
+def quanto_clarear(x, obra_):
+    """Quanto clarear o edifício: até as partes claras chegarem perto do branco, sem estourar."""
+    claro = float(np.percentile(luz_de(x)[obra_ > .9], 90)) if (obra_ > .9).any() else .9; k = 0.0
+    while k < 2.1 and (1 - math.exp(-(k + .1) * claro)) / (1 - math.exp(-(k + .1))) < .9: k += .1
+    return k
+def misturar_volta(x, obra_, volta, t, k):
+    """t: quanto a vizinhança se apaga (0 a 1); k: quanto o edifício clareia."""
+    L_ = luz_de(x); c = x * (1 - .675 * t) + L_ * (.675 * t); c = c * (1 - .62 * t) + np.array([.784, .808, .839], np.float32) * (.62 * t); o = x if k < .02 else (1 - np.exp(-k * x)) / (1 - math.exp(-k)); return np.clip(x * (1 - obra_ - volta) + o * obra_ + c * volta, 0, 1)
+def gravar_png(x, destino):
+    a = np.ones((*x.shape[:2], 4), np.float32); a[:, :, :3] = x; im = bpy.data.images.new("meio", x.shape[1], x.shape[0]); im.colorspace_settings.name = "Non-Color"; im.pixels.foreach_set(a.ravel()); im.file_format = "PNG"; im.save(filepath=destino); bpy.data.images.remove(im)
+def esmaecer(base, num, lv, v, q, marca):
+    """base: a imagem pronta, antes da legenda. Não mexe nela."""
+    obra_, volta = separar(); parte = float(obra_.mean()), float(volta.mean())
     if parte[0] < .015 or parte[1] < .12: aviso("vizinhança: não se aplica à vista", num, [round(x, 3) for x in parte]); return
-    x = abrir(base)[:, :, :3]; L_ = (x @ np.array([.2126, .7152, .0722], np.float32))[:, :, None]; alvo_ = np.array([.784, .808, .839], np.float32)
-    claro = float(np.percentile(L_[obra_ > .9], 90)) if (obra_ > .9).any() else .9
-    def perto_de(t, k):
-        c = x * (1 - .675 * t) + L_ * (.675 * t); c = c * (1 - .62 * t) + alvo_ * (.62 * t); o = x if k < .02 else (1 - np.exp(-k * x)) / (1 - math.exp(-k)); return x * (1 - obra_ - volta) + o * obra_ + c * volta
-    k_ = 0.0  # quanto clarear o edifício: até as partes claras chegarem perto do branco, sem estourar; no máximo como na simulação
-    while k_ < 2.1 and (1 - math.exp(-(k_ + .1) * claro)) / (1 - math.exp(-(k_ + .1))) < .9: k_ += .1
+    x = abrir(base)[:, :, :3]; k_ = quanto_clarear(x, obra_)
     for j, (t, k) in enumerate(((.5, 0.0), (.72, k_)), 1):
-        a = np.ones((h_, w_, 4), np.float32); a[:, :, :3] = np.clip(perto_de(t, k), 0, 1); im = bpy.data.images.new("esmaecida", w_, h_); im.colorspace_settings.name = "Non-Color"; im.pixels.foreach_set(a.ravel()); meio = os.path.join(saida, "esmaecida.png"); im.file_format = "PNG"; im.save(filepath=meio); bpy.data.images.remove(im)
+        meio = os.path.join(saida, "esmaecida.png"); gravar_png(misturar_volta(x, obra_, volta, t, k), meio)
         legendar(meio, ler(q[0], q[1], np.uint8).tobytes() if q else None, os.path.join(saida, f"esmaecida-{num}-{j}.jpg"), marca=marca, sombra=True)
     aviso("vizinhança esmaecida", num, "obra", round(parte[0], 3), "volta", round(parte[1], 3), "clareou", round(k_, 1))
 R = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+# ---- vídeos: a câmera dá um leve giro de 30 graus em volta do edifício. "sol": do amanhecer ao fim da tarde; "destaque": a vizinhança se apaga e o edifício clareia.
+FILME = json.loads(os.environ.get("IMAGENS_FILME") or "null")
+def suave(x): x = max(0.0, min(1.0, x)); return x * x * (3 - 2 * x)
+def camera_em(p, giro, olhar): cam.matrix_world = R @ Matrix.Translation(Vector(p)) @ Euler((0, giro, 0)).to_matrix().to_4x4() @ Euler((max(-1.55, min(1.55, olhar)), 0, 0)).to_matrix().to_4x4()
+def sol_do_dia(v):
+    """Direção e altura do sol ao longo de hoje, no lugar da obra (São Paulo quando ela não está no mapa). u: 0 = pouco depois do amanhecer, 1 = pouco antes do pôr do sol."""
+    l = v.get("lugar") or []; lat = math.radians(float(l[0]) if len(l) > 2 else -23.55); f = Vector((-math.sin(float(v["giro"])), math.cos(float(v["giro"])), 0)); az = math.radians(float(l[2])) if len(l) > 2 else math.atan2(f.x, f.y)
+    norte = Vector((f.x * math.cos(az) - f.y * math.sin(az), f.x * math.sin(az) + f.y * math.cos(az), 0)); leste = Vector((norte.y, -norte.x, 0))
+    dec = math.radians(-23.44) * math.cos(2 * math.pi * (time.localtime().tm_yday + 10) / 365.25); h0 = math.acos(max(-1, min(1, (math.sin(math.radians(4)) - math.sin(lat) * math.sin(dec)) / (math.cos(lat) * math.cos(dec)))))
+    def em(u):
+        h = -h0 + 2 * h0 * u; alt = math.asin(math.sin(lat) * math.sin(dec) + math.cos(lat) * math.cos(dec) * math.cos(h)); e = -math.cos(dec) * math.sin(h); n = math.sin(dec) * math.cos(lat) - math.cos(dec) * math.cos(h) * math.sin(lat); return alt, (leste * e + norte * n + Vector((0, 0, math.sin(alt)))).normalized()
+    return em
+def filmar(num, n_, v):
+    tipo = FILME["tipo"]
+    if v.get("corte") or v.get("raio") or float(v["olhar"]) > -.12: aviso("filme não: a vista não é do alto, ou tem corte ou raio X"); return
+    if tipo == "destaque" and not separador(): aviso("filme não: a cena não tem modelo"); return
+    fps = int(FILME.get("fps") or (24 if placa else 12)); N = int(FILME.get("quadros") or fps * 10); lv = int(FILME["largura"]); gente = povo(v); arrumar(v); raio(v)
+    for i, l in telas.items():
+        for x in l: x.hide_render = i != n_
+    bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get(); p0, giro, olhar = np.array(v["p"], float), float(v["giro"]), float(v["olhar"]); f = np.array([-math.sin(giro) * math.cos(olhar), math.sin(olhar), -math.cos(giro) * math.cos(olhar)])
+    q = np.array([[*m["de"], *m["ate"]] for m in H["malhas"] if (H["materiais"][int(m["m"])].get("tipo") or "") not in ("vizinhos", "site")], float); C = (q[:, :3].min(0) + q[:, 3:].max(0)) / 2 if len(q) else p0 + f * 40
+    if len(q) and (p0 > q[:, :3].min(0)).all() and (p0 < q[:, 3:].max(0)).all(): aviso("filme não: a vista é de dentro do modelo"); return
+    D = float(np.dot(C - p0, f)); D = D if D > 4 else 40.0; eixo = p0 + f * D; co.angle = math.radians(max(15, min(80, float(v["campo"]))))
+    def lugar_(graus, perto=0.0):
+        a = math.radians(graus); d = (p0 - eixo) * (1 - perto); return eixo + np.array([d[0] * math.cos(a) + d[2] * math.sin(a), d[1], -d[0] * math.sin(a) + d[2] * math.cos(a)]), giro + a
+    def tapada(g):  # um prédio ou uma árvore colados na câmera
+        p_, _ = lugar_(g); a, b = eixos(np.array([p_, eixo]))[0:2]; a, b = Vector(a), Vector(b); ok, h, *_ = sc.ray_cast(dg, a, (b - a).normalized(), distance=max(6.0, D * .35)); return ok
+    de, ate_ = min(((-15, 15), (0, 30), (-30, 0)), key=lambda x: sum(tapada(g) for g in np.linspace(*x, 9)))
+    def luz(s, alto, k=None):
+        so.rotation_euler = s.to_track_quat("Z", "Y").to_euler(); sol.energy = 9 * min(1, alto / .35 + (.15 if k is None else .05)); sol.color = (1, .94, .86) if k is None else (1, .62 + .32 * k, .34 + .52 * k); bg.inputs[1].default_value = .7 if k is None else .7 * (.45 + .55 * k)
+        if hasattr(ceu, "sun_elevation"): ceu.sun_elevation = max(.02, alto); ceu.sun_rotation = math.atan2(s.x, s.y)
+    s0 = Vector(eixos(np.array([v["sol"]], float))[0]); s0 = s0.normalized() if s0.length > .1 else Vector((.4, -.5, .7)).normalized(); dia = sol_do_dia(v); ve.inputs[1].default_value = .22
+    def posicao(u):
+        e = .55 * suave(u) + .45 * u; p_, g_ = lugar_(de + (ate_ - de) * e, .07 * e); camera_em(p_, g_, olhar)
+        if tipo == "sol": alt, s = dia(u); luz(s, max(0.0, alt), min(1.0, max(0.0, alt) / .6))
+        else: luz(s0, max(.05, math.asin(max(-1, min(1, s0.z)))))
+    if CEU: CEU["mapa"].inputs["Rotation"].default_value = (0, 0, CEU["az"] - math.atan2(s0.y, s0.x))  # o céu fica parado: só o sol anda
+    r.use_persistent_data = True; quadro_ = v.get("quadro"); posicao(.5); sc.view_settings.exposure = 0; sc.view_settings.exposure = medir(quadro_, max(.24, alvo(v))) + float(CF.get("clarear") or 0)
+    am = int(FILME.get("amostras") or (max(32, min(64, amostras)) if placa else 12)); W, h_ = tamanho(lv, quadro_); r.resolution_x, r.resolution_y = W // 2 * 2, h_ // 2 * 2; leg = v.get("legenda"); png = ler(leg[0], leg[1], np.uint8).tobytes() if leg else None; marca = not (v.get("sem_marca") or H.get("sem_marca") or os.environ.get("IMAGENS_SEM_MARCA") == "1")
+    base = os.path.join(saida, "filme.png")
+    def calcular():
+        cy.samples = am; cy.adaptive_threshold = .04 if placa else .12; cy.use_denoising = True; r.image_settings.file_format = "PNG"; r.filepath = base; bpy.ops.render.render(write_still=True)
+    k_ = 0.0
+    if tipo == "destaque": calcular(); k_ = quanto_clarear(abrir(base)[:, :, :3], separar()[0])
+    pasta_ = os.path.join(saida, f"quadros-{tipo}-{num}-{r.resolution_x}-{N}"); os.makedirs(pasta_, exist_ok=True); prontos = []
+    for i in range(N):  # os quadros prontos ficam: se o cálculo parar no meio, continua de onde estava
+        q_ = os.path.join(pasta_, f"q{i:04d}.jpg"); prontos.append(q_)
+        if not (os.path.exists(q_) and os.path.getsize(q_) > 1000):
+            u = i / max(1, N - 1); posicao(u); calcular(); t = 0.0 if tipo == "sol" else suave((u - .15) / .55)
+            if t > .001: obra_, volta = separar(); gravar_png(misturar_volta(abrir(base)[:, :, :3], obra_, volta, .72 * t, k_ * t), base)
+            legendar(base, png, q_ + ".tmp.jpg", marca=marca, sombra=t); os.replace(q_ + ".tmp.jpg", q_)
+        aviso("quadro", i + 1, N)
+    d_ = os.path.join(saida, f"filme-{tipo}-{num}.mp4"); aviso("filme pronto", tipo, num, filme(prontos, fps, d_))
+if FILME:
+    for n_, v_ in enumerate(H["vistas"][:24]):
+        if NUM[n_] == int(FILME["vista"]): filmar(NUM[n_], n_, v_)
+    SO = set()  # só o vídeo: as imagens já foram
 PERGUNTAR = os.environ.get("IMAGENS_PERGUNTAR") == "1"  # antes de cada imagem, o trabalhador.py diz se ela é deste computador (sim), de outro (nao) ou se acabou (fim)
 for n, v in (reversed if os.environ.get("IMAGENS_ORDEM") == "desc" else iter)(list(enumerate(H["vistas"][:24]))):
     num = NUM[n]  # número da imagem no pedido
@@ -1372,8 +1438,4 @@ for n, v in (reversed if os.environ.get("IMAGENS_ORDEM") == "desc" else iter)(li
     if base != final: legendar(base, ler(q[0], q[1], np.uint8).tobytes() if q else None, final, marca=marca)
     for o in gente: me = o.data; bpy.data.objects.remove(o); bpy.data.meshes.remove(me)
     miniatura(final, os.path.join(saida, f"mini-{num}.jpg"))
-    l_ = [os.path.join(saida, f"esmaecida-{num}-{j}.jpg") for j in (1, 2)]
-    if ESMAECER and aerea(v) and all(os.path.exists(x) for x in l_):
-        try: aviso("vídeo da transição", num, transicao(final, *l_, os.path.join(saida, f"transicao-{num}.mp4")))
-        except Exception as e_: aviso("sem o vídeo da transição:", e_)
     aviso("pronta", num, "exposição", round(e, 2))

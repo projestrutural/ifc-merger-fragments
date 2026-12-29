@@ -1,6 +1,7 @@
 // Realistic pictures of the views of IFC Merger, by e-mail, as in the Tour virtual. While the person looks at the models, each view where
 // the camera rests is kept by itself. The finishes, doors and ground come from the tour: its page, out of sight, builds the scene and packs it;
 // then it follows the same way as the pictures of the tour (usePhotos.ts, folder imagens/).
+import { FilmPick, filmOf, NO_FILM, withFilm, type FilmAsk } from "./flyover";
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { createPortal } from "react-dom";
 import type { Viewer } from "../viewer";
@@ -36,7 +37,7 @@ const Retro = () => <svg className="retro" viewBox="0 0 48 40" aria-hidden="true
 export default function ShotsTool({ viewer, models, section, site, title, project, url, gate, offered, paused, say, onOpen }: Props) {
   const [open, setOpen] = useState(false), [list, setList] = useState<Shot[]>([]), [st, setSt] = useState<State>({ s: "idle" }), [page, setPage] = useState<{ id: string; src: string } | null>(null);
   useEffect(() => { const h = () => setOpen(false); addEventListener("ifm-tool", h); return () => removeEventListener("ifm-tool", h); }, []);
-  const cur = useRef({ models, section, open, list, st, project, title }), n = useRef(0), frame = useRef<HTMLIFrameElement>(null), btn = useRef<HTMLButtonElement>(null), dropped = useRef(0), user = gate.user(), [, again] = useState(0), ok = agreed(user), watching = gate.watching(), self = auto(user) && !watching, [policy, setPolicy] = useState(ok), [how, setHow] = useState(false), [picking, setPicking] = useState(false), [agree, setAgree] = useState(false), [flash, setFlash] = useState(0), [quota, setQuota] = useState<Quota>(), /** on their way, and the last one there was */ sending = useRef<Shot[]>([]), until = useRef(0), /** already sent: the same view is not kept again by itself */ gone = useRef<PhotoView[]>([]), /** scenes of this request, and the answer of the one being built */ parts = useRef(1), part = useRef({ k: 0, n: 1 }), /** all of the open project, whose link goes in the message */ alone = useRef(true), wait = useRef<{ ok: (m: Ready) => void; no: (e: Error) => void } | null>(null); cur.current = { models, section, open, list, st, project, title };
+  const cur = useRef({ models, section, open, list, st, project, title }), n = useRef(0), frame = useRef<HTMLIFrameElement>(null), btn = useRef<HTMLButtonElement>(null), dropped = useRef(0), user = gate.user(), [, again] = useState(0), ok = agreed(user), watching = gate.watching(), self = auto(user) && !watching, [policy, setPolicy] = useState(ok), [how, setHow] = useState(false), [picking, setPicking] = useState(false), [agree, setAgree] = useState(false), [film, setFilm] = useState<FilmAsk>(NO_FILM), /** of the request being built */ filming = useRef(false), [flash, setFlash] = useState(0), [quota, setQuota] = useState<Quota>(), /** on their way, and the last one there was */ sending = useRef<Shot[]>([]), until = useRef(0), /** already sent: the same view is not kept again by itself */ gone = useRef<PhotoView[]>([]), /** scenes of this request, and the answer of the one being built */ parts = useRef(1), part = useRef({ k: 0, n: 1 }), /** all of the open project, whose link goes in the message */ alone = useRef(true), wait = useRef<{ ok: (m: Ready) => void; no: (e: Error) => void } | null>(null); cur.current = { models, section, open, list, st, project, title };
   const shown = models.filter((m) => m.visible && m.frag), ready = shown.length > 0 && models.every((m) => !m.status || !!m.frag);
   const lit = () => cur.current.models.filter((m) => m.visible && m.frag);
   const look = (): PhotoView | null => {
@@ -66,7 +67,7 @@ export default function ShotsTool({ viewer, models, section, site, title, projec
     if (!page) return;
     const hear = (e: MessageEvent) => {
       const m = e.data as FromVisit; if (!frame.current || e.source !== frame.current.contentWindow || e.origin !== location.origin || m?.ifcTour !== 1 || m.t !== "imagens") return;
-      if (m.passo === "casar") { void (parts.current > 1 || !alone.current ? Promise.resolve(null) : gate.match(m.grupo, m.det, m.larguras)).then((casadas) => frame.current?.contentWindow?.postMessage({ ifcTour: 1, t: "imagens", casadas } satisfies ToVisit, location.origin)); return; }
+      if (m.passo === "casar") { void (parts.current > 1 || !alone.current || filming.current /* the video needs the model */ ? Promise.resolve(null) : gate.match(m.grupo, m.det, m.larguras)).then((casadas) => frame.current?.contentWindow?.postMessage({ ifcTour: 1, t: "imagens", casadas } satisfies ToVisit, location.origin)); return; }
       if (m.passo === "preparo") { const { k, n } = part.current; setSt((x) => (x.s === "scene" ? { s: "scene", pct: Math.max(x.pct, ((k + m.pct / 100) / n) * 100) } : x)); } else if (m.passo === "falhou") wait.current?.no(new Error(m.erro)); else if (m.passo === "enviar") wait.current?.ok(m);
     };
     window.addEventListener("message", hear); return () => window.removeEventListener("message", hear);
@@ -76,12 +77,12 @@ export default function ShotsTool({ viewer, models, section, site, title, projec
   useEffect(() => { setQuota(undefined); gone.current = []; }, [user]);
   const enter = async () => { setSt({ s: "asking" }); const who = await gate.allowed().catch(() => null); setSt({ s: who ? "idle" : "denied" }); };
   const ask = async () => { setSt({ s: "asking" }); const who = await gate.allowed().catch(() => null); if (who?.envios) setQuota(who.envios); setSt(!who ? { s: "denied" } : spent(who.envios) ? { s: "idle" } : { s: "confirm", ...who }); };
-  const going = list.filter((x) => x.chosen), pick = (id: number, on: boolean) => setList((l) => l.map((x) => (x.id === id && (!on || room(l, x.mine)) ? { ...x, chosen: on } : x)));
+  const going = list.filter((x) => x.chosen), shots = going.map((x) => { const d = sub(x.view.alvo, x.view.p); return { id: x.id, thumb: x.thumb, fits: !x.view.corte && d[1]! / (len(d) || 1) < -0.2 }; }), pick = (id: number, on: boolean) => setList((l) => l.map((x) => (x.id === id && (!on || room(l, x.mine)) ? { ...x, chosen: on } : x)));
   const send = async () => {
     // Each picture shows only what was on the screen when it was taken: one scene for each set of models, all in one request.
     const sets = new Map<string, { x: Shot; i: number }[]>(); going.forEach((x, i) => { const k = `${x.from.id}|${x.view.vis}`; sets.set(k, [...(sets.get(k) ?? []), { x, i }]); });
     const own = going.every((x) => x.from.id === project), names = [...new Set(going.map((x) => (x.from.id === project ? title : x.from.title)))]; // of the project open now, the name of now
-    alone.current = own;
+    const video = filmOf(film, shots); alone.current = own; filming.current = !!video;
     sending.current = going; until.current = n.current; parts.current = sets.size; part.current = { k: 0, n: sets.size }; setSt({ s: "scene", pct: 0 }); const made: { m: Ready; vistas: number[] }[] = [];
     try {
       for (const set of sets.values()) {
@@ -92,8 +93,8 @@ export default function ShotsTool({ viewer, models, section, site, title, projec
         await putTour({ ...base, state: "ready", models: l }); made.push({ m: await answer, vistas: set.map(({ i }) => i) }); setPage(null); part.current.k++; await dropOtherTours("").catch(() => undefined);
       }
       const one = made.length === 1 ? made[0]!.m : null, cena = one ? one.cena : await joinScenes(made.map(({ m, vistas }) => ({ cena: m.cena, vistas })), names.join(" + ").slice(0, 200));
-      setSt({ s: "sending", pct: 0 }); const email = await gate.send(cena, names.join(" + ").slice(0, 200), going.length, (pct) => setSt((x) => (x.s === "sending" ? { s: "sending", pct } : x)), one?.iguais, own, one?.larguras);
-      gone.current.push(...going.map(({ view: { foto: _, ...v } }) => v)); setList((l) => l.filter((x) => x.id > until.current)); setPicking(false); void refresh(); say(`📷 Pedido de ${going.length} imagem(ns) recebido. Elas chegam em ${email}.`, "ok"); end({ s: "sent" });
+      setSt({ s: "sending", pct: 0 }); const email = await gate.send(await withFilm(cena, video), names.join(" + ").slice(0, 200), going.length, (pct) => setSt((x) => (x.s === "sending" ? { s: "sending", pct } : x)), one?.iguais, own, one?.larguras);
+      gone.current.push(...going.map(({ view: { foto: _, ...v } }) => v)); setList((l) => l.filter((x) => x.id > until.current)); setPicking(false); setFilm(NO_FILM); void refresh(); say(`📷 Pedido de ${going.length} imagem(ns) recebido. Elas chegam em ${email}.`, "ok"); end({ s: "sent" });
     } catch (e) { end({ s: "failed", error: e instanceof Error ? e.message : String(e) }); }
   };
   useEffect(() => { unsent.models = user ? list.length : 0; }, [list, user]);
@@ -122,6 +123,7 @@ export default function ShotsTool({ viewer, models, section, site, title, projec
         {picking && <Chooser list={list.map((x) => ({ ...x, big: x.view.foto }))} choose={pick} drop={(id) => setList((l) => l.filter((x) => x.id !== id))} close={() => setPicking(false)} />}
         {st.s === "confirm" && <p className="small"><Where n={going.length} to={st.servico} email={st.email} width={st.largura} others={st.publico} /></p>}
         {st.s === "confirm" && <AskExtras map={false} />}
+        {st.s === "confirm" && <FilmPick list={shots} value={film} set={setFilm} max={st.largura} />}
         {st.s === "confirm" && <Agree on={agree} set={setAgree} />}
         {st.s === "asking" && <p className="small" role="status">Conferindo a sua conta…</p>}{(st.s === "scene" || st.s === "sending") && <Progress step={st.s} pct={st.pct} />}
         {st.s === "denied" && <p className="small">Sua conta ainda não tem este recurso.</p>}{st.s === "failed" && <p className="err-text small" role="alert">Não foi possível enviar: {st.error}</p>}

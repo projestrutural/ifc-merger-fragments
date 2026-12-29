@@ -463,16 +463,64 @@ def enviar_opcoes(p):
             m.set_content(f"A vista aérea {nome(p, k)} de “{titulo}” em três versões, para comparar:\n\n" + "\n".join(f"{j}. {t}" for j, t in enumerate(OPCOES, 1)) + "\n"); l = [a, *l]; ids = [make_msgid() for _ in l]
             m.add_alternative(f'''<div style="font:16px/1.5 system-ui,Segoe UI,Arial,sans-serif;color:#1c232b;max-width:720px;margin:auto"><p>A vista aérea de “{html.escape(titulo)}” em três versões, para comparar:</p>{"".join(f'<p style="margin:18px 0 6px;font-weight:600">{j}. {t[0].upper() + t[1:]}</p><img src="cid:{i[1:-1]}" alt="Opção {j}" style="width:100%;border-radius:10px;display:block">' for j, (t, i) in enumerate(zip(OPCOES, ids), 1))}</div>''', subtype="html")
             for j, (f, i) in enumerate(zip(l, ids), 1): m.get_payload()[1].add_related(ler_imagem(f), "image", "jpeg", cid=i, filename=f"{nome(p, k)}-opcao-{j}.jpg", disposition="inline")
-            v = next((x for d in pastas_ for x in [os.path.join(d, f"transicao-{k}.mp4")] if os.path.exists(x) and os.path.getsize(x) > 10000), None); cartas = [m]
-            if v:
-                if sum(os.path.getsize(x) for x in [*l, v]) > 17_000_000:  # não cabe junto: vai num segundo e-mail
-                    m = EmailMessage(); m["Subject"] = f"Vídeo da transição da vizinhança: {titulo}, {nome(p, k)}"; m["From"] = c["remetente"]; m["To"] = p["email"]; m.set_content("Em anexo, o vídeo que passa da imagem como está até a vizinhança mais esmaecida, e volta.\n"); cartas.append(m)
-                m.add_attachment(open(v, "rb").read(), "video", "mp4", filename=f"{nome(p, k)}-transicao.mp4")
-            with correio() as s:
-                for m in cartas: s.send_message(m)
+            with correio() as s: s.send_message(m)
             feitas.append(k)
         if feitas: ficha(p["id"], opcoes=feitas); anotar("aviso", f"Três opções de vizinhança enviadas de {len(feitas)} vista(s) aérea(s)", p)
     except Exception as e: anotar("aviso", f"As opções de vizinhança não foram enviadas: {e}", p)
+FILMES = {"sol": ("Sobrevoo com o sol", "O edifício em um leve sobrevoo, do amanhecer ao fim da tarde."), "destaque": ("Destaque do edifício", "Um leve sobrevoo em que a vizinhança se apaga e o edifício fica em destaque.")}
+def filmes_de(cena):
+    """O que foi marcado em "Vídeos", na hora do envio (flyover.tsx): vem depois da cena, em um segundo bloco gzip que as Centrais antigas ignoram."""
+    try:
+        with open(cena, "rb") as f: f.seek(max(0, os.path.getsize(cena) - 4096)); b = f.read()
+        k = b.rfind(b"\x1f\x8b\x08"); x = zlib.decompress(b[k:], 31) if k >= 0 else b""
+        if not x.startswith(b"IFCVIDEO"): return None
+        j = json.loads(x[8:]); t = [y for y in j.get("tipos") or [] if y in FILMES]; return {"vista": int(j["vista"]), "tipos": t, "largura": max(640, min(2560, int(j.get("largura") or 1280)))} if t else None
+    except (OSError, ValueError, KeyError, TypeError, zlib.error): return None
+def filmar(p, n):
+    """Os vídeos pedidos, depois de as imagens já terem ido por e-mail. Se um deles falhar, o pedido termina assim mesmo."""
+    global PROCESSO
+    cena = baixar_cena(p, n); q = filmes_de(cena)
+    if not q or not 1 <= q["vista"] <= int(p["vistas"]): return
+    saida = local(p["id"]); largura = max(854, min(q["largura"], largura_de(p)))
+    for i, tipo in enumerate(q["tipos"]):
+        if tipo in (ficha(p["id"]).get("filmes") or []): continue
+        nome_, texto = FILMES[tipo]; t0 = time.time(); anotar("aviso", f"Vídeo “{nome_}”: começou, a partir da imagem {q['vista']}", p); AGORA.update(etapa="filmando", filme=[nome_, 0, 0], imagem=q["vista"], parte=0.0)
+        try:
+            cmd = rodar("render.py", cena, saida, ARQ, str(largura), str(q["vista"])); amb = {**os.environ, "PYTHONIOENCODING": "utf-8", "IMAGENS_FILME": json.dumps({"vista": q["vista"], "tipo": tipo, "largura": largura}), **({"IMAGENS_SEM_MARCA": "1"} if sem_marca(p) else {})}
+            PROCESSO = x = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env=amb, **({"creationflags": 0x00004000} if os.name == "nt" else {})); ult = []; motivo = ""
+            relogio = threading.Timer(1800, x.kill); relogio.daemon = True; relogio.start()
+            try:
+                for l in x.stdout:
+                    l = l.rstrip()
+                    if l.startswith("IMAGENS quadro "):  # o prazo é de cada quadro
+                        relogio.cancel(); relogio = threading.Timer(1800, x.kill); relogio.daemon = True; relogio.start(); w = l.split(); a_, b_ = int(w[2]), int(w[3]); AGORA.setdefault("vez_filme", time.time()); AGORA["filme"] = [nome_, a_, b_]; AGORA["parte"] = round(a_ / max(1, b_), 3)
+                        if ATUALIZAR["pedida"] or AGORA["parar"]: x.kill()
+                    elif l.startswith("IMAGENS filme não"): motivo = l[8:]
+                    if l: ult = [*ult[-2:], l]
+                x.wait()
+            finally:
+                relogio.cancel(); PROCESSO = None
+                if x.poll() is None: x.kill()
+            if AGORA["parar"]: raise Cancelado()
+            if ATUALIZAR["pedida"] or ATUALIZAR.get("ja"): raise ParaAtualizar()  # os quadros prontos ficam para depois
+            a = os.path.join(saida, f"filme-{tipo}-{q['vista']}.mp4")
+            if not os.path.exists(a): raise RuntimeError(motivo or "o Blender não terminou: " + " | ".join(ult)[-300:])
+            AGORA["etapa"] = "enviando"; b = open(a, "rb").read()
+            try: gravar(os.path.join(pasta(p["id"]), os.path.basename(a)), b)
+            except OSError: pass
+            c = CF["email"]; m = EmailMessage(); titulo = " ".join(str(p["titulo"]).split()); m["Subject"] = f"Vídeo: {nome_}, {titulo}"; m["From"] = c["remetente"]; m["To"] = p["email"]
+            if c.get("responder"): m["Reply-To"] = c["responder"]
+            m.set_content(f"Olá!\n\nO vídeo “{nome_}” de “{titulo}” está em anexo. {texto}\n\nCalculado a partir do modelo 3D. Vizinhança, árvores e texturas são ilustrativas.\n"); m.add_attachment(b, "video", "mp4", filename=f"{nome(p, q['vista'])}-{tipo}.mp4")
+            with correio() as s: s.send_message(m)
+            ficha(p["id"], filmes=[*(ficha(p["id"]).get("filmes") or []), tipo]); anotar("email", f"Vídeo “{nome_}” enviado para {p['email']}, {tempo(time.time() - t0)} depois de começar", p);
+        except (Cancelado, ParaAtualizar): raise
+        except Exception as e:
+            anotar("aviso", f"O vídeo “{nome_}” não foi feito: {e}", p)
+            try:
+                c = CF["email"]; m = EmailMessage(); m["Subject"] = f"O vídeo “{nome_}” não pôde ser feito"; m["From"] = c["remetente"]; m["To"] = p["email"]; m.set_content("As suas imagens já foram enviadas, mas este vídeo não ficou pronto." + (" " + motivo.split(":", 1)[-1].strip().capitalize() + "." if motivo else "") + "\n\nEscolha uma vista do alto, sem corte nem raio X, e peça de novo.\n")
+                with correio() as s: s.send_message(m)
+            except Exception as e2: diga("  E o aviso não foi enviado:", e2)
+        AGORA.pop("filme", None); AGORA.pop("vez_filme", None)
 def enviar_plateia(p, fotos):
     """Visita guiada: quem assistiu com a conta recebe as mesmas imagens, uma mensagem para cada um, sem ver o endereço dos outros. Uma falha aqui não refaz o pedido."""
     feitos = ficha(p["id"]).get("plateia") or []; faltam = [e for e in p.get("tambem") or [] if e not in feitos and re.fullmatch(r"[^@\s<>\"]+@[^@\s<>\"]+", str(e))]
@@ -1109,7 +1157,7 @@ def esperar_pasta(p):
 def copiar(de, para, k):
     """Leva as imagens prontas do trabalho deste computador para a pasta compartilhada, cada uma de uma vez."""
     criar(para)
-    for x in (f"limpa-{k}.jpg", f"mini-{k}.jpg", f"esmaecida-{k}-1.jpg", f"esmaecida-{k}-2.jpg", f"transicao-{k}.mp4", f"imagem-{k}.jpg"):  # a imagem por último: quem espera olha para ela
+    for x in (f"limpa-{k}.jpg", f"mini-{k}.jpg", f"esmaecida-{k}-1.jpg", f"esmaecida-{k}-2.jpg", f"imagem-{k}.jpg"):  # a imagem por último: quem espera olha para ela
         a = os.path.join(de, x)
         if os.path.exists(a):
             with open(a, "rb") as f: gravar(os.path.join(para, x), f.read())
@@ -1325,7 +1373,7 @@ def fazer(n, p, t0):
             if not ja: enviar(p, l)
             elif resto: enviar(p, resto, modo=("resto", len(ja)))  # as primeiras já foram
             ficha(p["id"], dono_recebeu=True)
-        enviar_opcoes(p); enviar_plateia(p, l)
+        enviar_opcoes(p); enviar_plateia(p, l); filmar(p, n)
     except Cancelado:
         ficha(p["id"], estado="falhou", erro="Cancelado no painel", fim=time.time()); anotar("cancelado", "Pedido cancelado", p)
     except ParaAtualizar:  # volta para a fila sem gastar tentativa; as imagens prontas ficam e são aproveitadas por quem pegar o pedido
@@ -1617,9 +1665,10 @@ def atual(media):
     a = AGORA
     if not a: return None
     at = {**a, "tempos": dict(a["tempos"])}; feitos = list(at["tempos"].values()); m = sum(feitos) / len(feitos) if feitos else media
-    if m and not at["parte"] and at.get("vez"): at["parte"] = round(min(.9, (time.time() - at["vez"]) / m), 2)  # enquanto o Cycles não conta: pelo tempo das outras
+    if m and not at["parte"] and at.get("vez") and at["etapa"] != "filmando": at["parte"] = round(min(.9, (time.time() - at["vez"]) / m), 2)  # enquanto o Cycles não conta: pelo tempo das outras
     total = int(at["vistas"]); feitas = len(at["tempos"]) + (at["parte"] if at["etapa"] == "calculando" else 0)
     if at.get("ajuda"): at["pct"] = at["parte"]; at["falta"] = (1 - at["parte"]) * m if m else None  # quem ajuda: só a imagem atual
+    elif at["etapa"] == "filmando": at["pct"] = at["parte"]; at["falta"] = (time.time() - at["vez_filme"]) * (1 - at["parte"]) / at["parte"] if at.get("vez_filme") and at["parte"] > .02 else None
     else: at["pct"] = 1 if at["etapa"] == "enviando" else min(1, feitas / total); at["falta"] = max(0, total - feitas) * m if m else None
     at.pop("arquivo", None); return at
 def computadores():

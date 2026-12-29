@@ -52,28 +52,28 @@ def legendar(base, png, destino, tirar=True, marca=True, sombra=False):
             z = c[:, :, 3:]; u = max(1, round(min(w, h) / 700))
             for eixo in (0, 1): z = np.maximum(z, np.maximum(np.roll(z, u, eixo), np.roll(z, -u, eixo)))
             for eixo in (0, 1): z = (z + np.roll(z, u, eixo) + np.roll(z, -u, eixo)) / 3
-            a[:, :, :3] *= 1 - .5 * z
+            a[:, :, :3] *= 1 - .5 * float(sombra) * z
         a[:, :, :3] = a[:, :, :3] * (1 - c[:, :, 3:]) + c[:, :, :3]
     if marca: marcar(a, destino)
     a[:, :, 3] = 1
     im = bpy.data.images.new("pronta", w, h); im.colorspace_settings.name = "Non-Color"; im.pixels.foreach_set(a.ravel()); im.file_format = "JPEG"; im.save(filepath=destino, quality=95); bpy.data.images.remove(im)
 
-def transicao(a, b, c, destino):
-    """Vídeo de 19 segundos: da imagem como está (a) para a vizinhança esmaecida (b), daí para o máximo (c), e a volta. Gravado pelo próprio Blender, sem calcular nada de novo."""
-    im = bpy.data.images.load(a); w, h = im.size; bpy.data.images.remove(im); k = min(1, 1920 / max(w, h)); w2, h2 = int(w * k / 2) * 2, int(h * k / 2) * 2
-    s = bpy.data.scenes.new("transicao")
-    try:
-        r = s.render; r.resolution_x, r.resolution_y, r.resolution_percentage, r.fps, r.fps_base = w2, h2, 100, 30, 1; s.frame_start, s.frame_end = 1, 564
-        s.view_settings.view_transform = "Standard"; r.use_sequencer = True; r.use_compositing = False; e = s.sequence_editor_create()
-        for canal, (f, chaves) in enumerate(((a, ()), (b, ((72, 0), (222, 1), (474, 1), (564, 0))), (c, ((246, 0), (366, 1), (474, 1), (564, 0)))), 1):
-            t = e.strips.new_image(name=f"i{canal}", filepath=f, channel=canal, frame_start=1); t.frame_final_duration = 565; t.blend_type = "ALPHA_OVER"; t.transform.scale_x = t.transform.scale_y = max(w2 / w, h2 / h)
-            for q, v in chaves: t.blend_alpha = v; t.keyframe_insert("blend_alpha", frame=q)  # entre as chaves o Blender acelera e freia
-        if hasattr(r.image_settings, "media_type"): r.image_settings.media_type = "VIDEO"
-        r.image_settings.file_format = "FFMPEG"; g = r.ffmpeg; g.format = "MPEG4"; g.codec = "H264"; g.constant_rate_factor = "HIGH"; g.audio_codec = "NONE"; r.use_file_extension = False; r.filepath = destino
-        bpy.ops.render.render(animation=True, scene=s.name)
-    finally:
-        bpy.data.scenes.remove(s)
-    return os.path.exists(destino) and os.path.getsize(destino) > 10000
+def filme(quadros, fps, destino, limite=16_500_000):
+    """Junta os quadros prontos (JPEG do mesmo tamanho) em um MP4, com o próprio Blender. Se passar do que cabe em um e-mail, grava de novo com mais compressão."""
+    im = bpy.data.images.load(quadros[0]); w, h = im.size; bpy.data.images.remove(im); w, h = w // 2 * 2, h // 2 * 2
+    for nivel in ("HIGH", "MEDIUM", "LOW", "VERYLOW"):
+        s = bpy.data.scenes.new("filme")
+        try:
+            r = s.render; r.resolution_x, r.resolution_y, r.resolution_percentage, r.fps, r.fps_base = w, h, 100, fps, 1; s.frame_start, s.frame_end = 1, len(quadros)
+            s.view_settings.view_transform = "Standard"; r.use_sequencer = True; r.use_compositing = False; t = s.sequence_editor_create().strips.new_image(name="quadros", filepath=quadros[0], channel=1, frame_start=1)
+            for q in quadros[1:]: t.elements.append(os.path.basename(q))
+            t.frame_final_duration = len(quadros)
+            if hasattr(r.image_settings, "media_type"): r.image_settings.media_type = "VIDEO"
+            r.image_settings.file_format = "FFMPEG"; g = r.ffmpeg; g.format = "MPEG4"; g.codec = "H264"; g.constant_rate_factor = nivel; g.audio_codec = "NONE"; r.use_file_extension = False; r.filepath = destino
+            bpy.ops.render.render(animation=True, scene=s.name)
+        finally: bpy.data.scenes.remove(s)
+        if os.path.getsize(destino) <= limite: break
+    return os.path.getsize(destino)
 
 def aproveitar(x):
     im = bpy.data.images.load(x["base"]); w, h = im.size; larg = min(tamanho(int(x["largura"]), w / h)[0], w); meio = x["destino"] + ".meio.png"
