@@ -5,6 +5,13 @@ import type { Model } from "./model";
 import { WAIT3D } from "./model";
 import { sizeText, UNIT_NAME } from "./lib/unit-check";
 
+/** Height of the notices at the foot of the view: the window of the models ends above them (--notice-h). */
+function room(el: HTMLElement | null) {
+  const stage = el?.closest<HTMLElement>(".stage"); if (!el || !stage) return;
+  const put = () => stage.style.setProperty("--notice-h", `${Math.max(0, ...[...stage.querySelectorAll<HTMLElement>(".view-notices")].map((e) => (e.offsetHeight ? e.offsetHeight + 8 : 0)))}px`);
+  put(); const o = new ResizeObserver(put); o.observe(el); return () => { o.disconnect(); requestAnimationFrame(put); };
+}
+
 const mb = (n: number) => `${(n / 1e6).toFixed(1).replace(".", ",")} MB`; // as in the model card
 
 export default function ViewNotices({ models, onGenerate, onChoose, onUnit, onSaveIfc }: { models: Model[]; /** correct the unit of the file, or keep it */ onUnit: (m: Model, fix: boolean) => void; onSaveIfc: (m: Model) => void; onGenerate: (m: Model) => void; onChoose: (m: Model) => void }) {
@@ -15,7 +22,7 @@ export default function ViewNotices({ models, onGenerate, onChoose, onUnit, onSa
   const busy = models.filter((m) => m.status && m.status !== WAIT3D && m.status !== "Falhou");
   if (!wait.length && !busy.length && !unit.length && !fixed.length) return null;
   return (
-    <div className="view-notices" onClick={(e) => e.stopPropagation()}>
+    <div ref={room} className="view-notices" onClick={(e) => e.stopPropagation()}>
       {unit.map((m) => (
         <div key={m.id} className="card notice-light" role="alertdialog" aria-label={`Unidade de ${m.name}`}>
           <b>📏 A unidade deste arquivo parece errada</b>
@@ -40,7 +47,7 @@ export default function ViewNotices({ models, onGenerate, onChoose, onUnit, onSa
           <p className="small">Já li a lista de {m.elements.toLocaleString("pt-BR")} elementos, mas o 3D ainda não foi gerado. Para ficar mais leve, desligue o que não precisa (mobiliário, espaços, aberturas…) antes de gerar.{m.out ? ` Hoje ${m.out.toLocaleString("pt-BR")} elementos estão desligados.` : ""}</p>
           <div className="row-btns">
             <button className="primary sm" onClick={() => onGenerate(m)}>Gerar 3D agora</button>
-            <button className="ghost-btn" onClick={() => onChoose(m)}>Escolher elementos</button>
+            <button className="ghost-btn nl-choose" onClick={() => onChoose(m)}>Escolher elementos</button>
             <button className="ghost-btn" onClick={() => setLater((s) => new Set(s).add(m.id))}>Depois</button>
           </div>
         </div>
@@ -62,7 +69,7 @@ export function HeightNotice({ g }: { g: { height: number | null; moveToTerrain:
   if (g.height === null && !g.hMoved) return null;
   const n = (v: number) => Math.abs(v).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
   return (
-    <div className="view-notices height-notice" onClick={(e) => e.stopPropagation()}>
+    <div ref={room} className="view-notices height-notice" onClick={(e) => e.stopPropagation()}>
       {g.height !== null ? (
         <div className="card notice-light" role="alertdialog" aria-label="Altura do terreno">
           <b>⛰️ O terreno não coincide com o chão do modelo</b>

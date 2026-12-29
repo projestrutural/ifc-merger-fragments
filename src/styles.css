@@ -62,7 +62,7 @@ input[type=number], select, .title { background: var(--soft); border: 1px solid 
 .logbody .ok { color: var(--go); } .logbody .warn { color: #c27c0e; } .logbody .err { color: #dc2626; }
 .pop-wrap { position: relative; } .pop { position: absolute; right: 0; top: 44px; width: 260px; padding: 14px; display: grid; gap: 10px; z-index: 10; }
 .swatches { display: flex; gap: 6px; } .sw { flex: 1; height: 34px; border-radius: 8px; border: 1px solid var(--rule); } .sw.on { outline: 2px solid var(--accent); outline-offset: 1px; }
-.sw-theme { background: var(--bg); } .sw-sky { background: #cfe0f2; } .sw-grey { background: #8a919b; } .sw-white { background: #fff; } .sw-black { background: #000; }
+.sw-theme { background: var(--bg); } .sw-sky { background: linear-gradient(#609bd6, #96c1e8 30%, #cde2f5 65%, #f0f7fd); } .sw-grey { background: #8a919b; } .sw-white { background: #fff; } .sw-black { background: #000; }
 
 /* Celular: 3D em tela cheia, painel vira gaveta inferior (Direção 3). */
 @media (max-width: 767px) {
@@ -710,3 +710,13 @@ html, body { overscroll-behavior: none; } /* pulling the screen down does not lo
 
 /* videos of the request */
 .shots .films select { max-width: 100%; } .shots .films .film-size { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .shots .films ul { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; overflow-x: auto; } .shots .films li button { padding: 2px; border: 2px solid transparent; border-radius: 8px; background: none; min-height: 0; } .shots .films li button.on { border-color: var(--accent, #2f6bff); } .shots .films li img { display: block; width: 84px; height: 54px; object-fit: cover; border-radius: 5px; } .shots .films small { opacity: .8; line-height: 1.35; }
+/* A notice and the window of the models, both open: the notice gets short and stays at the foot, and the window ends above it. */
+@media (max-width: 1180px) {
+  .stage:has(.side:not(.closed)) .view-notices { top: auto; bottom: calc(var(--dock-h, 60px) + 8px); }
+  .stage:has(.side:not(.closed)) .notice-light { padding: 9px 12px; gap: 7px; } .stage:has(.side:not(.closed)) .notice-light > :is(b, p) { display: none; } .stage:has(.side:not(.closed)) .notice-light .nl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .stage:has(.side:not(.closed)) .notice-light .nl-choose { display: none; }
+  .side { --foot: calc(var(--dock-h, 60px) + var(--notice-h, 0px)); --at: max(4px, min(16px + var(--dy, 0px), 100% - var(--foot) - 220px)); max-height: calc(100% - var(--foot) - 16px - var(--at)); }
+}
+@media (max-width: 767px) { .side { --at: max(4px, min(58px + var(--dy, 0px), 100% - var(--foot) - 220px)); } }
+/* From the tablet up the Log stays in sight under the window. */
+@media (min-width: 768px) { .side { --foot: calc(var(--dock-h, 60px) + 34px); --at: max(4px, min(16px + var(--dy, 0px), 100% - var(--foot) - 220px)); max-height: calc(100% - var(--foot) - 16px - var(--at)); } }
+@media (min-width: 768px) and (max-width: 1180px) { .side { --foot: calc(var(--dock-h, 60px) + max(var(--notice-h, 0px), 34px)); } }
