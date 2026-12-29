@@ -563,4 +563,11 @@ do $$ declare r jsonb := public.loja_gestao(); begin perform teste.ok(jsonb_arra
 select teste.sou('outra@e'); select teste.ok(jsonb_array_length(public.loja_ver()->'itens') = 7 and jsonb_array_length(public.loja_ver()->'compras') = 0, 'aberta, qualquer conta vê, sem o item desligado'); select teste.nega('select public.loja_pedir(''envios-10'')', 'PT404', 'nem compra o desligado');
 select teste.sou('v1'); select teste.nega('select public.loja_ver()', 'PT403', 'visitante sem conta não');
 reset role; delete from merger.pedidos; delete from merger.pagamentos; delete from merger.compras; delete from auth.users where email = 'compra@e'; set role authenticated;
+-- Limites gratuitos (base_36)
+reset role; insert into auth.users (email, is_anonymous) values ('lim@e', false); set role authenticated; select teste.sou('lim@e');
+select public.registrar_recusas('[{"onde":"envio","motivo":"cota","n":3,"ha":60,"origem":"central"},{"onde":"envio","motivo":"cota"},{"onde":"nada","motivo":"cota"},{"onde":"ia","motivo":"x"}]');
+select teste.nega('select public.limites_gratis()', 'PT403', 'só a equipe vê os limites'); select teste.nega('select public.registrar_recusas(''{}'')', 'PT400', 'recusas: só lista'); select teste.sou('ana@e');
+do $$ declare r jsonb := public.limites_gratis(); begin perform teste.ok((select sum((x->>'vezes')::int) from jsonb_array_elements(r->'recusas') x) = 4 and not exists (select 1 from jsonb_array_elements(r->'recusas') x where x->>'origem' <> 'aplicativo' or x->>'onde' <> 'envio'), 'recusas somadas, só o que é válido, e "central" só da equipe');
+  perform teste.ok((r->>'banco')::bigint > 0 and (r->>'arquivos')::bigint >= 0 and (r->>'trafego')::bigint >= 0 and (r->>'ativos')::int >= 0, 'medidas'); end $$;
+reset role; delete from auth.users where email = 'lim@e'; delete from merger.recusas;
 reset role; select teste.ok(not exists (select 1 from auth.users where email = 'v3') and (select count(*) from auth.users) = 6, 'só visitantes antigos são removidos'); drop schema teste cascade;

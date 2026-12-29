@@ -92,10 +92,14 @@ details.pr.padrao { background: #eef3ff; border-color: #c7d6fb; } .pr-dentro { p
 .pr-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } .pr-acts .botao { padding: 9px 12px; font-size: 14px; } .pr-acts .botao:disabled { opacity: .45; } .pr-diz { font-size: 13px; min-height: 18px; margin: 8px 0 0; } .tag { display: inline-block; font-size: 11px; font-weight: 500; line-height: 16px; border-radius: 99px; padding: 0 8px; background: #e0e7ff; color: #3730a3; }
 #pr-hist { width: min(560px, calc(100vw - 24px)); max-height: 82vh; border: 0; border-radius: 14px; padding: 16px; color: inherit; } #pr-hist::backdrop { background: rgba(11,15,23,.55); } #pr-hist h3 { margin: 0 0 8px; font-size: 16px; overflow-wrap: anywhere; } #pr-hist .lista { margin-bottom: 12px; } #pr-hist .lista li { overflow-wrap: anywhere; }
 @media (min-width: 620px) { #galeria { max-width: 1280px; } .grade { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; } .nums { grid-template-columns: repeat(4, 1fr); } }
+.lim-av { max-width: 760px; margin: 0 auto; padding: 12px 12px 0; display: grid; gap: 8px; } .lim-av > div { display: flex; gap: 10px; align-items: flex-start; border-radius: 12px; padding: 10px 12px; font-size: 14px; background: #fff7e6; border: 1px solid #f6d99b; } .lim-av > div.grave { background: #fdecec; border-color: #f3b4b4; } .lim-av p { margin: 0; flex: 1; min-width: 0; overflow-wrap: anywhere; } .lim-av b { display: block; }
+.lim-av button, .lim-av a { flex: none; font: inherit; font-size: 13px; font-weight: 600; border: 0; background: none; color: #1e40af; padding: 4px 2px; min-height: 32px; text-decoration: none; display: inline-flex; align-items: center; }
+.lim h4 { margin-top: 14px; } .lim-l { padding: 8px 0; border-top: 1px solid var(--linha); } .lim-l > div:first-child { display: flex; justify-content: space-between; gap: 12px; } .lim-l > div:first-child span { white-space: nowrap; font-size: 13px; color: var(--cinza); } .lim-l small { display: block; font-size: 12px; color: var(--cinza); margin-top: 3px; } .barra.perto > div { background: #d97706; } .barra.cheia > div { background: var(--erro); }
 </style>
 </head>
 <body>
 <header><img src="icone-192.png" alt=""><h1>Dashboard<small id="conta" hidden></small><small id="quando">Carregando…</small></h1><button id="atualizar" type="button" aria-label="Atualizar agora">↻</button><button id="sair" type="button" hidden>Sair</button></header>
+<div id="limites" class="lim-av" role="status" hidden></div>
 <main id="painel"></main>
 <main id="galeria" hidden></main>
 <main id="uso" hidden></main>
@@ -163,8 +167,10 @@ function versaoDe(a) {
   return h("div", { className: "versao", title: `Código ${a.versao}` }, "Central: ", data ? `versão de ${semAno(data)}` : `versão ${a.versao}`, NO_SITE ? [" · ", igual ? h("span", { className: "ok" }, "✓ em dia") : h("span", { className: "esp" }, `desatualizada; disponível: ${semAno(NO_SITE.data)}`)] : null);
 }
 async function ler() {
-  const { data, error } = await sb.rpc("central_celular", { p_dias: 365 });
+  const { data, error, status } = await sb.rpc("central_celular", { p_dias: 365 });
+  LM.bloqueio = !!error && (status === 402 || /quota|read-only transaction|project (is )?(paused|restricted)/i.test(error.message)); limites();
   if (error) {
+    if (LM.bloqueio) { $("quando").textContent = "O Supabase recusou a consulta"; return; }
     if (/equipe/i.test(error.message)) { await sb.auth.signOut(); return entrar("Esta conta não é da equipe."); }
     if (/JWT|token/i.test(error.message)) return entrar("Entre de novo.");
     $("quando").textContent = /central_celular/.test(error.message) ? "Falta aplicar a base_20 no Supabase" : `Sem conexão: ${error.message}`; return;
@@ -365,6 +371,50 @@ function ljItem(i) {
     "envios" in c ? prLinha("Envios de imagens", null, k.numero("envios", 1, 3650)) : null, "links" in c ? prLinha("Links", null, k.numero("links", 1, 3650)) : null, "dias_link" in c ? prLinha("Validade dos novos links", "dias", k.numero("dias_link", 1, 3650)) : null, "dias" in c ? prLinha("Vale por", "dias", k.numero("dias", 1, 3650)) : null,
     c.largura || c.unreal ? h("p", { className: "vazio", style: "font-size:12px;margin-top:10px" }, `Inclui ${[c.largura && "4K", c.sem_marca && "sem marca d'água", c.unreal && "Unreal Engine"].filter(Boolean).join(", ")}.`) : null, h("p", { className: "pr-diz", role: "status" }))); return el;
 }
+// ---- Limites das contas gratuitas (base_36 e limites.json, que cada publicação no Cloudflare grava na raiz do site).
+const LM = { sb: null, site: null, falhas: [], erro: "", bloqueio: false, em: 0 }, LM_PERTO = .8, LM_CHEIO = .95, LM_REPOS = ["ifc-merger-fragments", "ifc-visita-3d"];
+const LM_PLANO = { arquivos: 1e9, banco: 500e6, trafego: 5e9, ativos: 50000, cfArquivos: 20000, cfMaior: 25 * 1048576, minutos: 2000 }; // planos gratuitos, conferidos em 29/12/2026
+const LM_URL = /\.github\.io$/.test(location.hostname) ? "https://app.projestrutural.pages.dev/limites.json" : "/limites.json";
+const LM_ONDE = { envio: "envio de arquivos", download: "download de arquivos", conta: "entrada ou e-mail de conta", dados: "consultas", ia: "uso da IA", ao_vivo: "apresentação ou chamada" }, LM_MOTIVO = { cota: "cota do plano esgotada", taxa: "pedidos demais em pouco tempo", tamanho: "arquivo maior que o permitido" };
+const lmVisto = () => { try { return localStorage.getItem("ifm-limites-visto") || ""; } catch { return ""; } };
+/* Pergunta no máximo a cada 10 minutos; o que não responder fica sem número, nunca como se estivesse com folga. */
+async function limites(ja) {
+  if (!ja && Date.now() - LM.em < 600000) return lmAviso(); LM.em = Date.now();
+  const pega = async (u) => { const r = await fetch(u, { cache: "no-cache", signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error(r.status); return r.json(); };
+  const [s, c, ...g] = await Promise.all([sb.rpc("limites_gratis"), pega(LM_URL).catch(() => null), ...LM_REPOS.map((n) => pega(`https://api.github.com/repos/projestrutural/${n}/actions/runs?branch=main&per_page=20`).then((r) => r.workflow_runs, () => []))]);
+  LM.sb = s.error ? null : s.data; LM.erro = !s.error ? "" : /limites_gratis|PGRST202|Could not find/i.test(s.error.message) ? "Falta aplicar a atualização base_36 no Supabase." : "O Supabase não respondeu."; LM.site = Array.isArray(c?.github?.repos) ? c : null;
+  LM.falhas = g.flatMap((l, i) => { const m = new Map(); for (const r of l || []) if (r.status === "completed" && !["cancelled", "skipped"].includes(r.conclusion) && !m.has(r.name)) m.set(r.name, r); return [...m.values()].filter((r) => r.conclusion !== "success").map((r) => ({ repo: LM_REPOS[i], nome: r.name, url: r.html_url, em: r.updated_at })); });
+  lmAviso(); lmCartao();
+}
+function lmLinhas() {
+  const s = LM.sb, c = LM.site, l = [], mb = (b) => usMB(b), n = (v) => Number(v).toLocaleString("pt-BR"), priv = (c?.github.repos ?? []).filter((r) => r.privado), min = soma(priv, (r) => r.minutos);
+  if (s) l.push({ g: "Supabase", t: "Arquivos guardados", v: s.arquivos, de: LM_PLANO.arquivos, f: mb, o: "Modelos dos links, cenas e galeria." }, { g: "Supabase", t: "Banco de dados", v: s.banco, de: LM_PLANO.banco, f: mb }, { g: "Supabase", t: "Tráfego, últimos 30 dias", v: s.trafego, de: LM_PLANO.trafego, f: mb, o: "Só a parte que os aplicativos medem: o total do Supabase é maior.", mais: true }, { g: "Supabase", t: "Contas e visitantes ativos, 30 dias", v: s.ativos, de: LM_PLANO.ativos, f: n });
+  if (c) { l.push({ g: "Cloudflare", t: "Arquivos do site", v: c.arquivos, de: LM_PLANO.cfArquivos, f: n }, { g: "Cloudflare", t: "Maior arquivo do site", v: c.maior.bytes, de: LM_PLANO.cfMaior, f: mb, o: c.maior.nome }); if (priv.length) l.push({ g: "GitHub", t: "Minutos de publicação no mês", v: c.github.desde.slice(0, 7) === new Date().toISOString().slice(0, 7) ? min : 0, de: LM_PLANO.minutos, f: (v) => `${n(v)} min`, o: "Conta aproximada. A exata fica em Billing, no GitHub." }); }
+  return l.map((x) => ({ ...x, p: x.v / x.de }));
+}
+const lmPct = (p) => p > 0 && p < .01 ? "menos de 1%" : `${Math.floor(p * 100)}%`;
+function lmAviso() {
+  const el = $("limites"), l = [], verTudo = () => h("button", { type: "button", onclick: () => { document.querySelector('#abas [data-aba="uso"]').click(); const d = $("lim-cartao"); if (d) { d.open = true; d.scrollIntoView({ block: "start" }); } } }, "Ver");
+  const poe = (grave, t, d, ...b) => l.push(h("div", { className: grave ? "grave" : "" }, h("p", {}, h("b", {}, t), d), ...b));
+  if (LM.bloqueio) poe(true, "O Supabase está recusando pedidos", "Um limite do plano gratuito foi ultrapassado ou o projeto está pausado. Links, contas e envios podem parar até o limite renovar ou o plano mudar.", h("a", { href: "https://supabase.com/dashboard/org/_/usage", target: "_blank", rel: "noopener" }, "Abrir"));
+  for (const x of lmLinhas()) if (x.p >= LM_PERTO) poe(x.p >= LM_CHEIO, `${x.g}: ${x.t.toLowerCase()} em ${lmPct(x.p)}`, `${x.f(x.v)} de ${x.f(x.de)}${x.mais ? ", contando só a parte medida" : ""}.`, verTudo());
+  const visto = lmVisto(), semana = Date.now() - 7 * 86400000, rs = (LM.sb?.recusas ?? []).filter((r) => r.ultima > visto && Date.parse(r.ultima) > (r.motivo === "taxa" ? Date.now() - 86400000 : semana));
+  if (rs.length) poe(rs.some((r) => r.motivo === "cota"), "Pedidos recusados por limite", rs.slice(0, 3).map((r) => `${LM_ONDE[r.onde] ?? r.onde}: ${LM_MOTIVO[r.motivo] ?? r.motivo}, ${usN(r.vezes, "vez", "vezes")}, a última ${dia(r.ultima)}`).join("; ") + ".", verTudo(), h("button", { type: "button", onclick: () => { try { localStorage.setItem("ifm-limites-visto", rs.map((r) => r.ultima).sort().at(-1)); } catch { /* volta na próxima */ } lmAviso(); } }, "Já vi"));
+  for (const f of LM.falhas) poe(true, `A última publicação falhou: ${f.repo}`, `${f.nome}, ${dia(f.em)}. O site continua na versão anterior. A página do GitHub mostra se foi um limite ou um erro.`, h("a", { href: f.url, target: "_blank", rel: "noopener" }, "Abrir"));
+  if (el.textContent === l.map((x) => x.textContent).join("")) return; // nada mudou: não repete o aviso no leitor de tela
+  el.replaceChildren(...l); el.hidden = !l.length;
+}
+function lmCartao() {
+  const el = $("lim-cartao"); if (!el) return; const l = lmLinhas(), c = LM.site, perto = l.filter((x) => x.p >= LM_PERTO).length, rs = LM.sb?.recusas ?? [], repos = c?.github.repos ?? [], pub = repos.filter((r) => r.privado === false), g = [...new Set(l.map((x) => x.g))];
+  const falta = [LM.erro, !c && "Os números do Cloudflare e do GitHub aparecem depois da próxima publicação."].filter(Boolean);
+  el.replaceChildren(h("summary", {}, h("b", {}, "Limites das contas gratuitas"), h("span", { className: "s" }, perto ? h("span", { className: "mal" }, `${usN(perto, "limite", "limites")} perto do fim`) : falta.length ? "medição incompleta" : "com folga no que é medido"), prSeta()), h("div", { className: "pr-dentro lim" },
+    falta.map((t) => h("p", { className: "aviso", style: "margin:0 0 8px" }, t)),
+    g.flatMap((k) => [h("h4", {}, k), ...l.filter((x) => x.g === k).map((x) => h("div", { className: "lim-l" }, h("div", {}, h("b", {}, x.t), h("span", {}, `${x.f(x.v)} de ${x.f(x.de)} · ${lmPct(x.p)}`)), h("div", { className: `barra ${x.p >= LM_CHEIO ? "cheia" : x.p >= LM_PERTO ? "perto" : ""}` }, h("div", { style: `width:${Math.min(100, x.p * 100)}%` })), x.o ? h("small", {}, x.o) : null))]),
+    pub.length ? [g.includes("GitHub") ? null : h("h4", {}, "GitHub"), h("div", { className: "lim-l" }, h("div", {}, h("b", {}, "Minutos de publicação no mês"), h("span", {}, "sem limite")), h("small", {}, `${pub.map((r) => r.nome).join(" e ")}: repositório público não gasta a cota. Se fosse privado, seriam cerca de ${soma(pub, (r) => r.minutos).toLocaleString("pt-BR")} de 2.000 minutos.`))] : null,
+    repos.some((r) => r.erro) ? h("p", { className: "vazio", style: "font-size:12px" }, `Sem os minutos de: ${repos.filter((r) => r.erro).map((r) => r.nome).join(", ")}.`) : null,
+    ...(!LM.sb ? [] : [h("h4", {}, "Recusados por limite, últimos 30 dias"), rs.length ? h("ul", { className: "lista" }, rs.map((r) => h("li", {}, h("div", { className: "t" }, (LM_ONDE[r.onde] ?? r.onde).replace(/^./, (x) => x.toUpperCase()), h("span", {}, usN(r.vezes, "vez", "vezes"))), h("div", { className: "s" }, `${LM_MOTIVO[r.motivo] ?? r.motivo} · ${r.origem === "central" ? "Central de imagens" : "aplicativo"} · última ${dia(r.ultima)}`)))) : h("p", { className: "vazio" }, "Nenhum.")]),
+    h("p", { className: "vazio", style: "font-size:12px;margin-top:12px" }, "O aviso aparece a partir de 80%. O total de tráfego, as mensagens ao vivo e as chamadas de funções só o painel do Supabase mostra: ", h("a", { href: "https://supabase.com/dashboard/org/_/usage", target: "_blank", rel: "noopener" }, "abrir o uso no Supabase"), c ? `. Cloudflare e GitHub: medidos em ${dia(c.em)}.` : ".")));
+}
 // ---- Uso: o que cada link gastou, por quem compartilhou, sem identificar quem participa (estatisticas, base_33 e base_35). Os números vêm do navegador de cada pessoa.
 const US = { dias: 30, busca: "", d: null, vez: 0, erro: "" }, soma = (l, f) => l.reduce((s, x) => s + (Number(f(x)) || 0), 0);
 const usMB = (b) => b > 0 && b < 1e5 ? `${Math.max(1, Math.round(b / 1000))} KB` : b >= 1e9 ? `${(b / 1e9).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} GB` : `${(b / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: b < 1e7 ? 1 : 0 })} MB`;
@@ -419,8 +469,8 @@ async function usLer() {
 }
 async function uso() {
   const el = $("uso");
-  if (!$("us-corpo")) el.replaceChildren(h("div", { className: "chips", role: "group", "aria-label": "Período" }, [7, 30, 90, 180].map((n) => h("button", { type: "button", "aria-pressed": String(n === US.dias), onclick: (e) => { US.dias = n; e.currentTarget.parentNode.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === e.currentTarget))); usLer(); } }, `${n} dias`))),
-    h("input", { type: "search", className: "pr-busca", placeholder: "Buscar por projeto ou apresentador", "aria-label": "Buscar por projeto ou apresentador", oninput: (e) => { US.busca = e.target.value; usDesenha(); } }), h("div", { id: "us-corpo", style: "display:grid;gap:12px" }, h("p", { className: "vazio cartao" }, "Carregando…")));
+  if (!$("us-corpo")) { el.replaceChildren(h("details", { id: "lim-cartao", className: "cartao pr" }), h("div", { className: "chips", role: "group", "aria-label": "Período" }, [7, 30, 90, 180].map((n) => h("button", { type: "button", "aria-pressed": String(n === US.dias), onclick: (e) => { US.dias = n; e.currentTarget.parentNode.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === e.currentTarget))); usLer(); } }, `${n} dias`))),
+    h("input", { type: "search", className: "pr-busca", placeholder: "Buscar por projeto ou apresentador", "aria-label": "Buscar por projeto ou apresentador", oninput: (e) => { US.busca = e.target.value; usDesenha(); } }), h("div", { id: "us-corpo", style: "display:grid;gap:12px" }, h("p", { className: "vazio cartao" }, "Carregando…"))); lmCartao(); }
   await usLer();
 }
 /* Endereços assinados: valem 1 hora, então depois de 50 minutos são pedidos de novo. O que ainda não chegou na nuvem não fica anotado. */
@@ -635,7 +685,7 @@ function abrir(p, n, lista, mini) {
 }
 window.addEventListener("popstate", () => { if (fecharVer && $("opcoes").open) { $("opcoes").close(); history.pushState({ ver: 1 }, ""); } else { if ($("opcoes").open) $("opcoes").close(); fecharVer?.(); } }); // o botão Voltar do celular fecha a imagem, sem sair da dashboard
 document.querySelectorAll("#abas button").forEach((b) => { b.onclick = () => { aba = b.dataset.aba; document.querySelectorAll("#abas button").forEach((x) => x.setAttribute("aria-current", String(x === b ? "page" : false))); $("painel").hidden = aba !== "painel"; $("galeria").hidden = aba !== "galeria"; $("premium").hidden = aba !== "premium"; $("uso").hidden = aba !== "uso"; $("loja").hidden = aba !== "loja"; escolha(); window.scrollTo(0, 0); if (aba === "premium") premium(); else if (aba === "uso") uso(); else if (aba === "loja") lojaAba(); else if (D) desenhar(); }; });
-$("atualizar").onclick = () => { urls.clear(); ler(); if (aba === "premium") premium(); else if (aba === "uso") uso(); else if (aba === "loja") lojaAba(); };
+$("atualizar").onclick = () => { urls.clear(); LM.em = 0; ler(); if (aba === "premium") premium(); else if (aba === "uso") uso(); else if (aba === "loja") lojaAba(); };
 $("sair").onclick = async () => { await sb.auth.signOut(); location.reload(); };
 iniciar();
 </script>

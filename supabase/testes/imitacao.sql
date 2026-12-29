@@ -4,7 +4,7 @@ do $$ begin create role authenticated nologin; exception when duplicate_object t
 do $$ begin create role service_role nologin bypassrls; exception when duplicate_object then null; end $$;
 create schema auth; create schema storage; create schema realtime;
 grant usage on schema auth, storage, realtime, public to anon, authenticated, service_role;
-create table auth.users (id uuid primary key default gen_random_uuid(), email text, senha text, is_anonymous boolean not null default false, created_at timestamptz not null default now(), email_confirmed_at timestamptz);
+create table auth.users (last_sign_in_at timestamptz, id uuid primary key default gen_random_uuid(), email text, senha text, is_anonymous boolean not null default false, created_at timestamptz not null default now(), email_confirmed_at timestamptz);
 create function auth.jwt() returns jsonb language sql stable as $$ select nullif(current_setting('request.jwt.claims', true), '')::jsonb $$;
 create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt()->>'sub')::uuid $$;
 create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint);

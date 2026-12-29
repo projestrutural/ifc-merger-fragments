@@ -364,7 +364,7 @@ def ler_json(a, vezes=4):
             time.sleep(.1)
 
 class Nuvem:
-    def __init__(s): s.url, s.chave, s.token, s.ate, s.tranca = CF["supabase"]["url"].rstrip("/"), CF["supabase"]["chave"], "", 0.0, threading.Lock()
+    def __init__(s): s.url, s.chave, s.token, s.ate, s.tranca = CF["supabase"]["url"].rstrip("/"), CF["supabase"]["chave"], "", 0.0, threading.Lock(); s.recusas = {}
     def pedir(s, metodo, caminho, corpo=None, entra=True, cru=False):
         if entra:
             with s.tranca:
@@ -374,10 +374,12 @@ class Nuvem:
         try:
             with urllib.request.urlopen(q, timeout=180) as r: b = abrir(r)
         except urllib.error.HTTPError as e:
-            t = abrir(e).decode("utf-8", "replace")
+            t = abrir(e).decode("utf-8", "replace"); j = None
             try: j = json.loads(t); t = j.get("message") or j.get("msg") or t
             except ValueError: pass
+            if not str((j if isinstance(j, dict) else {}).get("code", "")).startswith("PT"): s.recusou("envio" if metodo == "POST" and "/storage/" in caminho else "download" if "/storage/" in caminho else "conta" if "/auth/" in caminho else "dados", e.code, t)
             x = RuntimeError(f"{e.code}: {t[:300]}"); x.codigo = e.code; raise x from None
+        if s.recusas and entra and "registrar_recusas" not in caminho: s.avisar_recusas()
         return b if cru else json.loads(b) if b else None
     def entrar(s):
         r = s.pedir("POST", "/auth/v1/token?grant_type=password", {"email": CF["conta"]["email"], "password": CF["conta"]["senha"]}, entra=False); s.token, s.ate = r["access_token"], time.time() + int(r.get("expires_in", 3600)) - 300
@@ -392,7 +394,17 @@ class Nuvem:
         try:
             with urllib.request.urlopen(q, timeout=180) as r: r.read()
         except urllib.error.HTTPError as e:
-            x = RuntimeError(f"{e.code}: {e.read().decode('utf-8', 'replace')[:300]}"); x.codigo = e.code; raise x from None
+            t = e.read().decode("utf-8", "replace")[:300]; s.recusou("envio", e.code, t); x = RuntimeError(f"{e.code}: {t}"); x.codigo = e.code; raise x from None
+    def recusou(s, onde, codigo, texto):
+        """Guarda o que foi recusado por passar de um limite do plano gratuito, para a Dashboard avisar (base_36)."""
+        m = "tamanho" if codigo == 413 or re.search(r"maximum allowed size|payload too large", texto, re.I) else "cota" if codigo == 402 or re.search(r"quota|read-only transaction|project (is )?(paused|restricted)", texto, re.I) else "taxa" if codigo == 429 or re.search(r"too many|rate.?limit", texto, re.I) else None
+        if m:
+            n, _ = s.recusas.get((onde, m), (0, 0)); s.recusas[(onde, m)] = (n + 1, time.time())
+    def avisar_recusas(s):
+        """Vai no primeiro pedido que der certo depois. Sem a base_36, desiste em silêncio."""
+        l, s.recusas = s.recusas, {}
+        try: s.rpc("registrar_recusas", p_itens=[{"origem": "central", "onde": o, "motivo": m, "n": min(n, 100), "ha": int(time.time() - t)} for (o, m), (n, t) in l.items()])
+        except Exception: pass
     def apagar_de(s, balde, nomes):
         for i in range(0, len(nomes), 100): s.pedir("DELETE", f"/storage/v1/object/{balde}", {"prefixes": nomes[i:i + 100]})
     def apagar(s, nomes):

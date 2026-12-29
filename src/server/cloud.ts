@@ -6,6 +6,7 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import { sha256Of } from "../lib/sha256";
 import { Usage } from "./usage";
+import { Refused } from "./refused";
 import { dropModel, keepModel, keptModel } from "../lib/model-store";
 import type { Brand, Guest, CarPose, GuestPose } from "../lib/tour-link";
 import type { SameViews, ViewKey } from "../lib/tour-link";
@@ -33,9 +34,15 @@ export class Cloud {
     const r = await fetch(`${this.c.url}/rest/v1/rpc/registrar_uso`, { method: "POST", keepalive: last, headers: { "Content-Type": "application/json", apikey: this.c.chave, Authorization: `Bearer ${token}` }, body: JSON.stringify(args) });
     if (!r.ok) throw Object.assign(new Error(`registrar_uso ${r.status}`), { gone: r.status === 404 || r.status === 400 });
   });
+  /** What the limits of the free plan refused, for the Dashboard. Only with a session that already exists: being refused never creates a visitor. */
+  readonly refused = new Refused(async (p_itens) => {
+    const token = ((await this.team.auth.getSession()).data.session ?? (await this.visitor.auth.getSession()).data.session)?.access_token; if (!token) return false;
+    const r = await fetch(`${this.c.url}/rest/v1/rpc/registrar_recusas`, { method: "POST", headers: { "Content-Type": "application/json", apikey: this.c.chave, Authorization: `Bearer ${token}` }, body: JSON.stringify({ p_itens }) });
+    return r.ok;
+  });
   private visitor: SupabaseClient; private team: SupabaseClient; private entering: Promise<void> | null = null; private uploads = new Map<string, SupabaseClient>();
   constructor(private c: CloudConfig) {
-    const make = (name: string) => createClient(c.url, c.chave, { auth: { storageKey: `ifm-nuvem-${name}`, detectSessionInUrl: false } });
+    const make = (name: string) => createClient(c.url, c.chave, { auth: { storageKey: `ifm-nuvem-${name}`, detectSessionInUrl: false }, global: { fetch: this.refused.fetch } });
     this.visitor = make("visitante"); this.team = make("equipe");
   }
   async info(): Promise<ServerInfo> {
@@ -102,6 +109,7 @@ export class Cloud {
       try { r = await fetch(`${this.c.url}/functions/v1/ia/${p[1]}`, { method: "POST", headers: { Authorization: `Bearer ${token}`, apikey: this.c.chave, "Content-Type": "application/json" }, body: JSON.stringify(body) }); } catch { if (again()) { await wait(); continue; } throw new ApiError("Não foi possível falar com a IA. Confira a rede e se a função “ia” foi publicada no Supabase.", 0); }
       const v = await r.json().catch(() => null) as (T & { erro?: string }) | null;
       if (!v?.erro && r.status >= 500 && again()) { await wait(); continue; }
+      if (/limite diário da IA|sem crédito|limite de uso/i.test(v?.erro ?? "")) this.refused.note("ia", 402, "");
       if (!r.ok || !v) throw new ApiError(v?.erro ?? (r.status === 404 ? "A função “ia” ainda não foi publicada no Supabase." : `O servidor respondeu ${r.status}.`), r.status, r.status === 401);
       return v;
       }
@@ -116,7 +124,7 @@ export class Cloud {
   async brand() { return this.open(await this.rpc("meu_onibus", {}, this.team)); }
   async drawBrand(logo: string, cores: string[], ideia?: string): Promise<string> {
     const token = await this.token(this.team); let r: Response; try { r = await fetch(`${this.c.url}/functions/v1/onibus/gerar`, { method: "POST", headers: { Authorization: `Bearer ${token}`, apikey: this.c.chave, "Content-Type": "application/json" }, body: JSON.stringify({ logo, cores, ideia }) }); } catch { throw new ApiError("Não foi possível falar com a IA de imagens. Confira a rede.", 0); }
-    const v = await r.json().catch(() => null) as { imagem?: string; erro?: string } | null; if (!r.ok || !v?.imagem) throw new ApiError(v?.erro ?? `O servidor respondeu ${r.status}.`, r.status); return v.imagem;
+    const v = await r.json().catch(() => null) as { imagem?: string; erro?: string } | null; if (/sem crédito|limite de uso/i.test(v?.erro ?? "")) this.refused.note("ia", 402, ""); if (!r.ok || !v?.imagem) throw new ApiError(v?.erro ?? `O servidor respondeu ${r.status}.`, r.status); return v.imagem;
   }
   async keepBrand(logo: Blob, pintura: Blob, cores: string[], ia: boolean) {
     const { pasta, lixo } = await this.rpc<{ pasta: string; lixo: string[] }>("preparar_onibus", {}, this.team), b = this.team.storage.from("onibus"); if (lixo.length) await b.remove(lixo);
@@ -138,6 +146,7 @@ export class Cloud {
         x.upload.onprogress = (e) => onPct(Math.floor(((i * PART + e.loaded) / data.size) * 100)); x.onload = () => ok({ s: x.status, t: x.responseText }); x.onerror = () => ok({ s: 0, t: "" }); x.send(part);
       });
       if (st.s === 200 || st.s === 409 || /Duplicate|already exists/i.test(st.t)) break;
+      if (st.s) this.refused.note("envio", st.s, st.t);
       if (st.s === 413) throw new ApiError("O Supabase recusou o tamanho do arquivo.", 413);
       if (++fails > 4 || (st.s >= 400 && st.s < 500 && st.s !== 429 && st.s !== 408)) throw new ApiError(st.s ? `O envio falhou (${st.s}).` : "A conexão caiu durante o envio.", st.s);
       await new Promise((ok) => setTimeout(ok, 1500 * fails));
@@ -150,7 +159,7 @@ export class Cloud {
     const kept = await keptModel(sha); // the link is valid, and this browser already has the model: nothing to download
     if (kept) { const b = await open(kept.data, kept.gz).catch(() => null); if (b && await sha256Of(b) === sha) { onPct?.(100); this.usage.model(kept.data.size, true); return b; } await dropModel(sha); }
     for (let i = 0; i < f.partes; i++) {
-      const r = await fetch(`${this.c.url}/storage/v1/object/authenticated/${BUCKET}/${f.caminho}/${i}`, { headers: { Authorization: `Bearer ${await this.token(this.visitor)}`, apikey: this.c.chave } }).catch(() => { throw new ApiError("Sem conexão com o servidor.", 0); });
+      const r = await this.refused.fetch(`${this.c.url}/storage/v1/object/authenticated/${BUCKET}/${f.caminho}/${i}`, { headers: { Authorization: `Bearer ${await this.token(this.visitor)}`, apikey: this.c.chave } }).catch(() => { throw new ApiError("Sem conexão com o servidor.", 0); });
       if (!r.ok || !r.body) throw new ApiError(`O servidor respondeu ${r.status}.`, r.status);
       const total = Number(r.headers.get("content-length")) || 0; let got = 0;
       parts.push(await new Response(r.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({ transform(c, k) { got += c.length; onPct?.(Math.floor(((i + (total ? Math.min(1, got / total) : 0)) / f.partes) * 100)); k.enqueue(c); } }))).blob());
@@ -169,11 +178,12 @@ export class Cloud {
     // The resolution of each picture needs the base_19 in the database: without it, they all go in the account's.
     const r = await (larguras?.length === views ? this.rpc<{ id: string; arquivo: string; email: string }>("pedir_imagens", { ...args, p_larguras: larguras }, this.team).catch((e: unknown) => { if (/p_larguras|PGRST202|Could not find the function|respondeu 404/i.test(String((e as Error)?.message ?? e))) return this.rpc<{ id: string; arquivo: string; email: string }>("pedir_imagens", args, this.team); throw e; })
       : this.rpc<{ id: string; arquivo: string; email: string }>("pedir_imagens", args, this.team)), token = await this.token(this.team);
-    const st = await new Promise<number>((ok) => {
+    const { s: st, t: why } = await new Promise<{ s: number; t: string }>((ok) => {
       const x = new XMLHttpRequest(); x.open("POST", `${this.c.url}/storage/v1/object/imagens/${r.arquivo}`);
       x.setRequestHeader("Authorization", `Bearer ${token}`); x.setRequestHeader("apikey", this.c.chave); x.setRequestHeader("Content-Type", "application/octet-stream");
-      x.upload.onprogress = (e) => onPct(Math.min(99, Math.floor((e.loaded / scene.size) * 100))); x.onload = () => ok(x.status); x.onerror = () => ok(0); x.send(scene);
+      x.upload.onprogress = (e) => onPct(Math.min(99, Math.floor((e.loaded / scene.size) * 100))); x.onload = () => ok({ s: x.status, t: x.responseText }); x.onerror = () => ok({ s: 0, t: "" }); x.send(scene);
     });
+    if (st !== 200) this.refused.note("envio", st, why);
     if (st !== 200) throw new ApiError(st ? `O envio da cena falhou (${st}).` : NET, st);
     await this.rpc("confirmar_imagens", { p_id: r.id }, this.team); return r.email;
   }
@@ -226,7 +236,7 @@ class CloudRoom implements Room {
     await Promise.all(leaving); if (this.readyState !== 1) return;
     const ch = this.main = this.sb.channel(`sala:${this.id}`, { config: { private: true, presence: { key: this.me } } });
     ch.on("broadcast", { event: "m" }, ({ payload }) => this.heard(payload as Msg)).on("presence", { event: "sync" }, () => void this.crowd());
-    await new Promise<void>((ok, no) => ch.subscribe((st, err) => { if (st === "SUBSCRIBED") ok(); else { no(err ?? new Error(st)); this.drop(1006); } }));
+    await new Promise<void>((ok, no) => ch.subscribe((st, err) => { if (st === "SUBSCRIBED") ok(); else { if (err) this.c.refused.note("ao_vivo", 0, err.message); no(err ?? new Error(st)); this.drop(1006); } }));
     const e = await this.mine<Msg>("sala_entrar", { p_dono: m.dono ?? null, p_nome: m.nome });
     if (this.readyState !== 1) return;
     void ch.track({ c: this.con, desde: this.born });

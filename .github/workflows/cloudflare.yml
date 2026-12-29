@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read # soma os minutos do mês, para a Dashboard avisar do limite
 concurrency:
   group: cloudflare
   cancel-in-progress: true
@@ -23,6 +24,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: merger
+          fetch-depth: 0 # a data da Central vem do histórico (scripts/copy-assets.mjs)
       - if: env.TEM == 'true'
         uses: actions/checkout@v4
         with:
@@ -67,6 +69,11 @@ jobs:
         run: npm run build
       - if: env.TEM == 'true'
         run: node merger/cloudflare/montar.mjs merger/dist visita/dist site
+      - if: env.TEM == 'true'
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node merger/cloudflare/limites.mjs site
       - if: env.TEM == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
