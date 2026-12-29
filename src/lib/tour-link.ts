@@ -42,7 +42,7 @@ export interface Sharing { entrar?: boolean; etapa?: string; feito?: { link: str
 /** What an account keeps for the small bus: addresses of the logo and of the image that covers it, which anybody who has them can open. */
 export interface Brand { logo: string; pintura: string; cores: string[]; /** drawn by AI */ ia: boolean }
 /** Requests of pictures in the 30 days now running, which start with the first one. `limite` null = no limit; `andamento`: how many are still on their way; `volta`: the moment the whole limit is given back (s since 1970); null before the first one. */
-export interface Quota { usados: number; limite: number | null; andamento: number; volta?: number | null }
+export interface Quota { usados: number; limite: number | null; andamento: number; volta?: number | null; /** length of the period (base_32) */ dias?: number }
 /** Where a view is, in metres from the shared origin: two people of the same link who keep the same view get the same picture. `mao`: framed by hand. */
 export interface ViewKey { p: [number, number, number]; giro: number; olhar: number; campo: number; sol: [number, number, number]; corte: string; mao: boolean }
 /** `grupo`: the finishes in use; `sem`: views sent without the model. */

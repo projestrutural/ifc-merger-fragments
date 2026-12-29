@@ -48,11 +48,11 @@ export const Watching = ({ email }: { email?: string }) => <p className="watchin
 export const spent = (q?: Quota) => !!q && q.limite !== null && q.usados >= q.limite;
 /** What the account may send, always in sight in the panel. */
 export function Limits({ q }: { q?: Quota }) {
-  const left = q && q.limite !== null ? Math.max(0, q.limite - q.usados) : null, full = spent(q), back = q?.volta ? new Date(q.volta * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", " às") : "";
+  const days = q?.dias ?? 30, left = q && q.limite !== null ? Math.max(0, q.limite - q.usados) : null, full = spent(q), back = q?.volta ? new Date(q.volta * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", " às") : "";
   return <div className="pic-limits" role="status"><b>Limite de envios</b><span className={full ? "max" : ""}>{!q ? "10 a cada 30 dias" : q.limite === null ? "sem limite" : full ? "atingido" : left === 1 ? "resta 1" : `restam ${left}`}</span>
     {q && q.limite !== null && <i aria-hidden="true"><i style={{ width: `${Math.min(100, (q.usados / q.limite) * 100)}%` }} /></i>}
-    <small>{q && (q.limite === null ? `Conta da equipe: ${q.usados} ${q.usados === 1 ? "envio" : "envios"} nos últimos 30 dias. ` : `${q.usados} de ${q.limite} ${q.limite === 1 ? "envio usado" : "envios usados"} neste período de 30 dias. `)}Cada envio leva até {SEND.auto + SEND.mine} imagens: {SEND.auto} automáticas e {SEND.mine} fotos suas.</small>
-    {q && q.limite !== null && <small className={full ? "max" : ""}>{back ? <>O limite será restaurado em <b>{back}</b>, com {q.limite} novos envios.</> : "Os 30 dias começam a contar no primeiro envio."}</small>}
+    <small>{q && (q.limite === null ? `Conta da equipe: ${q.usados} ${q.usados === 1 ? "envio" : "envios"} nos últimos ${days} dias. ` : `${q.usados} de ${q.limite} ${q.limite === 1 ? "envio usado" : "envios usados"} neste período de ${days} dias. `)}Cada envio leva até {SEND.auto + SEND.mine} imagens: {SEND.auto} automáticas e {SEND.mine} fotos suas.</small>
+    {q && q.limite !== null && <small className={full ? "max" : ""}>{back ? <>O limite será restaurado em <b>{back}</b>, com {q.limite} novos envios.</> : `Os ${days} dias começam a contar no primeiro envio.`}</small>}
     {q?.andamento ? <small>{q.andamento === 1 ? "1 pedido está" : `${q.andamento} pedidos estão`} em andamento.{full ? "" : " Você pode enviar outro sem esperar."}</small> : null}</div>;
 }
 /** How far the sending is: first the scene is put together here, then it goes to the server. Without `pct`, only that it goes on. */

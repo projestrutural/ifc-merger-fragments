@@ -146,6 +146,8 @@ select teste.ok(public.minha_conta()->'recursos' = '{"ifc":true,"unreal":false,"
 do $$ declare r jsonb := public.criar_link('parou no meio', teste.lista('k.ifc', 'k.frag'), teste.cena('k')); begin null; end $$;
 do $$ declare r jsonb := public.criar_link('Meu', teste.lista('k.ifc', 'k.frag'), teste.cena('k')); begin perform teste.envia(r); perform teste.s('k', r->>'codigo'), teste.s('kapagar', r->>'apagar'); perform public.concluir_link(r->>'codigo', r->>'apagar'); perform public.concluir_link(r->>'codigo', r->>'apagar'); end $$;
 select teste.ok(public.minha_conta()->>'linksCriados' = '1', 'tentativa interrompida e repetição não gastam a vez');
+-- uso da conta (base_32)
+select teste.ok(public.minha_conta() @> '{"linksAtivos":1,"semMarca":false}' and (public.minha_conta()->>'espacoMB')::numeric >= 0 and (public.minha_conta()->>'cotaMB')::int > 0 and public.minha_conta()->'imagensEnvios'->>'dias' = '30', 'a conta vê links ativos, espaço, marca e período');
 select teste.nega('select public.criar_link(''t'', teste.lista(''k.ifc'', ''k.frag''), teste.cena(''k''))', 'PT409', 'segundo link é recusado');
 select teste.nega('select public.vez_da_ia()', 'PT403', 'conta própria não usa a IA'); select teste.nega('select public.classificacoes()', 'PT403', 'nem as classificações da equipe');
 select teste.nega('update merger.contas set limite_links = 99', '42501', 'a conta não muda o próprio limite'); select teste.nega('select merger.liberar_links(''conta@e'', 99)', '42501', 'nem chama a liberação');
@@ -489,7 +491,7 @@ insert into merger.partes (pedido, n, computador) select repeat('cd', 16), 2, id
 insert into merger.guardadas (pedido, n, titulo) values (repeat('cd', 16), 1, 'Marca'); select teste.ok(merger.marcas()->>'guardadas' <> (select m->>'guardadas' from teste.m30) and merger.marcas()->>'fila' = (select m->>'fila' from teste.m30), 'imagem guardada muda só a marca das guardadas');
 delete from merger.guardadas where pedido = repeat('cd', 16); delete from merger.pedidos where id = repeat('cd', 16); set role authenticated;
 reset role; delete from auth.users where email = 'pc2@e'; set role authenticated;
-select teste.sou('ana@e'); select teste.ok(public.minha_conta()->'imagensEnvios'->>'limite' is null, 'a equipe não tem limite'); select teste.nega('select merger.envios_de(auth.uid())', '42501', 'a contagem não é chamada direto');
+select teste.sou('ana@e'); select teste.ok(public.minha_conta()->'imagensEnvios'->>'limite' is null, 'a equipe não tem limite'); select teste.ok(public.minha_conta() ? 'cotaMB' and public.minha_conta()->>'cotaMB' is null, 'nem de espaço'); select teste.nega('select merger.envios_de(auth.uid())', '42501', 'a contagem não é chamada direto');
 reset role; delete from merger.pedidos; delete from storage.objects where bucket_id = 'imagens'; set role authenticated;
 reset role; delete from auth.users where email = 'pc@e'; update merger.contas set limite_mb = 1 where email = 'outra@e'; set role authenticated; select teste.sou('outra@e');
 select teste.nega('select public.criar_link(''t'', jsonb_build_array(jsonb_build_object(''sha'', teste.sha(''g.ifc''), ''tipo'', ''ifc'', ''tamanho'', 1000), jsonb_build_object(''sha'', teste.sha(''g.frag''), ''tipo'', ''frag'', ''tamanho'', 2000000)), teste.cena(''g''))', 'PT413', 'modelo maior que o espaço da conta');
