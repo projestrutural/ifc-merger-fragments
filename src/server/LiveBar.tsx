@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { fitAspect, type CameraView } from "../lib/sketch";
 import { openRoom, type Room } from "./api";
-import { CopyButton, hour, linkUrl } from "./ShareDialog";
+import { CopyButton, hour, linkUrl, ownLinks, QrBox } from "./ShareDialog";
 import { type Parts, type Sel, type Share } from "./useShare";
 import type { TourHook } from "./useTour";
 
@@ -19,6 +19,7 @@ export default function LiveBar({ tour, share, inputs, selKey, setCamera, getSel
   say: (t: string, k?: "ok" | "warn" | "err") => void; /** creator only: the presentation ended */ onEnded: () => void;
 }) {
   const s = share.live, code = share.code ?? s?.code;
+  const [qr, setQr] = useState(false);
   const [dialog, setDialog] = useState<null | "join" | "room">(() => (new URLSearchParams(location.search).has("apresentar") ? "join" : null)); // "Gerar código", in Compartilhar
   // A link opened while its presentation is running asks for the access code at once.
   const askedPin = useRef(false);
@@ -146,6 +147,7 @@ export default function LiveBar({ tour, share, inputs, selKey, setCamera, getSel
     </Modal>}
   </>;
   const others = people.filter((p) => p.uid !== me).length;
+  const url = linkUrl(code, share.info, !!tour.run), own = ownLinks().find((l) => l.code === code);
   return <>
     <button className="ghost-btn on" aria-label="Apresentação em andamento" onClick={() => setDialog("room")}>📡<span className="lbl"> {leading ? "Apresentando" : "Seguindo"}</span> {people.length || ""}</button>
     <div role="status" className="live-bar card">
@@ -158,7 +160,10 @@ export default function LiveBar({ tour, share, inputs, selKey, setCamera, getSel
     </div>
     {ask && leading && <div role="alertdialog" aria-label="Pedido para conduzir" className="live-ask card"><span><b>{ask.nome}</b> quer conduzir</span><button className="primary sm" onClick={() => { send({ t: "aceitar", uid: ask.uid }); setAsk(null); }}>Aceitar</button><button className="ghost-btn" onClick={() => { send({ t: "recusar", uid: ask.uid }); setAsk(null); }}>Recusar</button></div>}
     {dialog === "room" && <Modal title="Apresentação ao vivo" onClose={() => setDialog(null)}>
-      {s.pin && <div className="pin-box"><span className="muted small">Código de acesso</span><b className="pin">{s.pin}</b><div className="row-btns"><CopyButton text={s.pin} label="Copiar código" /><CopyButton text={linkUrl(code, share.info, !!tour.run)} label="Copiar link" /></div><span className="muted small">Envie este código por outro meio. Quem tem só o link não entra. Vale até {hour(s.expira)}.</span></div>}
+      <div className="live-url"><span className="muted small">Link</span><b>{url}</b></div>
+      <div className="row-btns"><CopyButton primary text={url} label="Copiar link" />{"share" in navigator && <button className="ghost-btn" onClick={() => void navigator.share({ url }).catch(() => undefined)}>Enviar link…</button>}<button className="ghost-btn" aria-expanded={qr} onClick={() => setQr((v) => !v)}>QR code</button></div>
+      {qr && <QrBox url={url} title={own?.title ?? "Apresentação ao vivo"} until={own?.expires} />}
+      {s.pin && <div className="pin-box"><span className="muted small">Código de apresentação</span><b className="pin">{s.pin}</b><CopyButton text={s.pin} label="Copiar código" /><span className="muted small">Quem tiver o link e o código acompanha o que você mostra. Mande o código por outro meio, separado do link. Vale até {hour(s.expira)}.</span></div>}
       <div><b className="small">Participantes</b><ul className="live-people">{people.map((p) => <li key={p.uid}>{p.uid === leader ? "📡" : "👁"} {p.nome}{p.uid === me ? " (você)" : ""}{p.uid === leader ? <span className="muted small"> · conduzindo</span> : null}</li>)}</ul></div>
       <button className="ghost-btn danger wide" onClick={leave}>{s.dono ? "Encerrar apresentação" : "Sair da apresentação"}</button>
     </Modal>}

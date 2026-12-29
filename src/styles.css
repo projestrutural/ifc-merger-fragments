@@ -690,3 +690,5 @@ label.chip { cursor: pointer; }
 @media (max-width: 760px) { .stage:not(.nogl) .empty.arr { place-content: start center; padding: 84px 0 0; } }
 .live-pin { display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--ink); cursor: pointer; } .live-pin small { color: var(--muted); } .live-pin b { font: 700 17px/1.2 ui-monospace, Consolas, monospace; letter-spacing: .14em; } .code-btn { border: 1px solid var(--rule); min-height: 34px; } .own-pin .row-btns { display: inline-flex; gap: 4px; }
 @media (min-width: 768px) and (max-width: 1360px) { .live-bar { bottom: 106px; } }
+.live-url { display: grid; gap: 3px; padding: 9px 11px; border: 1px solid var(--rule); border-radius: 8px; } .live-url b { font: 500 13px/1.45 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; user-select: all; }
+:root:has(.modal) .shot-camera { visibility: hidden; }
