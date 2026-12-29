@@ -97,6 +97,20 @@ export async function dropOtherTours(id: string) { for (const k of await tx("rea
 export interface SceneForUnreal { id: string; made: number; title: string; /** format of lib/visit/cena.ts */ bytes: Blob }
 export async function putScene(s: SceneForUnreal) { for (const k of await tx("readonly", (o) => o.getAllKeys())) if (/^cena:/.test(String(k))) await tx("readwrite", (o) => o.delete(k)); await tx("readwrite", (o) => o.put(s)); }
 
+// ---- where a tour was -----------------------------------------------------------------------------------------------
+// The page can be loaded again by accident (pulling it down on a phone). The visit leaves here where it was and, when the same tour opens again, offers to go back there.
+// While that question is open the merger does not take the visitor of who presents to the start: the others stay where they were.
+const POINTS = "ifc-tour-ponto", POINT_LIFE = 12 * 3600e3;
+/** `v` is the visit's SavedView. */
+export interface LastPoint { v: unknown; t: number }
+const points = (): Record<string, LastPoint> => { try { const p = JSON.parse(localStorage.getItem(POINTS) ?? "{}") as Record<string, LastPoint>; return Object.fromEntries(Object.entries(p).filter(([, x]) => Date.now() - x.t < POINT_LIFE)); } catch { return {}; } };
+export const lastPoint = (key: string): LastPoint | undefined => points()[key];
+/** null = left on purpose, nothing to go back to. */
+export function keepPoint(key: string, v: unknown | null) {
+  const p = points(); if (v) p[key] = { v, t: Date.now() }; else delete p[key];
+  try { localStorage.setItem(POINTS, JSON.stringify(Object.fromEntries(Object.entries(p).sort((a, b) => b[1].t - a[1].t).slice(0, 6)))); } catch { /* private mode, or full */ }
+}
+
 // ---- sketches and measures made in the visit ---------------------------------------------------------------------
 // Each change is left here for its project and announced. The merger takes it when that project is open, now or later.
 export interface NotesBack { id: string; /** grows with each change */ rev: number; put: Record<string, Sketch>; del: string[] }

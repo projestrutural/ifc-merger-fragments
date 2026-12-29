@@ -9,7 +9,7 @@ import type { IfcHints } from "../lib/door-hints";
 import { hintsOf } from "../lib/lean";
 import { answerBus, type BusGate } from "./bus";
 import { unsent } from "./unsent";
-import { dropOtherTours, putTour, TOUR_VERSION, type FromVisit, type Quota, type SameViews, type ShareRoom, type Sharing, type ToVisit, type Tour, type TourModel, type ViewKey } from "../lib/tour-link";
+import { dropOtherTours, lastPoint, putTour, TOUR_VERSION, type FromVisit, type Quota, type SameViews, type ShareRoom, type Sharing, type ToVisit, type Tour, type TourModel, type ViewKey } from "../lib/tour-link";
 
 /** What travels: `modelos` in the order of who opened it (the doors are numbered by it); `estado` = where the visitor is. */
 export interface TourPart { id: string; modelos: { sha: string; camada: string; placement: TourModel["placement"]; filters: TourModel["filters"]; hints: IfcHints }[]; site?: Tour["site"]; estado?: unknown }
@@ -29,7 +29,7 @@ export interface UnrealGate { /** installed? null = no */ motor: () => Promise<s
 export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => Tour["site"]; title: string; /** address of the tour app, when not inside this one */ url?: string; project: string; sketches: Sketch[]; ensureIfc: () => Promise<void>; /** the visit was left */ closed: () => void; /** Unreal Engine, a Premium extra */ unreal: UnrealGate; /** realistic pictures by e-mail, another one */ photos: PhotoGate; /** the small bus with the brand of who presents */ bus: BusGate; /** a link of what is open; `link`: the one that brought it here */ share: { on: boolean; link?: string; dias?: number; open: () => void; /** makes one with the tour on the screen */ make: (back: (x: Sharing) => void) => Promise<void>; /** may present the link of this tour */ presents: boolean; /** the presentation under way, given by whoever is here */ room?: ShareRoom; /** starts it */ present: (link: string, back: (x: ShareRoom | null) => void) => Promise<void> }; say: (t: string, k?: "ok" | "warn" | "err") => void }) {
   const ar = useRef(a); ar.current = a;
   const [run, setRunS] = useState<TourRun | null>(null), cur = useRef<TourRun | null>(null), setRun = (r: TourRun | null) => { cur.current = r; setRunS(r); };
-  const frame = useRef<HTMLIFrameElement>(null), last = useRef<unknown>(null), follow = useRef(false), /** set by the live bar */ onLeft = useRef<() => void>(() => undefined), /** set by useMeet: the other people of the link */ onMeet = useRef<(m: FromVisit) => void>(() => undefined);
+  const frame = useRef<HTMLIFrameElement>(null), last = useRef<unknown>(null), /** the visit asks whether to go back to the last point: until it is answered, nobody is taken to the start */ hold = useRef(false), follow = useRef(false), /** set by the live bar */ onLeft = useRef<() => void>(() => undefined), /** set by useMeet: the other people of the link */ onMeet = useRef<(m: FromVisit) => void>(() => undefined);
   const post = (m: ToVisit) => frame.current?.contentWindow?.postMessage(m, location.origin);
   // Signed in or out from the top bar with the tour open: it has to know.
   const user = a.photos.user(), watching = a.photos.watching(); useEffect(() => { if (cur.current) post({ ifcTour: 1, t: "imagens", mostra: ar.current.photos.offered(), assistindo: ar.current.photos.watching(), ...(user ? { conta: user } : {}) }); }, [user, watching]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -41,7 +41,7 @@ export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => T
   const close = useCallback(() => { if (!cur.current) return; unsent.tour = 0; asked.current = 0; setRun(null); last.current = null; void dropOtherTours("").catch(() => undefined); ar.current.closed(); }, []);
 
   const open = async (r: TourRun, direct?: () => Promise<TourModel[]>, sketches?: Sketch[]) => {
-    setRun(r); last.current = r.start?.estado ?? null; follow.current = !!r.start?.following;
+    setRun(r); last.current = r.start?.estado ?? null; hold.current = !r.start?.following && !!lastPoint(r.start ? r.id : `p:${ar.current.project}`); follow.current = !!r.start?.following;
     const base: Omit<Tour, "models" | "state"> = { v: TOUR_VERSION, id: r.id, made: Date.now(), title: ar.current.title, back: location.href, theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light", site: r.site, ...(direct ? { direct: true, sketches: sketches ?? [] } : {}), ...(r.start ? {} : { project: ar.current.project }), ...(direct ? {} : { sketches: ar.current.sketches }), ...(r.start ? { auto: { following: r.start.following, start: r.start.estado } } : {}) };
     try {
       await putTour({ ...base, state: "preparing", models: [] });
@@ -92,7 +92,7 @@ export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => T
         const u = ar.current.unreal, ask = m.abrir;
         void (async () => { const motor = await u.motor(), mostra = !!motor || u.team(), pode = ask ? await u.allowed() : undefined; if (cur.current?.id === r.id) post({ ifcTour: 1, t: "unreal", mostra, motor, ...(ask ? { pode } : {}) }); })(); return;
       }
-      if (m.t === "estado") { if (!follow.current) last.current = m.s; }
+      if (m.t === "estado") { hold.current = false; if (!follow.current) last.current = m.s; }
       else if (m.t === "sair") { const f = follow.current; close(); if (f) onLeft.current(); }
       else if (m.t === "inicio" && !r.list) { const p = packed.current; if (p?.id === r.id) setRun({ ...r, list: m.modelos.map((x) => { const y = p.models[x.n]!; return { model: p.ids[x.n]!, camada: x.layer, placement: x.placement, filters: y.filters, hints: y.hints }; }) }); }
     };
@@ -100,6 +100,6 @@ export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => T
   }, [close]);
   const view = run && <iframe key={run.id} ref={frame} className="tour-frame" title="Tour virtual" allow="fullscreen; microphone; camera; display-capture; autoplay" src={new URL(`${ar.current.url ?? "ifc-visita-3d/"}?tour=${run.id}&dentro=1`, new URL(".", document.baseURI)).href}
     onLoad={(e) => { e.currentTarget.focus(); if (run.start) post({ ifcTour: 1, t: "seguir", on: follow.current }); }} />;
-  return { run, cur, last, view, openMine, openShared, openDirect, rebind, part, show, setFollowing, close, quit, onLeft, onMeet, post };
+  return { run, cur, last, hold, view, openMine, openShared, openDirect, rebind, part, show, setFollowing, close, quit, onLeft, onMeet, post };
 }
 export type TourHook = ReturnType<typeof useTour>;

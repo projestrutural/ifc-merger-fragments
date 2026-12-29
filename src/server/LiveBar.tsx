@@ -102,7 +102,7 @@ export default function LiveBar({ tour, share, inputs, selKey, setCamera, getSel
     const tick = window.setInterval(() => {
       const q = r.current, cam = q.share.camera(); if (!cam || !q.me || !ws.current) return;
       const T = q.tour.cur.current;
-      if (T && q.leader === q.me && T.list && sent.current.tour === T.id && q.tour.last.current && q.tour.last.current !== lastTour) { lastTour = q.tour.last.current; send({ t: "tour", id: T.id, v: lastTour }); }
+      if (T && q.leader === q.me && T.list && sent.current.tour === T.id && !q.tour.hold.current && q.tour.last.current && q.tour.last.current !== lastTour) { lastTour = q.tour.last.current; send({ t: "tour", id: T.id, v: lastTour }); }
       if (q.leader === q.me) { if (!sent.current.cam || !last || far(cam, last, 0.001) || cam.aspect !== last.aspect) { last = cam; sent.current.cam = true; send({ t: "vista", v: cam }); } if (n++ % 3 === 0) scene(); return; }
       if (!T && !q.paused && applied.current && !goal.current && q.leader && far(cam, applied.current)) setPaused(true);
       for (const m of q.share.pending()) if (!warned.has(m.id)) { warned.add(m.id); q.say(`ℹ️ ${m.name} ficou só na sua tela: só quem está conduzindo envia modelos aos participantes.`); }
