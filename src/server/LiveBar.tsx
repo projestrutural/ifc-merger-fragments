@@ -1,6 +1,6 @@
 // Live presentation, translated from IFC Merger Online's PresentationBar.tsx. The room lives in the server, which
 // keeps the last state: whoever enters or reconnects gets everything at once, and only who conducts moves the others.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { fitAspect, type CameraView } from "../lib/sketch";
 import { openRoom, type Room } from "./api";
 import { CopyButton, hour, linkUrl, LiveUrl, ownLinks, QrBox } from "./ShareDialog";
@@ -13,8 +13,8 @@ const dist = (p: readonly number[], q: readonly number[]) => Math.hypot(p[0]! - 
 const far = (a: CameraView, b: CameraView, tol = 0.01) => { const s = Math.max(1, dist(b.position, b.target)) * tol; return dist(a.position, b.position) > s || dist(a.target, b.target) > s; };
 const lerp = (a: CameraView, b: CameraView, t: number): CameraView => ({ position: a.position.map((v, i) => v + (b.position[i]! - v) * t) as CameraView["position"], target: a.target.map((v, i) => v + (b.target[i]! - v) * t) as CameraView["target"] });
 
-export default function LiveBar({ tour, share, inputs, selKey, setCamera, getSel, applySel, say, onEnded }: {
-  tour: TourHook; share: Share; /** state the scene is made of: compared by identity, so an idle scene costs nothing */ inputs: unknown[]; selKey: string;
+export default function LiveBar({ held, tour, share, inputs, selKey, setCamera, getSel, applySel, say, onEnded }: {
+  /** the page was loaded again and it is not decided yet where to go on from: nothing goes out */ held: MutableRefObject<boolean>; tour: TourHook; share: Share; /** state the scene is made of: compared by identity, so an idle scene costs nothing */ inputs: unknown[]; selKey: string;
   setCamera: (v: CameraView) => void; getSel: () => Sel | null; applySel: (s: Sel | null) => Promise<void>;
   say: (t: string, k?: "ok" | "warn" | "err") => void; /** creator only: the presentation ended */ onEnded: () => void;
 }) {
@@ -28,7 +28,7 @@ export default function LiveBar({ tour, share, inputs, selKey, setCamera, getSel
   const [pin, setPin] = useState(""), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
   const [on, setOn] = useState(false), [me, setMe] = useState(""), [leader, setLeader] = useState<string | null>(null), [people, setPeople] = useState<Person[]>([]);
   const [paused, setPausedS] = useState(false), [ask, setAsk] = useState<Person | null>(null), [asked, setAsked] = useState(false);
-  const r = useRef({ tour, share, inputs, setCamera, getSel, applySel, say, onEnded, name, s, me: "", leader: null as string | null, paused: false });
+  const r = useRef({ held, tour, share, inputs, setCamera, getSel, applySel, say, onEnded, name, s, me: "", leader: null as string | null, paused: false });
   Object.assign(r.current, { tour, share, inputs, setCamera, getSel, applySel, say, onEnded, name, s });
   const setPaused = (p: boolean) => { r.current.paused = p; setPausedS(p); };
   const ws = useRef<Room | null>(null), goal = useRef<CameraView | null>(null), applied = useRef<CameraView | null>(null), sent = useRef<Record<string, unknown>>({}), synced = useRef(false);
@@ -80,7 +80,7 @@ export default function LiveBar({ tour, share, inputs, selKey, setCamera, getSel
   // Conducting: camera about 10 times a second while it moves; scene changes about 4 times a second. Following: glide.
   useEffect(() => {
     if (!s) return;
-    let last: CameraView | null = null, lastTour: unknown = null, raf = 0, n = 0, seen: unknown[] = [], uploading = false; const warned = new Set<string>(), failed = new Set<string>();
+    let waited = false, last: CameraView | null = null, lastTour: unknown = null, raf = 0, n = 0, seen: unknown[] = [], uploading = false; const warned = new Set<string>(), failed = new Set<string>();
     const scene = () => {
       const { share: sh } = r.current, wait = sh.pending().filter((m) => !failed.has(m.id));
       if (wait.length && !uploading) {
@@ -103,7 +103,7 @@ export default function LiveBar({ tour, share, inputs, selKey, setCamera, getSel
       const q = r.current, cam = q.share.camera(); if (!cam || !q.me || !ws.current) return;
       const T = q.tour.cur.current;
       if (T && q.leader === q.me && T.list && sent.current.tour === T.id && !q.tour.hold.current && q.tour.last.current && q.tour.last.current !== lastTour) { lastTour = q.tour.last.current; send({ t: "tour", id: T.id, v: lastTour }); }
-      if (q.leader === q.me) { if (!sent.current.cam || !last || far(cam, last, 0.001) || cam.aspect !== last.aspect) { last = cam; sent.current.cam = true; send({ t: "vista", v: cam }); } if (n++ % 3 === 0) scene(); return; }
+      if (q.leader === q.me) { if (q.held.current) { waited = true; return; } if (waited) { waited = false; send({ t: "selecao", s: q.getSel() }); } if (!sent.current.cam || !last || far(cam, last, 0.001) || cam.aspect !== last.aspect) { last = cam; sent.current.cam = true; send({ t: "vista", v: cam }); } if (n++ % 3 === 0) scene(); return; }
       if (!T && !q.paused && applied.current && !goal.current && q.leader && far(cam, applied.current)) setPaused(true);
       for (const m of q.share.pending()) if (!warned.has(m.id)) { warned.add(m.id); q.say(`ℹ️ ${m.name} ficou só na sua tela: só quem está conduzindo envia modelos aos participantes.`); }
     }, 100);
@@ -121,7 +121,7 @@ export default function LiveBar({ tour, share, inputs, selKey, setCamera, getSel
   const watching = !!s && !leading && !!leader && !paused;
   useEffect(() => { tour.setFollowing(watching); }, [watching, tour.run?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   tour.onLeft.current = () => { if (r.current.s) setPaused(true); };
-  useEffect(() => { if (leading) send({ t: "selecao", s: r.current.getSel() }); }, [selKey, leading]);
+  useEffect(() => { if (leading && !r.current.held.current) send({ t: "selecao", s: r.current.getSel() }); }, [selKey, leading]);
 
   if (!code || !share.info || share.opening) return null;
   const run = async (f: () => Promise<unknown>) => { setBusy(true); setErr(""); try { localStorage.setItem(NAME, name.trim()); } catch { /* private mode */ } try { await f(); setPin(""); } catch (e) { setErr(e instanceof Error ? e.message : "Não foi possível entrar."); } setBusy(false); };

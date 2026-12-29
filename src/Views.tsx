@@ -49,7 +49,7 @@ export function useViews(a: Args) {
   const shown = useRef(false), n = list.length;
   useEffect(() => { if (!a.guest || !a.loaded || shown.current || !n) return; shown.current = true; setOpen(true); }, [a.guest, a.loaded, n]);
   useEffect(() => { if (!n) setOpen(false); if (at && !list.some((s) => s.id === at)) setAt(null); }, [n, at]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { list, open, setOpen, at, away, go, back, save, renew, reset };
+  return { list, open, setOpen, at, away, go, back, save, renew, reset, take, /** the same, for a place that is not in the list */ show: (s: SavedView) => run(() => apply(s)) };
 }
 export type ViewsApi = ReturnType<typeof useViews>;
 

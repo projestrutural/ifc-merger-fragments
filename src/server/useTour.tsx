@@ -9,7 +9,7 @@ import type { IfcHints } from "../lib/door-hints";
 import { hintsOf } from "../lib/lean";
 import { answerBus, type BusGate } from "./bus";
 import { unsent } from "./unsent";
-import { dropOtherTours, lastPoint, putTour, TOUR_VERSION, type FromVisit, type Quota, type SameViews, type ShareRoom, type Sharing, type ToVisit, type Tour, type TourModel, type ViewKey } from "../lib/tour-link";
+import { dropOtherTours, keepPoint, lastPoint, putTour, TOUR_VERSION, type FromVisit, type Quota, type SameViews, type ShareRoom, type Sharing, type ToVisit, type Tour, type TourModel, type ViewKey } from "../lib/tour-link";
 
 /** What travels: `modelos` in the order of who opened it (the doors are numbered by it); `estado` = where the visitor is. */
 export interface TourPart { id: string; modelos: { sha: string; camada: string; placement: TourModel["placement"]; filters: TourModel["filters"]; hints: IfcHints }[]; site?: Tour["site"]; estado?: unknown }
@@ -38,10 +38,10 @@ export function useTour(a: { modelsRef: MutableRefObject<Model[]>; site: () => T
   /** From the bar of the merger: with pictures not sent, the tour asks first; a second click leaves. */
   const asked = useRef(0), quit = () => { if (unsent.tour && Date.now() - asked.current > 15000) { asked.current = Date.now(); post({ ifcTour: 1, t: "imagens", sair: true }); frame.current?.focus(); return; } const f = follow.current; close(); if (f) onLeft.current(); };
   useEffect(() => { const h = () => { if (cur.current) post({ ifcTour: 1, t: "imagens", abrir: true }); }; window.addEventListener("ifm-photos", h); return () => window.removeEventListener("ifm-photos", h); }, []);
-  const close = useCallback(() => { if (!cur.current) return; unsent.tour = 0; asked.current = 0; setRun(null); last.current = null; void dropOtherTours("").catch(() => undefined); ar.current.closed(); }, []);
+  const close = useCallback(() => { if (!cur.current) return; if (!follow.current) { const k = cur.current.start ? cur.current.id : `p:${ar.current.project}`; keepPoint(`t:${k}`, null); setTimeout(() => keepPoint(`t:${k}`, null), 600); } /* left on purpose */ unsent.tour = 0; asked.current = 0; setRun(null); last.current = null; void dropOtherTours("").catch(() => undefined); ar.current.closed(); }, []);
 
   const open = async (r: TourRun, direct?: () => Promise<TourModel[]>, sketches?: Sketch[]) => {
-    setRun(r); last.current = r.start?.estado ?? null; hold.current = !r.start?.following && !!lastPoint(r.start ? r.id : `p:${ar.current.project}`); follow.current = !!r.start?.following;
+    setRun(r); last.current = r.start?.estado ?? null; hold.current = !r.start?.following && !!lastPoint(`t:${r.start ? r.id : `p:${ar.current.project}`}`); follow.current = !!r.start?.following;
     const base: Omit<Tour, "models" | "state"> = { v: TOUR_VERSION, id: r.id, made: Date.now(), title: ar.current.title, back: location.href, theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light", site: r.site, ...(direct ? { direct: true, sketches: sketches ?? [] } : {}), ...(r.start ? {} : { project: ar.current.project }), ...(direct ? {} : { sketches: ar.current.sketches }), ...(r.start ? { auto: { following: r.start.following, start: r.start.estado } } : {}) };
     try {
       await putTour({ ...base, state: "preparing", models: [] });

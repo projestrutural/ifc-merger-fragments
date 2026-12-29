@@ -698,3 +698,4 @@ label.chip { cursor: pointer; }
 .live-block { grid-template-columns: minmax(0, 1fr); } .live-block .field { min-width: 0; } .live-block .pin-in { width: 100%; min-width: 0; box-sizing: border-box; }
 html, body { overscroll-behavior: none; } /* pulling the screen down does not load the page again */
 @media (max-width: 560px) { .plist li { grid-template-columns: minmax(0, 1fr); } .plist .ptitle { white-space: normal; overflow-wrap: anywhere; } }
+.return-card { position: absolute; z-index: 12; left: 50%; top: 50%; transform: translate(-50%, -60%); width: min(400px, calc(100% - 24px)); box-sizing: border-box; padding: 18px; display: grid; gap: 10px; box-shadow: 0 14px 44px rgba(0, 0, 0, .4); } .return-card p { margin: 0; }

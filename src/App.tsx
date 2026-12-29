@@ -1,3 +1,4 @@
+import { useReturn } from "./useReturn";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Viewer, type Background, type Floor, type FloorImage, type GroundInfo, type Picked } from "./viewer";
 import type { Placement } from "./lib/ifc-merge";
@@ -698,6 +699,9 @@ export default function App() {
     present: (link, back) => answerRoom(link, { info: () => infoNow.current, enter: server.account, start: async (code) => { const s = await share.start(code, share.code ? undefined : project.id); return { codigo: s.pin, vale: s.expira }; } }, back), dias: srvInfo?.diasLink, open: () => setShareOpen(true), make: (back) => answerShare({ info: () => infoNow.current, enter: server.account, make: async (step) => (await share.create(step)).link }, back).then(() => server.refresh()) }, say }); tourRef.current = tour;
   const views = useViews({ viewer, modelsRef, patch, sketches, setSketches, section, setSection, applyFilters, setOpacity, setGhost, say, guest: inShare.current, loaded: !share.opening && !share.direct && !tour.run && models.length > 0, ready: async () => { if (exp.view === "result") exp.setView("models"); await clearPick(); } });
   viewsReset.current = views.reset;
+  const held = useRef(false), comeBack = useReturn({ code: share.code, project: project.id, resume, reopen, modelsRef, held, say, views, picked, tint, applyTint,
+    loaded: models.length > 0 && !opening && !share.opening && !share.direct && !share.loading() && models.every((m) => m.frag || m.status === "Falhou" || m.status === WAIT3D), tour: !!tour.run || share.direct, guest: !!share.live && !share.live.dono, presents: !!share.live?.dono,
+    pick: async (m, id) => showPickedRef.current(await viewer.current!.pickById(m, id)) });
   const saveView = () => { const id = views.save(); if (!id) return; setTool(null); setSkSel(id); setFocusComment((n) => n + 1); say("🔖 Vista salva. Dê um nome e, se quiser, um comentário.", "ok"); };
   useMeet(tour, share.code ?? share.live?.code);
   useEffect(() => { if (!share.direct) return; const was = document.title; document.title = `${project.title} · Tour virtual IFC 3D`; return () => { document.title = was; }; }, [share.direct, project.title]);
@@ -803,7 +807,7 @@ export default function App() {
           {merged && <button className="ghost-btn" onClick={exp.send} aria-label="Enviar arquivo">📤<span className="lbl"> Enviar…</span></button>}
           {share.info && models.length > 0 && !share.code && tour.run && <button className="ghost-btn" onClick={() => setShareOpen(true)} aria-label="Compartilhar">🔗<span className="lbl"> Compartilhar</span></button>}
           {tour.run && !share.direct && <button className="ghost-btn tour-back" onClick={tour.quit} aria-label="Voltar aos modelos">✕<span className="lbl"> Voltar aos modelos</span></button>}
-          <LiveBar tour={tour} share={share} inputs={[models, section, sketches, geoS.geo, cmp.reviews, tint, groundLevel, texShare, floorPart, tour.run]} selKey={picked ? `${picked.modelId}:${picked.localId}` : ""} say={say}
+          <LiveBar held={held} tour={tour} share={share} inputs={[models, section, sketches, geoS.geo, cmp.reviews, tint, groundLevel, texShare, floorPart, tour.run]} selKey={picked ? `${picked.modelId}:${picked.localId}` : ""} say={say}
             setCamera={(v) => viewer.current?.setView(v.position, v.target)} getSel={() => share.selOf(pickedRef.current)}
             applySel={async (s) => { const m = s && share.modelIdOf(s.sha); if (!m) { await clearPick(); return; } if (pickedRef.current?.modelId === m && pickedRef.current.localId === s.id) return; await showPickedRef.current(await viewer.current!.pickById(m, s.id)); }}
             onEnded={() => { if (inShare.current) void saveCopy(`${project.title} · apresentação de ${new Date().toLocaleDateString("pt-BR")}`).catch((e) => say(`⚠️ O estado final está no link, mas não foi salvo neste navegador: ${e instanceof Error ? e.message : e}`, "warn")); }} />
@@ -1033,6 +1037,7 @@ export default function App() {
         {measureOn && <MeasurePanel slot={use === "medir" ? slot : null} viewer={() => viewer.current} setPick={(f) => { geoPick.current = f; }} onClose={() => setMeasureOn(false)} onSave={(l) => { setSketches((x) => [...x, ...l.map((k) => ownSketch({ ...k, model: undefined }, k.model ?? null))]); say(`📏 ${l.length} medida(s) salva(s) como comentário.`); }} />}
         {!share.live && <LogBox log={log} open={logOpen} setOpen={setLogOpen} />}
         <ViewNotices models={models} onUnit={(m, fix) => { if (fix) void fixUnit(m); else { patch(m.id, { unit: undefined, unitSet: "kept" }); say(`${m.name}: unidade mantida como está no arquivo.`); } }} onSaveIfc={(m) => downloadBlob(m.ifc, m.name.replace(/\.ifc$/i, "") + "_unidade-corrigida.ifc")} onGenerate={(m) => void generate3d(m)} onChoose={(m) => { setSel(m.id); setTab("elements"); tuck(true); }} />
+        {comeBack}
         {help && <HelpOverlay onClose={() => setHelp(false)} />}
       </main>
       {sendLink && share.info && <SendLinkDialog info={share.info} file={sendLink} onCreate={(step) => share.createFileLink(sendLink.bytes, sendLink.name, step)} onClose={() => setSendLink(null)} />}
