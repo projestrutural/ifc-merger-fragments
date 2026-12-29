@@ -22,7 +22,7 @@ export function useMeet(tour: TourHook, code: string | null | undefined) {
   };
   tour.onMeet.current = (m) => {
     if (m.t === "oi") { state(); if (room.current) post({ ifcTour: 1, t: "gente", lista: room.current.list }); }
-    else if (m.t === "juntos") { me.current = { nome: String(m.nome).slice(0, 40), who: String(m.who).slice(0, 40) }; usage()?.called(me.current.nome); enter(); }
+    else if (m.t === "juntos") { me.current = { nome: String(m.nome).slice(0, 40), who: String(m.who).slice(0, 40) }; enter(); }
     else if (m.t === "pose") room.current?.m.pose(m.p, m.c);
     else if (m.t === "fala") room.current?.m.say(m.texto);
     else if (m.t === "voz") room.current?.m.voice(m.mic, m.cam ? 1 : 0, m.tela ? 1 : 0, m.ve ? 1 : 0);

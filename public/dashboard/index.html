@@ -365,7 +365,7 @@ function ljItem(i) {
     "envios" in c ? prLinha("Envios de imagens", null, k.numero("envios", 1, 3650)) : null, "links" in c ? prLinha("Links", null, k.numero("links", 1, 3650)) : null, "dias_link" in c ? prLinha("Validade dos novos links", "dias", k.numero("dias_link", 1, 3650)) : null, "dias" in c ? prLinha("Vale por", "dias", k.numero("dias", 1, 3650)) : null,
     c.largura || c.unreal ? h("p", { className: "vazio", style: "font-size:12px;margin-top:10px" }, `Inclui ${[c.largura && "4K", c.sem_marca && "sem marca d'água", c.unreal && "Unreal Engine"].filter(Boolean).join(", ")}.`) : null, h("p", { className: "pr-diz", role: "status" }))); return el;
 }
-// ---- Uso: o que cada link gastou, por quem compartilhou e por participante (estatisticas, base_33). Os números vêm do navegador de cada pessoa.
+// ---- Uso: o que cada link gastou, por quem compartilhou, sem identificar quem participa (estatisticas, base_33 e base_35). Os números vêm do navegador de cada pessoa.
 const US = { dias: 30, busca: "", d: null, vez: 0, erro: "" }, soma = (l, f) => l.reduce((s, x) => s + (Number(f(x)) || 0), 0);
 const usMB = (b) => b > 0 && b < 1e5 ? `${Math.max(1, Math.round(b / 1000))} KB` : b >= 1e9 ? `${(b / 1e9).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} GB` : `${(b / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: b < 1e7 ? 1 : 0 })} MB`;
 const usT = (s) => { s = Math.round(s); return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min${s < 600 && s % 60 ? ` ${s % 60} s` : ""}` : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`; };
@@ -375,29 +375,30 @@ const usVia = (c) => { const l = [[c.direta, "direta"], [c.central, "pela Centra
 /* As partes de cada pessoa que se sobrepõem no tempo são a mesma chamada. */
 function usChamadas(l) {
   const r = []; for (const c of [...l].sort((a, b) => a.inicio < b.inicio ? -1 : 1)) { const a = Date.parse(c.inicio), b = Math.max(Date.parse(c.fim), a + c.s * 1000), g = r.at(-1); if (g && a <= g.b) { g.b = Math.max(g.b, b); g.l.push(c); } else r.push({ a, b, l: [c] }); }
-  return r.map((g) => ({ ...g, s: Math.max(...g.l.map((c) => c.s)), n: Math.max(new Set(g.l.map((c) => c.p)).size, ...g.l.map((c) => c.pessoas)) })).reverse();
+  return r.map((g) => ({ ...g, s: Math.max(...g.l.map((c) => c.s)), n: Math.max(1, ...g.l.map((c) => c.pessoas)) })).reverse();
 }
 function usPessoas(x) {
-  const m = new Map(), de = (o) => { let q = m.get(o.p); if (!q) m.set(o.p, q = { p: o.p, nome: null, email: null, vezes: 0, tour: 0, baixado: 0, guardado: 0, s: 0, enviado: 0, recebido: 0, direta: 0, central: 0, servidor: 0, chamadas: 0, visto: "" }); q.nome = o.nome || q.nome; q.email = o.email || q.email; return q; };
+  const m = new Map(), de = (o) => { let q = m.get(o.p); if (!q) m.set(o.p, q = { p: o.p, vezes: 0, tour: 0, baixado: 0, guardado: 0, s: 0, enviado: 0, recebido: 0, direta: 0, central: 0, servidor: 0, chamadas: 0, visto: "" }); return q; };
   for (const a of x.aberturas) { const q = de(a); q.vezes++; q.tour += a.tour; q.baixado += a.baixado; q.guardado += a.guardado; if (a.visto > q.visto) q.visto = a.visto; }
   for (const c of x.chamadas) { const q = de(c); q.chamadas++; for (const k of ["s", "enviado", "recebido", "direta", "central", "servidor"]) q[k] += c[k]; }
   return [...m.values()].sort((a, b) => b.s - a.s || (a.visto < b.visto ? 1 : -1));
 }
-const usQuem = (q) => q.nome || (q.email ? quem(q.email) : "Visitante sem nome");
+/* Quem criou o link aparece; os outros são numerados pela ordem de entrada em cada link. */
+const usNomes = (x) => { const m = new Map([["dono", "Apresentador"]]); let n = 0; for (const a of x.aberturas) if (!m.has(a.p)) m.set(a.p, `Participante ${++n}`); return (p) => m.get(p) ?? "Participante"; };
 function usLink(x) {
-  const g = usPessoas(x), ch = usChamadas(x.chamadas), url = `${SITE}?v=${x.codigo}`, cm = soma(x.chamadas, (c) => c.enviado + c.recebido), md = soma(x.aberturas, (a) => a.baixado), poupou = soma(x.aberturas, (a) => a.guardado);
-  return h("details", { className: "cartao pr", "data-conta": x.codigo }, h("summary", {}, h("b", {}, x.titulo), h("span", { className: "s" }, [usN(g.length, "pessoa", "pessoas"), ch.length ? `${usN(ch.length, "chamada", "chamadas")}, ${usT(soma(ch, (c) => c.s))}` : "sem chamadas", usMB(cm + md)].join(" · ")), prSeta()), h("div", { className: "pr-dentro" },
+  const g = usPessoas(x), nome = usNomes(x), ch = usChamadas(x.chamadas), url = `${SITE}?v=${x.codigo}`, cm = soma(x.chamadas, (c) => c.enviado + c.recebido), md = soma(x.aberturas, (a) => a.baixado), poupou = soma(x.aberturas, (a) => a.guardado);
+  return h("details", { className: "cartao pr", "data-conta": x.codigo }, h("summary", {}, h("b", {}, x.titulo), h("span", { className: "s" }, [usN(x.aberturas.length, "abertura", "aberturas"), ch.length ? `${usN(ch.length, "chamada", "chamadas")}, ${usT(soma(ch, (c) => c.s))}` : "sem chamadas", usMB(cm + md)].join(" · ")), prSeta()), h("div", { className: "pr-dentro" },
     h("p", { className: "vazio", style: "font-size:12px" }, `${x.criado ? `Criado em ${dBR(x.criado)} · ` : ""}${x.expira ? `vale até ${dBR(x.expira)} · ` : "fora do ar"}`, x.expira ? h("a", { href: url, target: "_blank", rel: "noopener" }, "abrir") : null),
     h("p", { className: "vazio", style: "font-size:12px;margin-bottom:4px" }, `Modelos: ${usMB(md)} baixados${poupou ? `, ${usMB(poupou)} reaproveitados do aparelho` : ""} · Chamadas: ${usMB(cm)}`),
-    h("h4", {}, "Participantes"), h("ul", { className: "lista us" }, g.map((q) => h("li", {}, h("div", { className: "t" }, usQuem(q), h("span", { className: "s" }, dia(q.visto))), h("div", { className: "s" }, q.email || "sem conta"),
+    h("h4", {}, "Participantes"), h("ul", { className: "lista us" }, g.map((q) => h("li", {}, h("div", { className: "t" }, nome(q.p), h("span", { className: "s" }, dia(q.visto))), q.p === "dono" ? h("div", { className: "s" }, x.dono) : null,
       h("div", { className: "s" }, [usN(q.vezes, "abertura", "aberturas"), q.tour ? `${usT(q.tour)} no tour` : null, `${usMB(q.baixado)} de modelos`].filter(Boolean).join(" · ")),
       q.chamadas ? h("div", { className: "s" }, `${usT(q.s)} em chamada · ${usMB(q.enviado)} enviados, ${usMB(q.recebido)} recebidos · ligação ${usVia(q)}`) : null))),
     ch.length ? [h("h4", {}, "Chamadas"), h("ul", { className: "lista us" }, ch.map((c) => h("li", {}, h("div", { className: "t" }, `${dia(new Date(c.a))} até ${usHora(c.a + (c.b - c.a))}`, h("span", {}, usT(c.s))), h("div", { className: "s" }, `${usN(c.n, "participante", "participantes")} · ${usMB(soma(c.l, (y) => y.enviado + y.recebido))}`),
-      c.l.map((y) => { const u = usQual(y); return h("div", { className: "s us-p" }, h("b", {}, usQuem(y)), ` ${usT(y.s)}${y.camera ? " com câmera" : ""} · ↑ ${usMB(y.enviado)} ↓ ${usMB(y.recebido)} · ${usVia(y)}`, u ? [" · ", h("span", { className: u[1] }, `${u[0]}${y.rtt ? ` (${y.rtt} ms)` : ""}`)] : null); }))))] : null));
+      c.l.map((y) => { const u = usQual(y); return h("div", { className: "s us-p" }, h("b", {}, nome(y.p)), ` ${usT(y.s)}${y.camera ? " com câmera" : ""} · ↑ ${usMB(y.enviado)} ↓ ${usMB(y.recebido)} · ${usVia(y)}`, u ? [" · ", h("span", { className: u[1] }, `${u[0]}${y.rtt ? ` (${y.rtt} ms)` : ""}`)] : null); }))))] : null));
 }
 function usDesenha() {
   const el = $("us-corpo"); if (!el) return; if (US.erro) { el.replaceChildren(h("p", { className: "aviso", role: "alert", style: "margin:0" }, US.erro)); return; } if (!US.d) return;
-  const t = US.busca.trim().toLowerCase(), tem = (x) => !t || [x.titulo, x.dono, ...x.aberturas.flatMap((a) => [a.nome, a.email])].some((v) => (v || "").toLowerCase().includes(t));
+  const t = US.busca.trim().toLowerCase(), tem = (x) => !t || [x.titulo, x.dono].some((v) => (v || "").toLowerCase().includes(t));
   const l = US.d.links.filter(tem), ab = l.flatMap((x) => x.aberturas), cs = l.flatMap((x) => x.chamadas), ch = l.flatMap((x) => usChamadas(x.chamadas)), abertas = new Set([...el.querySelectorAll("details[open]")].map((x) => x.dataset.conta));
   const cm = soma(cs, (c) => c.enviado + c.recebido), md = soma(ab, (a) => a.baixado), v = ["direta", "central", "servidor"].map((k) => soma(cs, (c) => c[k])), vt = soma(v, (x) => x), pct = (n) => vt ? Math.round(n / vt * 100) : 0;
   const k = (d) => new Date(d).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }), n = 14, dias = [...Array(n)].map((_, i) => { const d = new Date(US.d.agora); d.setDate(d.getDate() - n + 1 + i); return { d, k: k(d), m: 0, c: 0 }; }), em = new Map(dias.map((x) => [x.k, x]));
@@ -405,12 +406,12 @@ function usDesenha() {
   const donos = new Map(); for (const x of l) { if (!donos.has(x.dono)) donos.set(x.dono, []); donos.get(x.dono).push(x); }
   const num = (a, b, c) => h("div", { className: "num" }, h("small", {}, a), h("b", {}, b), h("span", {}, c));
   el.replaceChildren(h("section", { className: "cartao" }, h("h2", {}, "Resumo", h("span", {}, `últimos ${US.dias} dias`)), h("div", { className: "nums" },
-      num("Chamadas", ch.length, ` · ${usT(soma(ch, (c) => c.s))}`), num("Pessoas", new Set(ab.map((a) => a.p)).size, ` em ${usN(l.length, "link", "links")}`), num("Modelos baixados", usMB(md), ` · ${usN(ab.length, "abertura", "aberturas")}`), num("Voz, vídeo e tela", usMB(cm), " enviados e recebidos")),
+      num("Chamadas", ch.length, ` · ${usT(soma(ch, (c) => c.s))}`), num("Aberturas", ab.length, ` em ${usN(l.length, "link", "links")}`), num("Modelos baixados", usMB(md), ""), num("Voz, vídeo e tela", usMB(cm), " enviados e recebidos")),
     vt ? [h("h4", { className: "us-h" }, "Como as chamadas passaram"), h("div", { className: "us-via", role: "img", "aria-label": `Ligação direta ${pct(v[0])}%, pela Central ${pct(v[1])}%, pelo servidor ${pct(v[2])}%` }, v.map((x, i) => x ? h("i", { className: `v${i}`, style: `flex:${x}` }) : null)), h("div", { className: "us-leg" }, ["Direta", "Central", "Servidor"].map((x, i) => h("span", {}, h("i", { className: `v${i}` }), `${x} ${pct(v[i])}%`)))] : null,
     h("h4", { className: "us-h" }, "MB por dia, últimos 14 dias"), h("div", { className: "grafico us-g", role: "img", "aria-label": "MB de modelos e de chamadas por dia nos últimos 14 dias" }, dias.map((x) => h("div", { title: `${x.d.toLocaleDateString("pt-BR")}: ${usMB(x.m)} de modelos, ${usMB(x.c)} de chamadas` }, x.m + x.c ? h("span", {}, Math.round((x.m + x.c) / 1e6)) : null, x.c ? h("i", { className: "v1", style: `height:${Math.max(2, Math.round(x.c / max * 62))}px` }) : null, h("i", { className: "v0", style: `height:${Math.round(x.m / max * 62)}px` }), x.d.getDate()))),
     h("div", { className: "us-leg" }, h("span", {}, h("i", { className: "v0" }), "Modelos"), h("span", {}, h("i", { className: "v1" }), "Chamadas"))),
     ...(l.length ? [...donos].flatMap(([e, ls]) => [h("h2", { style: "margin:4px 2px 0" }, h("b", { className: "us-dono" }, e), h("span", {}, usN(ls.length, "link", "links"))), ...ls.map((x) => { const d = usLink(x); d.open = abertas.has(x.codigo); return d; })]) : [h("p", { className: "vazio cartao" }, t ? "Nada encontrado com esse texto." : "Nenhum uso registrado neste período. A contagem começou quando esta aba foi criada.")]),
-    h("p", { className: "vazio", style: "font-size:12px;padding:0 2px" }, `Medido no navegador de cada pessoa. A chamada direta não passa pelo Supabase. Cada registro sai sozinho depois de ${US.d.guarda_dias} dias. Nada da conversa é gravado.`));
+    h("p", { className: "vazio", style: "font-size:12px;padding:0 2px" }, `Medido no navegador de cada pessoa, sem nome nem e-mail de quem participa. Quem abre de novo conta como outro participante. A chamada direta não passa pelo Supabase. Cada registro sai sozinho depois de ${US.d.guarda_dias} dias. Nada da conversa é gravado.`));
 }
 async function usLer() {
   const vez = ++US.vez, { data, error } = await sb.rpc("estatisticas", { p_dias: US.dias }); if (vez !== US.vez) return;
@@ -419,7 +420,7 @@ async function usLer() {
 async function uso() {
   const el = $("uso");
   if (!$("us-corpo")) el.replaceChildren(h("div", { className: "chips", role: "group", "aria-label": "Período" }, [7, 30, 90, 180].map((n) => h("button", { type: "button", "aria-pressed": String(n === US.dias), onclick: (e) => { US.dias = n; e.currentTarget.parentNode.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === e.currentTarget))); usLer(); } }, `${n} dias`))),
-    h("input", { type: "search", className: "pr-busca", placeholder: "Buscar por nome, e-mail ou projeto", "aria-label": "Buscar por nome, e-mail ou projeto", oninput: (e) => { US.busca = e.target.value; usDesenha(); } }), h("div", { id: "us-corpo", style: "display:grid;gap:12px" }, h("p", { className: "vazio cartao" }, "Carregando…")));
+    h("input", { type: "search", className: "pr-busca", placeholder: "Buscar por projeto ou apresentador", "aria-label": "Buscar por projeto ou apresentador", oninput: (e) => { US.busca = e.target.value; usDesenha(); } }), h("div", { id: "us-corpo", style: "display:grid;gap:12px" }, h("p", { className: "vazio cartao" }, "Carregando…")));
   await usLer();
 }
 /* Endereços assinados: valem 1 hora, então depois de 50 minutos são pedidos de novo. O que ainda não chegou na nuvem não fica anotado. */
