@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { fitAspect, type CameraView } from "../lib/sketch";
 import { openRoom, type Room } from "./api";
-import { CopyButton, hour, linkUrl, ownLinks, QrBox } from "./ShareDialog";
+import { CopyButton, hour, linkUrl, LiveUrl, ownLinks, QrBox } from "./ShareDialog";
 import { type Parts, type Sel, type Share } from "./useShare";
 import type { TourHook } from "./useTour";
 
@@ -160,7 +160,7 @@ export default function LiveBar({ tour, share, inputs, selKey, setCamera, getSel
     </div>
     {ask && leading && <div role="alertdialog" aria-label="Pedido para conduzir" className="live-ask card"><span><b>{ask.nome}</b> quer conduzir</span><button className="primary sm" onClick={() => { send({ t: "aceitar", uid: ask.uid }); setAsk(null); }}>Aceitar</button><button className="ghost-btn" onClick={() => { send({ t: "recusar", uid: ask.uid }); setAsk(null); }}>Recusar</button></div>}
     {dialog === "room" && <Modal title="Apresentação ao vivo" onClose={() => setDialog(null)}>
-      <div className="live-url"><span className="muted small">Link</span><b>{url}</b></div>
+      <LiveUrl url={url} />
       <div className="row-btns"><CopyButton primary text={url} label="Copiar link" />{"share" in navigator && <button className="ghost-btn" onClick={() => void navigator.share({ url }).catch(() => undefined)}>Enviar link…</button>}<button className="ghost-btn" aria-expanded={qr} onClick={() => setQr((v) => !v)}>QR code</button></div>
       {qr && <QrBox url={url} title={own?.title ?? "Apresentação ao vivo"} until={own?.expires} />}
       {s.pin && <div className="pin-box"><span className="muted small">Código de apresentação</span><b className="pin">{s.pin}</b><CopyButton text={s.pin} label="Copiar código" /><span className="muted small">Quem tiver o link e o código acompanha o que você mostra. Mande o código por outro meio, separado do link. Vale até {hour(s.expira)}.</span></div>}

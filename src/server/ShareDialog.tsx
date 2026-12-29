@@ -23,6 +23,8 @@ export function CopyButton({ text, label, primary }: { text: string; label: stri
   const [st, setSt] = useState<"" | "ok" | "fail">("");
   return <button className={primary ? "primary sm" : "ghost-btn"} onClick={() => void copyText(text).then((ok) => { setSt(ok ? "ok" : "fail"); setTimeout(() => setSt(""), 1800); })}>{st === "ok" ? "✓ Copiado" : st === "fail" ? "Selecione e copie" : label}</button>;
 }
+/** A link, whole, to be read, copied by hand or by the button under it. */
+export function LiveUrl({ url, label = "Link" }: { url: string; label?: string }) { return <div className="live-url"><span className="muted small">{label}</span><b>{url}</b></div>; }
 /** The QR code of a link, to save, send or copy as a picture. */
 export function QrBox({ url, title, until: end }: { url: string; title: string; until?: string }) {
   const qr = useQr(url, title, end ? `Vale até ${day(end)}` : undefined), [st, setSt] = useState(""); useEffect(() => setSt(""), [url]); if (!qr) return null;
@@ -69,8 +71,8 @@ export default function ShareDialog({ info, count, left, busy: appBusy, onCreate
           <button className="ghost-btn wide code-btn" disabled={busy || appBusy || !count || spent} title="Cria o link e já gera o código para apresentar ao vivo" onClick={() => void create(true)}>{busy && asking ? step || "Preparando…" : "📡 Link com código de apresentação"}</button>
         </>}
         {made && <>
-          <div className="share-url"><input readOnly value={url} aria-label="Link" onFocus={(e) => e.currentTarget.select()} /><CopyButton primary text={url} label="Copiar link" /></div>
-          {"share" in navigator && <div className="row-btns"><button className="ghost-btn" onClick={() => void navigator.share({ title: made.link.title, url }).catch(() => undefined)}>Enviar link…</button></div>}
+          <LiveUrl url={url} />
+          <div className="row-btns"><CopyButton primary text={url} label="Copiar link" />{"share" in navigator && <button className="ghost-btn" onClick={() => void navigator.share({ title: made.link.title, url }).catch(() => undefined)}>Enviar link…</button>}</div>
           <QrBox url={url} title={made.link.title} until={made.link.expires} />
           <p className="muted small">Vale até {day(made.link.expires)}.</p>
           <RoomBox room={made.room} here={!!live && live.code === made.link.code} onAsk={() => void room(made.link.code)} />

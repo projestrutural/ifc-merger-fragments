@@ -2,7 +2,7 @@
 // with the person's agreement the file is kept on the server and a 30-day download link is made to send.
 import type { Arrival } from "./useShare";
 import { useEffect, useState } from "react";
-import { CopyButton, QrBox, linkUrl, type OwnLink } from "./ShareDialog";
+import { CopyButton, LiveUrl, QrBox, linkUrl, type OwnLink } from "./ShareDialog";
 import type { ServerInfo } from "./api";
 import { AccountLine, NO_LINKS, noLinksLeft, useServer } from "./context";
 
@@ -36,7 +36,8 @@ export default function SendLinkDialog({ info, file, onCreate, onClose }: {
           <button className="primary sm wide" disabled={busy || spent} onClick={() => void create()}>{busy ? step || "Preparando…" : "Guardar no servidor e criar link"}</button>
         </>}
         {link && <>
-          <div className="share-url"><input readOnly value={url} aria-label="Link de download" onFocus={(e) => e.currentTarget.select()} /><CopyButton primary text={url} label="Copiar link" /></div>
+          <LiveUrl url={url} label="Link de download" />
+          <div className="row-btns"><CopyButton primary text={url} label="Copiar link" /></div>
           <p className="muted small">Quem abrir o link baixa o arquivo. Vale até {new Date(link.expires).toLocaleDateString("pt-BR")}. O link fica na lista de Compartilhar vista, onde pode ser apagado.</p>
           <QrBox url={url} title={file.name} until={link.expires} />
           {canShare && <div className="row-btns"><button className="ghost-btn" onClick={share}>Compartilhar link…</button></div>}
