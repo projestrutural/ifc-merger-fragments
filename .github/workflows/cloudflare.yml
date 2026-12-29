@@ -1,4 +1,4 @@
-# Publica os dois aplicativos (IFC Merger e Tour virtual) juntos no Cloudflare Pages, projeto "projestrutural".
+# Publica os dois aplicativos (IFC Merger e Tour virtual) juntos no Cloudflare Pages, projeto "ifc-merger-view"; "ifc-online-tour" só leva ao tour.
 # Os dois precisam do mesmo endereço: dividem o armazenamento do navegador e a conta. Falta o segredo CLOUDFLARE_API_TOKEN? Não faz nada.
 name: Publicar no Cloudflare
 on:
@@ -71,4 +71,6 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: 2db7730b2d7c853ff36a6152b671bef6
-        run: npx --yes wrangler@4 pages deploy site --project-name projestrutural --branch main --commit-dirty=true
+        run: |
+          npx --yes wrangler@4 pages deploy site --project-name ifc-merger-view --branch main --commit-dirty=true
+          npx --yes wrangler@4 pages deploy merger/cloudflare/tour --project-name ifc-online-tour --branch main --commit-dirty=true
