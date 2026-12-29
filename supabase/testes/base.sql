@@ -423,7 +423,29 @@ select teste.nega('select public.premium_alterar(''outra@e'', ''{"unreal": true}
 reset role; update merger.equipe set premium = true where uid = (select id from auth.users where email = 'ana@e'); set role authenticated; select teste.sou('ana@e');
 select teste.ok((public.premium_contas()->>'pode_editar')::boolean and public.premium_alterar('outra@e', '{"dias_link": 11}')->>'dias_link' = '11', 'com a permissão, muda');
 select teste.ok(public.premium_historico('outra@e')->0->>'computador' = 'dashboard · ana', 'o histórico diz quem mudou pela dashboard'); select public.premium_alterar('outra@e', '{"dias_link": null}');
-reset role; update merger.equipe set premium = false; set role authenticated;
+-- quem edita (base_31)
+reset role; insert into merger.equipe (uid, nome) select id, 'outra' from auth.users where email = 'outra@e'; set role authenticated;
+select teste.sou('outra@e'); select teste.ok(not (public.premium_equipe()->>'pode')::boolean, 'da equipe, sem a permissão, só vê quem edita');
+select teste.nega('select public.premium_autorizar(''outra@e'', true)', 'PT403', 'ninguém se autoriza'); select teste.nega('select public.premium_autorizar(''ana@e'', false)', 'PT403', 'nem bloqueia os outros');
+select teste.sou('conta@e'); select teste.nega('select public.premium_equipe()', 'PT403', 'conta comum não vê a equipe'); select teste.nega('select public.premium_autorizar(''conta@e'', true)', 'PT403', 'conta comum não autoriza');
+select teste.sou('pc@e'); select teste.nega('select public.premium_autorizar(''outra@e'', true)', 'PT403', 'o computador da Central não autoriza pessoas');
+select teste.sou('ana@e'); select teste.nega('select public.premium_autorizar(''ana@e'', false)', 'PT409', 'ninguém muda a própria permissão'); select teste.nega('select public.premium_autorizar(''conta@e'', true)', 'PT404', 'só quem é da equipe é liberado');
+select teste.ok((select (x->>'premium')::boolean from jsonb_array_elements(public.premium_autorizar('OUTRA@e', true)->'pessoas') x where x->>'email' = 'outra@e'), 'quem tem a permissão libera outra pessoa');
+select teste.ok(public.premium_historico('outra@e')->0->'mudanca' = '{"editar_premium": true}' and public.premium_historico('outra@e')->0->>'computador' = 'dashboard · ana', 'a liberação fica no histórico');
+select teste.sou('outra@e'); select teste.ok((public.premium_contas()->>'pode_editar')::boolean, 'a pessoa liberada passa a editar');
+select teste.sou('ana@e'); select public.premium_autorizar('outra@e', false); select teste.sou('outra@e'); select teste.ok(not (public.premium_contas()->>'pode_editar')::boolean, 'e bloqueada deixa de editar');
+-- cada pessoa da equipe com os seus recursos (base_31)
+select teste.sou('ana@e'); do $$ declare r jsonb; begin
+  select x into r from jsonb_array_elements(public.premium_contas('outra@e')->'contas') x; perform teste.ok((r->>'incluir_ifc')::boolean and (r->>'unreal')::boolean and r->'limite_links' = 'null' and r->'limite_mb' = 'null' and r->'limite_envios' = 'null', 'a equipe começa com tudo liberado e sem limites');
+  r := public.premium_alterar('outra@e', '{"unreal": false, "limite_links": 0, "limite_mb": 7, "limite_envios": 2}'); perform teste.ok(not (r->>'unreal')::boolean and (r->>'incluir_ifc')::boolean and r->>'limite_links' = '0' and r->>'cota_mb' = '7' and r->>'limite_envios' = '2', 'ajustar uma pessoa da equipe muda só o que foi pedido');
+  perform teste.sou('outra@e'); r := public.minha_conta(); perform teste.ok((r->>'equipe')::boolean and not (r->'recursos'->>'unreal')::boolean and (r->'recursos'->>'ifc')::boolean and r->>'limiteLinks' = '0' and r->'imagensEnvios'->>'limite' = '2', 'e vale para a pessoa, que continua na equipe');
+  perform teste.sou('ana@e'); r := public.minha_conta(); perform teste.ok((r->'recursos'->>'unreal')::boolean and r->'limiteLinks' = 'null', 'as outras pessoas da equipe seguem com tudo'); end $$;
+select teste.sou('outra@e'); select teste.nega('select public.criar_link(''t'', teste.lista(''g.ifc'', ''g.frag''), teste.cena(''g''))', 'PT409', 'da equipe, com 0 links, não cria');
+select teste.sou('ana@e'); do $$ declare r jsonb := public.premium_alterar('outra@e', '{"unreal": true, "limite_links": null, "limite_mb": null, "limite_envios": null}'); begin
+  perform teste.ok((r->>'unreal')::boolean and r->'limite_links' = 'null' and r->'cota_mb' = 'null' and r->'limite_envios' = 'null', 'vazio e liberado voltam a sem limite'); end $$;
+select teste.nega('select public.premium_alterar(''conta@e'', ''{"limite_links": null}'')', 'PT400', 'fora da equipe o total de links não fica vazio');
+reset role; select teste.ok((select ajustes = '{}' from merger.equipe where nome = 'outra'), 'sem ajustes sobrando'); set role authenticated;
+reset role; delete from merger.equipe where nome = 'outra'; update merger.equipe set premium = false; set role authenticated;
 select teste.sou('conta@e'); select teste.nega('select public.premium_historico()', 'PT403', 'conta comum não vê o histórico'); select teste.sou('pc@e');
 -- base_28: imagens guardadas
 reset role; insert into merger.pedidos (id, uid, email, titulo, vistas, tamanho, estado) select repeat('9', 32), id, email, 'Guardar', 2, 1, 'pronto' from auth.users where email = 'conta@e'; set role authenticated;
