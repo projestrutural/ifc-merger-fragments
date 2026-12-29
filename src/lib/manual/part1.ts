@@ -25,11 +25,12 @@ export const PART1: Chapter[] = [
       sec("tela", "As partes da tela",
         table(["Parte", "Onde fica", "Para que serve"], [
           ["Barra de título", "No topo", "Título do projeto, Projetos, Aparência, Iniciar merge (ou Gerar IFC), Baixar IFC, Enviar… e Ajuda."],
-          ["Painel lateral", "À esquerda", "Guias **Modelos**, **Elementos** e **Materiais**. Durante uma comparação, mostra o painel de revisões."],
+          ["Janela dos modelos", "À esquerda; recolhe no botão ☰", "Guias **Modelos**, **Elementos** e **Materiais**. Durante uma comparação, mostra o painel de revisões."],
           ["Vista 3D", "No centro", "Os modelos, a barra de ferramentas da vista, em quatro abas: **Visualização** (Enquadrar, Cor por modelo, Caixa de corte, Vistas, Chão e Grid; depois do merge, também Resultado), **Montar** (Modelos, Mover modelo, Mapa e Terreno), **Conferir** (Medir, Interferências e Desenhar) e **Apresentar** (Tour virtual, Capturas e Compartilhar), e o ViewCube com as setas de movimento."],
           ["Log", "Embaixo, à esquerda", "Histórico do que o aplicativo fez: arquivos carregados, encaixes estimados, avisos e erros."],
         ]),
         img("barra-titulo", "Barra de título."),
+        img("barra-ferramentas", "As quatro abas da barra de ferramentas."),
         tip("Modelos, Elementos e Materiais ficam em uma janela flutuante: arraste pela barra de cima para mudar de lugar, **✕** recolhe no botão **☰** e o **☰** abre de novo. A borda direita do painel e a borda de cima do Log podem ser arrastadas para mudar o tamanho; duplo clique volta ao tamanho padrão."),
       ),
       sec("privacidade", "Onde ficam os seus arquivos",
