@@ -3,7 +3,7 @@ import { type Chapter, img, list, p, sec, steps, table, tip, warn } from "./type
 export const PART1: Chapter[] = [
   {
     id: "visao-geral", title: "Visão geral",
-    intro: "O IFC Merger Fragments abre, confere, posiciona e une arquivos IFC direto no navegador, sem instalar nada. É a versão do IFC Merger Online reescrita com a biblioteca Fragments (That Open), mais leve para modelos grandes, e publicada no GitHub Pages.",
+    intro: "O IFC Merger Online abre, confere, posiciona e une arquivos IFC direto no navegador, sem instalar nada. O IFC Tour Virtual leva os mesmos modelos para um passeio em primeira pessoa, sozinho ou em reunião. Esta versão usa a biblioteca Fragments (That Open), mais leve para modelos grandes.",
     sections: [
       sec("o-que-faz", "O que o aplicativo faz",
         p("Da conferência inicial à entrega, os recursos estão organizados nestes grupos. A última coluna indica onde encontrar o passo a passo neste manual."),

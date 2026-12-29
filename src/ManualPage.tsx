@@ -62,7 +62,7 @@ export default function ManualPage({ onClose }: { onClose?: () => void }) {
   const chapters = useMemo(() => searchManual(MANUAL, query), [query]);
   const numberOf = (id: string) => MANUAL.findIndex((c) => c.id === id) + 1;
   const found = chapters.reduce((n, c) => n + c.sections.length, 0);
-  useEffect(() => { if (onClose) return; document.title = `${MANUAL_TITLE} · ${MANUAL_APP}`; try { document.documentElement.dataset.theme = (localStorage.getItem("ifm-theme-set") !== "1" || localStorage.getItem("ifm-theme") === "dark") ? "dark" : "light"; } catch { /* none */ } }, []);
+  useEffect(() => { if (onClose) return; document.title = `${MANUAL_TITLE} · ${MANUAL_APP}`; try { document.documentElement.dataset.theme = "light"; /* the manual is always light, as its pictures */ } catch { /* none */ } }, []);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") { if (document.querySelector(".m-zoom")) setZoom(null); else onClose?.(); } }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, []);
   /** PDF: every screenshot is loaded first, then the browser's print dialog (Salvar como PDF). */
   /** The PDF built with the site (scripts/manual-pdf.mjs); without it, the browser's print dialog (Salvar como PDF). */
@@ -74,7 +74,7 @@ export default function ManualPage({ onClose }: { onClose?: () => void }) {
     setQuery(""); document.querySelectorAll<HTMLImageElement>(".m-shot img").forEach((i) => { i.loading = "eager"; }); setTimeout(() => window.print(), 1500);
   };
   return (
-    <div className="manual">
+    <div className="manual" data-theme="light">
       <header className="m-head">
         <div className="m-brand"><div className="logo">JB</div><div><h1>{MANUAL_TITLE}</h1><p className="muted small mono">{MANUAL_APP} · {MANUAL_DATE}</p></div></div>
         <div className="m-actions">
@@ -90,7 +90,11 @@ export default function ManualPage({ onClose }: { onClose?: () => void }) {
         <aside className="m-side"><p className="muted small mono">ÍNDICE</p><Toc chapters={chapters} numberOf={numberOf} /></aside>
         <main className="m-main">
           <details className="m-toc-mobile"><summary>Índice</summary><Toc chapters={chapters} numberOf={numberOf} onPick={() => (document.querySelector(".m-toc-mobile") as HTMLDetailsElement | null)?.removeAttribute("open")} /></details>
-          <div className="m-cover"><h1>{MANUAL_TITLE}</h1><p>{MANUAL_APP} · {MANUAL_DATE}</p><p>J B DORR Estrutural</p></div>
+          <div className="m-cover">
+            <p className="m-cover-kind">{MANUAL_TITLE}</p>
+            {([["IFC MERGER ONLINE", "capa-merger"], ["IFC TOUR VIRTUAL", "capa-tour"]] as const).map(([name, id]) => <section key={id}><h1>{name}</h1><img src={`${base()}manual/${id}.webp`} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} /></section>)}
+            <p className="m-cover-by">J B Dorr Estrutural · {MANUAL_DATE}</p>
+          </div>
           {chapters.map((c) => (
             <section key={c.id} id={c.id} className="m-ch">
               <h2>{numberOf(c.id)}. {c.title}</h2>

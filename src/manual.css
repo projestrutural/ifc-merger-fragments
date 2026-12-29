@@ -30,14 +30,17 @@
 .m-zoom { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgba(0,0,0,.75); cursor: zoom-out; }
 .m-zoom img { max-width: 100%; max-height: 100%; border-radius: 6px; }
 .m-foot { border-top: 1px solid var(--rule); padding: 24px 0; text-align: center; font-size: 12px; } .m-foot a { color: var(--muted); }
-.m-cover { display: none; }
+.m-cover { display: grid; gap: 18px; margin-bottom: 40px; padding: 32px clamp(16px, 5vw, 48px); border-radius: 16px; text-align: center; color: #0d2438; background: linear-gradient(#609bd6, #96c1e8 30%, #cde2f5 65%, #f0f7fd); }
+.m-cover p { margin: 0; } .m-cover h1 { margin: 0 0 12px; font-size: clamp(28px, 6.2vw, 52px); line-height: 1.05; font-weight: 800; letter-spacing: -.01em; }
+.m-cover img { display: block; width: 100%; border-radius: 12px; border: 3px solid #fff; box-sizing: border-box; box-shadow: 0 8px 24px rgba(13, 36, 56, .25); } .m-cover-kind { font-size: 18px; font-weight: 600; } .m-cover-by { font-weight: 600; }
+.manual { color: var(--ink); --accent: #0b7285; --on-accent: #fff; }
 @media (max-width: 900px) { .m-body { grid-template-columns: 1fr; } .m-side { display: none; } .m-toc-mobile { display: block; margin-bottom: 24px; border: 1px solid var(--rule); border-radius: 8px; background: var(--card); padding: 8px 12px; } }
 @media print {
   html, body, #root, .manual { height: auto; overflow: visible; background: #fff; color: #000; }
   :root, [data-theme="dark"] { --ink: #111; --muted: #555; --rule: #ccc; --soft: #f3f3f3; --card: #fff; --bg: #fff; --accent: #0b7285; color-scheme: light; }
   .m-head, .m-side, .m-toc-mobile, .m-zoom, .m-foot { display: none !important; }
   .m-body { display: block; padding: 0; }
-  .m-cover { display: block; text-align: center; padding-top: 35vh; break-after: page; } .m-cover h1 { font-size: 32px; }
+  .m-cover { height: 258mm; box-sizing: border-box; margin: 0; padding: 9mm 11mm; align-content: space-between; break-after: page; print-color-adjust: exact; -webkit-print-color-adjust: exact; } .m-cover h1 { font-size: 45px; } .m-cover img { height: 84mm; object-fit: cover; }
   .m-ch { break-before: page; } .m-fig, .m-note, .m-table tr { break-inside: avoid; } .m-table { overflow: visible; } .m-table thead { display: table-header-group; } .m-main h3 { break-after: avoid; }
   .m-shot { border-color: #ccc; } .m-shot img { max-height: 16cm; object-fit: contain; }
 }

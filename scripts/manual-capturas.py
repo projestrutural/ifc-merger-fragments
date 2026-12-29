@@ -14,6 +14,7 @@ TOUR = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else RAIZ.parent / "ifc-vis
 SAI = RAIZ / "public" / "manual"; SAI.mkdir(parents=True, exist_ok=True)
 TMP = pathlib.Path(tempfile.mkdtemp()); ESC = 1.5
 medidas, falhas = {}, []
+CLARO = "for (const [k, v] of Object.entries({'ifm-side-w': '350', 'ifm-theme': 'light', 'ifm-theme-set': '1', 'ifm-bg': 'sky'})) localStorage.setItem(k, v)"  # tema claro e fundo Céu
 
 class Mudo(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -50,7 +51,7 @@ with sync_playwright() as p:
     merger, visita = servir(RAIZ / "dist"), servir(TOUR / "dist")
     def abrir(url, **k):
         c = b.new_context(locale="pt-BR", timezone_id="America/Sao_Paulo", device_scale_factor=k.pop("dpr", ESC), **k); g = c.new_page(); g.set_default_timeout(9000)
-        c.add_init_script("localStorage.setItem('ifm-side-w','350')"); g.on("pageerror", lambda e: print("ERRO NA PÁGINA", str(e)[:200])); g.goto(url); g.wait_for_timeout(3000); return g
+        c.add_init_script(CLARO); g.on("pageerror", lambda e: print("ERRO NA PÁGINA", str(e)[:200])); g.goto(url); g.wait_for_timeout(3000); return g
     def foto(g, id, alvo=None, largura=None, corta=None, margem=0):
         g.wait_for_timeout(900); f = TMP / f"{id}.png"
         if alvo:
@@ -78,6 +79,9 @@ with sync_playwright() as p:
         g.mouse.move(700, 420)
         for _ in range(3): g.mouse.wheel(0, -240); g.wait_for_timeout(250)
     passo("visao-geral", lambda: bt("Cor por modelo"), perto, lambda: foto(g, "visao-geral"))
+    def capa(id, some, **corta):
+        e = g.add_style_tag(content=some + "{visibility:hidden!important}"); foto(g, id, corta=corta, largura=700); e.evaluate("e => e.remove()")
+    passo("capa-merger", lambda: capa("capa-merger", ".stage > :not(canvas):not(:has(canvas)), .top", x=180, y=140, width=960, height=480))
     passo("barra-titulo", lambda: foto(g, "barra-titulo", ".top", 1100))
     passo("cartao-modelo", lambda: foto(g, "cartao-modelo", ".side", 350))
     passo("elementos", lambda: guia("Elementos"), lambda: esperar(2), lambda: foto(g, "elementos", ".side", 350))
@@ -136,12 +140,12 @@ with sync_playwright() as p:
     sessao = dict(access_token=f"{b64(dict(alg='HS256', typ='JWT'))}.{b64(dict(sub='u', exp=fim, role='authenticated'))}.x", refresh_token="r", expires_at=fim, expires_in=86400, token_type="bearer", user=pessoa)
     conta = dict(equipe=False, diasLink=30, limiteArquivoMB=600, email="cliente@exemplo.com", limiteLinks=5, linksCriados=2, linksAtivos=2, espacoMB=640, cotaMB=1500, semMarca=False, imagensLargura=1920, imagensProntas=7,
                  imagensEnvios=dict(usados=4, limite=10, andamento=0, volta=time.time() + 9 * 86400, dias=30), recursos=dict(ifc=True, unreal=False, imagens=True))
-    c = b.new_context(locale="pt-BR", timezone_id="America/Sao_Paulo", device_scale_factor=ESC, viewport=dict(width=1280, height=800)); c.add_init_script(f"localStorage.setItem('ifm-nuvem-equipe', {json.dumps(json.dumps(sessao))})"); g = c.new_page(); g.set_default_timeout(9000)
+    c = b.new_context(locale="pt-BR", timezone_id="America/Sao_Paulo", device_scale_factor=ESC, viewport=dict(width=1280, height=800)); c.add_init_script(CLARO); c.add_init_script(f"localStorage.setItem('ifm-nuvem-equipe', {json.dumps(json.dumps(sessao))})"); g = c.new_page(); g.set_default_timeout(9000)
     g.route("**/*supabase.co/**", lambda q: q.fulfill(status=200, headers={"access-control-allow-origin": "*", "access-control-allow-headers": "*"}, json=conta if "minha_conta" in q.request.url else pessoa if "/user" in q.request.url else []))
     g.goto(merger); esperar(4); passo("conta-uso", lambda: g.locator(".account-btn").click(), lambda: foto(g, "conta-uso", ".account-menu")); c.close()
 
     # Tour
-    g = abrir(visita, viewport=dict(width=1280, height=800), dpr=1); g.set_default_timeout(90000); g.locator("button:has-text('Ver um exemplo')").click(); esperar(9)
+    g = abrir(visita, viewport=dict(width=1280, height=800)); g.set_default_timeout(90000); g.locator("button:has-text('Ver um exemplo')").click(); esperar(9)
     for nome in ("Entrar na visita", "Fazer o tour", "Tour", "Visitar"):
         l = g.locator(f"button:has-text('{nome}'):visible")
         if l.count(): l.first.click(); break
@@ -150,7 +154,8 @@ with sync_playwright() as p:
         if g.locator(".v-skip").count(): g.evaluate("document.querySelector('.v-skip').click()"); break
     esperar(4); clica = lambda t: g.evaluate("t=>[...document.querySelectorAll('.v-dock button,.v-tiles button')].find(e=>e.offsetParent&&e.innerText.includes(t)).click()", t)
     passo("tour-barra", lambda: clica("Percorrer"), lambda: foto(g, "tour-barra"))
-    passo("tour-voo", lambda: clica("Voo"), lambda: esperar(5), lambda: g.mouse.move(640, 300), lambda: foto(g, "tour-voo"))
+    passo("tour-voo", lambda: clica("Voo"), lambda: esperar(4), lambda: g.locator(".v-slide input").nth(0).fill("9"), lambda: g.locator(".v-slide input").nth(1).evaluate("e => { const v = Math.round(+e.min + (+e.max - +e.min) * .12); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, v); e.dispatchEvent(new Event('input', { bubbles: true })); }"), lambda: esperar(9), lambda: g.mouse.move(640, 300), lambda: foto(g, "tour-voo"))
+    passo("capa-tour", lambda: capa("capa-tour", ".visit-ui, .visit-ui *", x=370, y=215, width=500, height=250))
     b.close()
 
 print("\nTamanhos para src/lib/manual/images.ts:")

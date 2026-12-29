@@ -6,7 +6,7 @@ import { PART4 } from "./part4";
 import type { Chapter } from "./types";
 
 export const MANUAL_TITLE = "Manual do usuário";
-export const MANUAL_APP = "IFC Merger Fragments";
+export const MANUAL_APP = "IFC Merger Online e IFC Tour Virtual";
 /** Shown on the page and on the printed cover; update when the content changes. */
 export const MANUAL_DATE = "dezembro de 2026";
 

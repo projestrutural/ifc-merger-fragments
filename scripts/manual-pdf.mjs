@@ -50,7 +50,7 @@ try {
   await page.pdf({
     path: OUT, format: "A4", printBackground: true, margin: { top: "16mm", bottom: "18mm", left: "16mm", right: "16mm" },
     displayHeaderFooter: true, headerTemplate: "<span></span>",
-    footerTemplate: '<div style="width:100%;font-size:8px;color:#888;padding:0 16mm;display:flex;justify-content:space-between"><span>IFC Merger Fragments · Manual do usuário</span><span class="pageNumber"></span></div>',
+    footerTemplate: '<div style="width:100%;font-size:8px;color:#888;padding:0 16mm;display:flex;justify-content:space-between"><span>IFC Merger Online e IFC Tour Virtual · Manual do usuário</span><span class="pageNumber"></span></div>',
   });
   await browser.close();
   console.log(`Manual em PDF: ${OUT} (${((await stat(OUT)).size / 1024).toFixed(0)} KB)`);

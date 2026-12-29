@@ -37,7 +37,7 @@ export type { Floor, FloorImage, GroundInfo } from "./lib/ground";
 export interface Picked { modelId: string; localId: number; point: THREE.Vector3; stacked?: number[] }
 export type Background = "theme" | "sky" | "grey" | "white" | "black";
 
-const BG: Record<Exclude<Background, "theme">, string> = { sky: "#cfe0f2", grey: "#8a919b", white: "#ffffff", black: "#000000" };
+const BG: Record<Exclude<Background, "theme" | "sky">, string> = { grey: "#8a919b", white: "#ffffff", black: "#000000" };
 
 /** Background of the theme: a soft glow over a blue-black, as in IFC Merger Online; a little noise keeps the dark tones from showing bands. */
 function glow(dark: boolean): THREE.Texture {
@@ -46,6 +46,16 @@ function glow(dark: boolean): THREE.Texture {
     const u = x / (W - 1) - 0.5, v = 1 - y / (H - 1) - 0.32, t = Math.min(1, Math.hypot(u, v) / 0.84), n = Math.random() - 0.5, i = (y * W + x) * 4;
     for (let k = 0; k < 3; k++) d[i + k] = Math.round(a[k]! + (b[k]! - a[k]!) * t + n);
     d[i + 3] = 255;
+  }
+  const t = new THREE.DataTexture(d, W, H); t.colorSpace = THREE.SRGBColorSpace; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}
+
+/** "Céu": deep blue at the top, almost white at the horizon. */
+function sky(): THREE.Texture {
+  const W = 4, H = 512, d = new Uint8Array(W * H * 4), stops: [number, number[]][] = [[0, [240, 247, 253]], [0.35, [205, 226, 245]], [0.7, [150, 193, 232]], [1, [96, 155, 214]]];
+  for (let y = 0; y < H; y++) {
+    const v = y / (H - 1), k = Math.max(1, stops.findIndex(([at]) => at >= v)), [p, a] = stops[k - 1]!, [q, b] = stops[k]!, t = (v - p) / (q - p);
+    for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; for (let c = 0; c < 3; c++) d[i + c] = Math.round(a[c]! + (b[c]! - a[c]!) * t); d[i + 3] = 255; }
   }
   const t = new THREE.DataTexture(d, W, H); t.colorSpace = THREE.SRGBColorSpace; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 }
@@ -766,7 +776,7 @@ export class Viewer {
 
   setLook(bg: Background, dark: boolean, showGrid: boolean) {
     const old = this.scene.background; if (old instanceof THREE.Texture) old.dispose();
-    this.scene.background = bg === "theme" ? glow(dark) : new THREE.Color(BG[bg]);
+    this.scene.background = bg === "theme" ? glow(dark) : bg === "sky" ? sky() : new THREE.Color(BG[bg]);
     if (dark !== this.dark) { this.dark = dark; const [size, cell] = this.gridKey.split("|").map(Number); this.newGrid(size!, cell!); }
     this.grid.visible = showGrid; this.startAxes.visible = showGrid && this.gridStart;
     this.request();
