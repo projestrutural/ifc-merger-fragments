@@ -20,6 +20,8 @@ export const hour = (d: string) => new Date(d).toLocaleTimeString("pt-BR", { hou
 
 /** "às 11:37", with the day when it is not today. */
 const until = (d: string) => `${new Date(d).toDateString() === new Date().toDateString() ? "" : `${new Date(d).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}, `}${hour(d)}`;
+/** Copy the access code of a presentation, or send it by the apps of the device: apart from the link, so without it. */
+export const CodeButtons = ({ code }: { code: string }) => <div className="row-btns"><CopyButton text={code} label="Copiar código" />{"share" in navigator && <button type="button" className="ghost-btn" onClick={() => void navigator.share({ text: `Código de apresentação: ${code}` }).catch(() => undefined)}>Enviar código…</button>}</div>;
 export function CopyButton({ text, label, primary }: { text: string; label: string; primary?: boolean }) {
   const [st, setSt] = useState<"" | "ok" | "fail">("");
   return <button className={primary ? "primary sm" : "ghost-btn"} onClick={() => void copyText(text).then((ok) => { setSt(ok ? "ok" : "fail"); setTimeout(() => setSt(""), 1800); })}>{st === "ok" ? "✓ Copiado" : st === "fail" ? "Selecione e copie" : label}</button>;
@@ -88,7 +90,7 @@ export default function ShareDialog({ info, count, left, busy: appBusy, onCreate
 /** The access code of a presentation, or the button that makes it: the same as in the Tour virtual. */
 function RoomBox({ room, here, onAsk }: { room?: ShareRoom; here?: boolean; onAsk: () => void }) {
   if (!room?.codigo) return <div className="pin-box"><button className="primary sm wide" disabled={!!room?.etapa} onClick={onAsk}>{room?.etapa ?? "Gerar código de apresentação"}</button><span className={room?.erro ? "err-text small" : "muted small"} role={room?.erro ? "alert" : undefined}>{room?.erro ?? "Para conduzir ao vivo: quem tiver o link e o código acompanha o que você mostra."}</span></div>;
-  return <div className="pin-box"><span className="muted small">Código de apresentação</span><b className="pin" data-testid="share-pin">{room.codigo}</b><CopyButton text={room.codigo} label="Copiar código" />
+  return <div className="pin-box"><span className="muted small">Código de apresentação</span><b className="pin" data-testid="share-pin">{room.codigo}</b><CodeButtons code={room.codigo} />
     {room.ir && <button className="primary sm wide" onClick={() => window.open(room.ir!, "_blank")}>Começar a apresentação</button>}
     <span className="muted small">{room.ir ? "Abre em outra aba, com você conduzindo. " : here ? "Você está conduzindo. " : ""}Quem tiver o link e o código acompanha o que você mostra. Mande o código por outro meio, separado do link.{room.vale ? ` Vale até ${until(room.vale)}.` : ""}</span></div>;
 }

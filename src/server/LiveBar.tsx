@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { fitAspect, type CameraView } from "../lib/sketch";
 import { openRoom, type Room } from "./api";
-import { CopyButton, hour, linkUrl, LiveUrl, ownLinks, QrBox } from "./ShareDialog";
+import { CodeButtons, CopyButton, hour, linkUrl, LiveUrl, ownLinks, QrBox } from "./ShareDialog";
 import { type Parts, type Sel, type Share } from "./useShare";
 import type { TourHook } from "./useTour";
 
@@ -169,7 +169,7 @@ export default function LiveBar({ held, tour, share, inputs, selKey, setCamera, 
     {ask && leading && <div role="alertdialog" aria-label="Pedido para conduzir" className="live-ask card"><span><b>{ask.nome}</b> quer conduzir</span><button className="primary sm" onClick={() => { send({ t: "aceitar", uid: ask.uid }); setAsk(null); }}>Aceitar</button><button className="ghost-btn" onClick={() => { send({ t: "recusar", uid: ask.uid }); setAsk(null); }}>Recusar</button></div>}
     {dialog === "room" && <Modal title="Apresentação ao vivo" onClose={() => setDialog(null)}>
       {theLink}
-      {s.pin && <div className="pin-box"><span className="muted small">Código de apresentação</span><b className="pin">{s.pin}</b><CopyButton text={s.pin} label="Copiar código" /><span className="muted small">Quem tiver o link e o código acompanha o que você mostra. Mande o código por outro meio, separado do link. Vale até {hour(s.expira)}.</span></div>}
+      {s.pin && <div className="pin-box"><span className="muted small">Código de apresentação</span><b className="pin">{s.pin}</b><CodeButtons code={s.pin} /><span className="muted small">Quem tiver o link e o código acompanha o que você mostra. Mande o código por outro meio, separado do link. Vale até {hour(s.expira)}.</span></div>}
       <div><b className="small">Participantes</b><ul className="live-people">{people.map((p) => <li key={p.uid}>{p.uid === leader ? "📡" : "👁"} {p.nome}{p.uid === me ? " (você)" : ""}{p.uid === leader ? <span className="muted small"> · conduzindo</span> : null}</li>)}</ul></div>
       <button className="ghost-btn danger wide" onClick={leave}>{s.dono ? "Encerrar apresentação" : "Sair da apresentação"}</button>
     </Modal>}
