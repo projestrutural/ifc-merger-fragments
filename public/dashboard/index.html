@@ -17,7 +17,7 @@
 html, body { margin: 0; background: var(--fundo); color: var(--texto); font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
 header { position: sticky; top: 0; z-index: 5; background: var(--escuro); color: #fff; padding: calc(10px + env(safe-area-inset-top)) 14px 10px; display: flex; align-items: center; gap: 10px; }
 header img { width: 30px; height: 30px; border-radius: 7px; background: #fff; }
-header h1 { font-size: 16px; margin: 0; font-weight: 650; flex: 1; line-height: 1.15; } header h1 small { display: block; font-size: 12px; font-weight: 400; color: #b9c1d1; }
+header h1 { font-size: 16px; margin: 0; font-weight: 650; flex: 1; min-width: 0; line-height: 1.15; } header h1 small { display: block; font-size: 12px; font-weight: 400; color: #b9c1d1; } header h1 small[hidden] { display: none; } #conta { margin-top: 2px; color: #fff; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 header button { background: rgba(255,255,255,.12); color: #fff; border: 0; border-radius: 9px; padding: 7px 10px; font: inherit; font-size: 13px; }
 [hidden] { display: none !important; }
 main { padding: 12px 12px calc(84px + env(safe-area-inset-bottom)); max-width: 760px; margin: 0 auto; display: grid; gap: 12px; }
@@ -84,7 +84,7 @@ main { grid-template-columns: minmax(0, 1fr); } .filtro-g { display: flex; align
 details.pr { padding: 0; } details.pr > summary { list-style: none; cursor: pointer; padding: 13px 14px; display: grid; grid-template-columns: minmax(0, 1fr) 20px; gap: 2px 8px; align-items: center; } details.pr > summary::-webkit-details-marker { display: none; }
 details.pr > summary b { font-weight: 600; overflow-wrap: anywhere; } details.pr > summary .s { grid-column: 1; font-size: 12px; color: var(--cinza); } details.pr > summary svg { grid-column: 2; grid-row: 1 / span 2; width: 18px; height: 18px; color: var(--cinza); transition: transform .15s; } details.pr[open] > summary svg { transform: rotate(180deg); }
 details.pr.padrao { background: #eef3ff; border-color: #c7d6fb; } .pr-dentro { padding: 0 14px 14px; } .pr-dentro h4 { margin: 12px 0 0; font-size: 12px; color: var(--cinza); font-weight: 600; }
-.pr-l { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 6px 0; border-top: 1px solid var(--linha); } .pr-l > span { min-width: 0; } .pr-l small { display: block; font-size: 12px; color: var(--cinza); } .pr-l input[type=number], .pr-l select { font: inherit; font-size: 16px; padding: 8px 9px; border: 1px solid var(--linha); border-radius: 9px; background: #fff; color: var(--texto); } .pr-l input[type=number] { width: 96px; text-align: right; flex: none; } .pr-l select { max-width: 170px; } .pr-l :disabled { opacity: .6; }
+.pr-l { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 6px 0; border-top: 1px solid var(--linha); } .pr-l > span:not(.chave) { min-width: 0; overflow-wrap: anywhere; } .pr-l small { display: block; font-size: 12px; color: var(--cinza); } .pr-l input[type=number], .pr-l select { font: inherit; font-size: 16px; padding: 8px 9px; border: 1px solid var(--linha); border-radius: 9px; background: #fff; color: var(--texto); } .pr-l input[type=number]::placeholder { font-size: 14px; } .pr-l input[type=number] { width: 112px; text-align: right; flex: none; } .pr-l select { max-width: 170px; } .pr-l :disabled { opacity: .6; } .pr-l .chave input { opacity: 0; }
 .chave { position: relative; flex: none; width: 46px; height: 28px; } .chave input { position: absolute; inset: -8px; width: auto; height: auto; opacity: 0; margin: 0; z-index: 1; cursor: pointer; } .chave i { position: absolute; inset: 0; border-radius: 99px; background: #c3c9d4; transition: background .15s; } .chave i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; } .chave input:checked + i { background: var(--azul); } .chave input:checked + i::after { transform: translateX(18px); } .chave input:focus-visible + i { outline: 3px solid #93b4ff; outline-offset: 2px; } .chave input:disabled + i { opacity: .5; }
 .pr-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } .pr-acts .botao { padding: 9px 12px; font-size: 14px; } .pr-acts .botao:disabled { opacity: .45; } .pr-diz { font-size: 13px; min-height: 18px; margin: 8px 0 0; } .tag { display: inline-block; font-size: 11px; font-weight: 500; line-height: 16px; border-radius: 99px; padding: 0 8px; background: #e0e7ff; color: #3730a3; }
 #pr-hist { width: min(560px, calc(100vw - 24px)); max-height: 82vh; border: 0; border-radius: 14px; padding: 16px; color: inherit; } #pr-hist::backdrop { background: rgba(11,15,23,.55); } #pr-hist h3 { margin: 0 0 8px; font-size: 16px; overflow-wrap: anywhere; } #pr-hist .lista { margin-bottom: 12px; } #pr-hist .lista li { overflow-wrap: anywhere; }
@@ -92,7 +92,7 @@ details.pr.padrao { background: #eef3ff; border-color: #c7d6fb; } .pr-dentro { p
 </style>
 </head>
 <body>
-<header><img src="icone-192.png" alt=""><h1>Dashboard<small id="quando">Carregando…</small></h1><button id="atualizar" type="button" aria-label="Atualizar agora">↻</button><button id="sair" type="button" hidden>Sair</button></header>
+<header><img src="icone-192.png" alt=""><h1>Dashboard<small id="conta" hidden></small><small id="quando">Carregando…</small></h1><button id="atualizar" type="button" aria-label="Atualizar agora">↻</button><button id="sair" type="button" hidden>Sair</button></header>
 <main id="painel"></main>
 <main id="galeria" hidden></main>
 <main id="premium" hidden></main>
@@ -126,11 +126,11 @@ async function iniciar() {
   } catch { $("painel").replaceChildren(h("p", { className: "aviso" }, "Não consegui ler a configuração do servidor. Tente de novo mais tarde.")); return; }
   const { data } = await sb.auth.getSession();
   if (!data.session) return entrar();
-  $("sair").hidden = false; $("abas").hidden = false; await ler(); setInterval(() => { if (!document.hidden) ler(); }, 20000);
+  $("sair").hidden = false; $("abas").hidden = false; $("conta").textContent = $("conta").title = data.session.user.email || ""; $("conta").hidden = false; await ler(); setInterval(() => { if (!document.hidden) ler(); }, 20000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) ler(); });
 }
 function entrar(msg) {
-  $("abas").hidden = true; $("sair").hidden = true; $("quando").textContent = "Entre com a conta da equipe";
+  $("abas").hidden = true; $("sair").hidden = $("conta").hidden = true; $("quando").textContent = "Entre com a conta da equipe";
   const email = h("input", { type: "email", autocomplete: "username", placeholder: "E-mail", required: true }), senha = h("input", { type: "password", autocomplete: "current-password", placeholder: "Senha", required: true }), erro = h("p", { className: "mal", role: "alert" }, msg || "");
   $("painel").hidden = false; $("galeria").hidden = $("premium").hidden = true;
   $("painel").replaceChildren(h("section", { className: "cartao" }, h("h2", {}, "Entrar"), h("form", { className: "entrar", onsubmit: async (e) => {
@@ -220,9 +220,9 @@ function linksCartao() {
 }
 // ---- Recursos Premium: a mesma aba da Central (premium_contas, premium_alterar e premium_padrao). Cada mudança vale na hora e fica no histórico.
 const PR = { busca: "", d: null, t: 0, vez: 0 };
-const PR_NOME = { mb_por_link: "MB por link", limite_links: "links", limite_mb: "espaço (MB)", limite_envios: "envios de imagens", renovar_dias: "renovar a cada (dias)", dias_link: "validade do link (dias)", renovar_agora: "renovou os envios agora", estender_link: "estendeu o link", dias: "dias a mais", ate: "agora vale até", incluir_ifc: "IFC no link", unreal: "Unreal Engine", imagens: "imagens por e-mail", imagens_largura: "resolução", sem_marca: "sem marca d'água" };
+const PR_NOME = { mb_por_link: "MB por link", limite_links: "links", limite_mb: "espaço (MB)", limite_envios: "envios de imagens", renovar_dias: "renovar a cada (dias)", dias_link: "validade do link (dias)", renovar_agora: "renovou os envios agora", estender_link: "estendeu o link", dias: "dias a mais", ate: "agora vale até", editar_premium: "editar os recursos Premium", incluir_ifc: "IFC no link", unreal: "Unreal Engine", imagens: "imagens por e-mail", imagens_largura: "resolução", sem_marca: "sem marca d'água" };
 const nBR = (v) => Number(v || 0).toLocaleString("pt-BR", { maximumFractionDigits: 1 }), dBR = (t) => new Date(t).toLocaleDateString("pt-BR");
-const prValor = (k, v) => v == null ? "padrão" : k === "renovar_agora" ? "sim" : typeof v === "boolean" ? (v ? "liberado" : "bloqueado") : k === "imagens_largura" ? res(v) : k === "ate" ? new Date(v).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : String(v);
+const prValor = (k, v) => v == null ? (k === "limite_links" ? "sem limite" : "padrão") : k === "renovar_agora" ? "sim" : typeof v === "boolean" ? (v ? "liberado" : "bloqueado") : k === "imagens_largura" ? res(v) : k === "ate" ? new Date(v).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : String(v);
 /* Devolve à fila um pedido que falhou (base_29). As imagens que já tinham ficado prontas são aproveitadas. */
 async function tentar(b, p) {
   b.disabled = true; b.textContent = "Enviando…"; const { data, error } = await sb.rpc("tentar_imagens", { p_id: p.id });
@@ -239,11 +239,12 @@ async function premium() {
   await prLer();
 }
 async function prLer() {
-  const vez = ++PR.vez, { data, error } = await sb.rpc("premium_contas", { p_busca: PR.busca.trim().slice(0, 200) });
+  const vez = ++PR.vez, { data, error } = await sb.rpc("premium_contas", { p_busca: PR.busca.trim().slice(0, 200) }), eq = PR.eq && PR.busca ? null : await sb.rpc("premium_equipe");
+  if (eq) PR.eq = eq.error ? null : eq.data; // null: falta a base_31, e o quadro não aparece
   if (vez !== PR.vez) return; // já há uma busca mais nova
   if (error) { $("pr-lista").replaceChildren(h("p", { className: "aviso", role: "alert", style: "margin:0" }, prErro(error))); return; }
   PR.d = data; const abertas = new Set([...document.querySelectorAll("#pr-lista details[open]")].map((x) => x.dataset.conta)), l = data.contas, abre = (x) => { if (abertas.has(x.dataset.conta)) x.open = true; return x; };
-  $("pr-lista").replaceChildren(...[data.pode_editar ? null : h("p", { className: "aviso", style: "margin:0" }, "Sua conta vê os recursos Premium, mas não está autorizada a mudar."), abre(prPadrao()),
+  $("pr-lista").replaceChildren(...[data.pode_editar ? null : h("p", { className: "aviso", style: "margin:0" }, "Sua conta vê os recursos Premium, mas não está autorizada a mudar."), PR.eq ? abre(prEquipe()) : null, abre(prPadrao()),
     h("h2", { style: "margin:4px 2px 0" }, "Contas", h("span", {}, l.length >= 300 ? "as 300 mais novas" : l.length)),
     ...(l.length ? l.map((c) => abre(prConta(c))) : [h("p", { className: "vazio cartao" }, PR.busca ? "Nenhuma conta com esse e-mail." : "Nenhuma conta ainda.")])].filter(Boolean));
 }
@@ -267,6 +268,19 @@ async function prGravar(el, nome, args, novo) {
   const { data, error } = await sb.rpc(nome, args), n = novo(error ? null : data), d = n.querySelector(".pr-diz"); n.open = el.open; d.className = `pr-diz ${error ? "mal" : "ok"}`; d.textContent = error ? prErro(error) : "✓ Salvo"; el.replaceWith(n);
   if (!error) setTimeout(() => { if (d.textContent === "✓ Salvo") d.textContent = ""; }, 3000);
 }
+/* Quem da equipe pode mudar os recursos Premium (premium_equipe e premium_autorizar). */
+function prEquipe() {
+  const q = PR.eq, el = h("details", { className: "cartao pr", "data-conta": "(equipe)" }), n = q.pessoas.filter((p) => p.premium && !p.eh_computador).length;
+  const chave = (p) => h("span", { className: "chave" }, h("input", { type: "checkbox", checked: p.premium, disabled: !q.pode || p.voce || p.eh_computador, "aria-label": `${p.email} pode editar os recursos Premium`, onchange: (e) => {
+    const sim = e.target.checked;
+    if (!confirm(sim ? `Liberar ${p.email} para editar os recursos Premium de todas as contas e também liberar outras pessoas da equipe?` : `Bloquear a edição dos recursos Premium para ${p.email}? A pessoa continua vendo tudo.`)) { e.target.checked = !sim; return; }
+    prGravar(el, "premium_autorizar", { p_email: p.email, p_premium: sim }, (r) => { if (r) PR.eq = r; return prEquipe(); }); } }), h("i"));
+  el.append(h("summary", {}, h("b", {}, "Quem pode editar"), h("span", { className: "s" }, `${n} pessoa${n === 1 ? "" : "s"} da equipe, além da Central`), prSeta()), h("div", { className: "pr-dentro" },
+    ...q.pessoas.map((p) => prLinha(p.email, p.eh_computador ? `Central de imagens${p.computador ? ` · ${p.computador}` : ""} · sempre pode` : `${p.premium ? "Pode editar" : "Só vê"}${p.voce ? " · você" : ""}`, chave(p))),
+    h("p", { className: "vazio", style: "font-size:12px;margin-top:10px" }, q.pode ? "Quem cria conta @projestrutural.com.br entra na lista só para ver, até ser liberado aqui. Ninguém muda a própria permissão." : "Só quem já pode editar pela dashboard libera outras pessoas."),
+    h("p", { className: "pr-diz", role: "status" })));
+  return el;
+}
 function prPadrao() {
   const p = PR.d.padrao, el = h("details", { className: "cartao pr padrao", "data-conta": "(padrão)" }), c = prCampos(p, PR.d.pode_editar, (campos) => prGravar(el, "premium_padrao", { p_campos: campos }, (r) => { if (r) PR.d.padrao = r; return prPadrao(); }));
   el.append(h("summary", {}, h("b", {}, "Padrão"), h("span", { className: "s" }, "Vale para contas novas e campos vazios"), prSeta()), h("div", { className: "pr-dentro" },
@@ -279,21 +293,23 @@ function prPadrao() {
   return el;
 }
 function prConta(c) {
-  const pode = PR.d.pode_editar && !c.equipe, p = PR.d.padrao, el = h("details", { className: "cartao pr", "data-conta": c.email });
+  const eq = c.equipe && !!PR.eq /* base_31 */, pode = PR.d.pode_editar && (!c.equipe || eq), p = PR.d.padrao, el = h("details", { className: "cartao pr", "data-conta": c.email });
   const gravar = (campos) => prGravar(el, "premium_alterar", { p_email: c.email, p_campos: campos }, (r) => prConta(r ?? c)), k = prCampos(c, pode, gravar);
-  const tem = [c.incluir_ifc && "IFC", c.unreal && "Unreal", c.imagens && "Imagens", c.sem_marca && "sem marca", c.imagens_largura && res(c.imagens_largura)].filter(Boolean), tudo = c.incluir_ifc && c.unreal && c.imagens && c.sem_marca && c.imagens_largura === 3840;
-  el.append(h("summary", {}, h("b", {}, c.email), h("span", { className: "s" }, c.equipe ? h("span", { className: "tag" }, "equipe: tudo liberado") : tem.length ? tem.join(" · ") : "conta comum"), prSeta()), h("div", { className: "pr-dentro" },
+  const tem = [c.incluir_ifc && "IFC", c.unreal && "Unreal", c.imagens && "Imagens", c.sem_marca && "sem marca", c.imagens_largura && res(c.imagens_largura)].filter(Boolean), tudo = c.incluir_ifc && c.unreal && c.imagens && c.sem_marca && c.imagens_largura === 3840 && !(eq && (c.limite_links ?? c.limite_mb ?? c.limite_envios) != null);
+  // Na equipe, vazio é sem limite e tudo já vem liberado; o que for mudado aqui vale só para esta pessoa (base_31).
+  const menos = eq ? [!c.incluir_ifc && "sem IFC", !c.unreal && "sem Unreal", !c.imagens && "sem imagens", c.limite_links != null && `${c.limite_links} links`, c.limite_mb != null && `${nBR(c.limite_mb)} MB`, c.limite_envios != null && `${c.limite_envios} envios`].filter(Boolean) : [];
+  el.append(h("summary", {}, h("b", {}, c.email), h("span", { className: "s" }, c.equipe ? [h("span", { className: "tag" }, menos.length ? "equipe" : "equipe: tudo liberado"), menos.length ? ` ${menos.join(" · ")}` : null] : tem.length ? tem.join(" · ") : "conta comum"), prSeta()), h("div", { className: "pr-dentro" },
     h("p", { className: "vazio", style: "font-size:12px;margin-bottom:8px" }, `Desde ${dBR(c.criado)} · ${c.pedidos || 0} pedido${Number(c.pedidos) === 1 ? "" : "s"} · ${c.imagens_prontas || 0} image${Number(c.imagens_prontas) === 1 ? "m" : "ns"}${c.mudou ? ` · mudou em ${dBR(c.mudou.quando)}` : ""}`),
-    prLinha("Links", `total · já criou ${c.links_criados}`, k.numero("limite_links", 0, 100000)),
-    prLinha("Espaço (MB)", `usa ${nBR(c.ocupado_mb)}${c.cota_mb ? ` de ${nBR(c.cota_mb)}` : ""} MB`, k.numero("limite_mb", 1, 10000000, "padrão")),
-    prLinha("Envios de imagens", `por período · usou ${c.envios_usados ?? 0}`, k.numero("limite_envios", 0, 100000, String(p.envios ?? "padrão"))),
+    prLinha("Links", `total · já criou ${c.links_criados}`, k.numero("limite_links", 0, 100000, eq ? "sem limite" : null)),
+    prLinha("Espaço (MB)", `usa ${nBR(c.ocupado_mb)}${c.cota_mb ? ` de ${nBR(c.cota_mb)}` : ""} MB`, k.numero("limite_mb", 1, 10000000, eq ? "sem limite" : "padrão")),
+    prLinha("Envios de imagens", `por período · usou ${c.envios_usados ?? 0}`, k.numero("limite_envios", 0, 100000, eq ? "sem limite" : String(p.envios ?? "padrão"))),
     prLinha("Renovar limites", c.renova_em ? `a cada (dias) · renova em ${dBR(c.renova_em)}` : "a cada quantos dias", k.numero("renovar_dias", 1, 3650, String(p.dias ?? 30))),
     prLinha("Validade do link", "dias, só para links novos", k.numero("dias_link", 1, 3650, String(p.dias_link ?? 30))),
-    prLinha("Resolução", prMedida(c.imagens_largura ?? p.largura ?? 1920), k.resolucao(c.imagens_largura, "Padrão")),
+    prLinha("Resolução", prMedida(c.imagens_largura ?? (eq ? 3840 : p.largura ?? 1920)), k.resolucao(c.imagens_largura, eq ? "Equipe (4K)" : "Padrão")),
     prLinha("IFC no link", null, k.chave("incluir_ifc")), prLinha("Unreal Engine", null, k.chave("unreal")), prLinha("Imagens por e-mail", p.imagens_gratis ? "hoje liberado para todos no Padrão" : null, k.chave("imagens")), prLinha("Sem marca d'água", null, k.chave("sem_marca")),
     h("p", { className: "pr-diz", role: "status" }),
-    h("div", { className: "pr-acts" }, pode ? [h("button", { type: "button", className: "botao claro", disabled: tudo, onclick: () => confirm(`Liberar todos os recursos Premium para ${c.email}? (IFC no link, Unreal, imagens, sem marca d'água e resolução 4K)`) && gravar({ incluir_ifc: true, unreal: true, imagens: true, sem_marca: true, imagens_largura: 3840 }) }, "Liberar tudo"),
-      h("button", { type: "button", className: "botao claro", disabled: !tem.length, onclick: () => confirm(`Voltar ${c.email} para a conta comum? Os números de links, espaço e envios ficam como estão.`) && gravar({ incluir_ifc: false, unreal: false, imagens: false, sem_marca: false, imagens_largura: null }) }, "Tirar tudo"),
+    h("div", { className: "pr-acts" }, pode ? [h("button", { type: "button", className: "botao claro", disabled: tudo, onclick: () => confirm(`Liberar todos os recursos Premium para ${c.email}? (IFC no link, Unreal, imagens, sem marca d'água e resolução 4K)`) && gravar({ incluir_ifc: true, unreal: true, imagens: true, sem_marca: true, imagens_largura: 3840, ...(eq ? { limite_links: null, limite_mb: null, limite_envios: null } : {}) }) }, "Liberar tudo"),
+      h("button", { type: "button", className: "botao claro", disabled: !tem.length, onclick: () => confirm(`${eq ? `Tirar os recursos Premium de ${c.email}` : `Voltar ${c.email} para a conta comum`}? Os números de links, espaço e envios ficam como estão.`) && gravar({ incluir_ifc: false, unreal: false, imagens: false, sem_marca: false, imagens_largura: null }) }, "Tirar tudo"),
       c.envios_usados > 0 ? h("button", { type: "button", className: "botao claro", onclick: () => confirm(`Renovar agora os envios de ${c.email}? Os ${c.envios_usados} envios deste período deixam de contar.`) && gravar({ renovar_agora: true }) }, "Renovar envios") : null] : null,
       h("button", { type: "button", className: "botao claro", onclick: () => prHist(c.email) }, "Histórico"))));
   return el;
