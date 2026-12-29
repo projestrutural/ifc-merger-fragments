@@ -98,7 +98,7 @@ export function ServerProvider({ children }: { children: ReactNode }) {
           <h3>{title}</h3>
           {note ? <p role="status" className="small">{note}</p>
             : mode === "entrar" ? <p className="muted small">Entre para criar links, apresentar e receber imagens fotorrealistas. Quem só recebe um link não precisa de conta.</p>
-            : mode === "criar" ? <p className="muted small">Use o seu e-mail. Cada conta começa com <b>1 link</b>; para criar mais, peça a liberação em <a href={`mailto:${CONTACT}`}>{CONTACT}</a>.</p>
+            : mode === "criar" ? <p className="muted small">Use o seu e-mail. Cada conta começa com <b>1 link</b>; para criar mais, peça a liberação em <a href={`mailto:${CONTACT}`}>{CONTACT}</a>. <a href="privacidade/index.html" target="_blank" rel="noopener">Privacidade</a></p>
             : mode === "esqueci" ? <p className="muted small">Enviamos um link para você escolher outra senha.</p> : null}
           {mode !== "nova" && <input type="email" required aria-label="E-mail" placeholder="E-mail" autoComplete="username" autoFocus={!mail} value={mail} onChange={(e) => setMail(e.target.value)} />}
           {mode !== "esqueci" && <input key={mode} type="password" aria-label="Senha" autoComplete={fresh ? "new-password" : "current-password"} placeholder={fresh ? `Senha (${MIN} caracteres ou mais)` : "Senha"} autoFocus={!!mail} value={pw} onChange={(e) => setPw(e.target.value)} />}
