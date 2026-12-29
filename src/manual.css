@@ -34,7 +34,7 @@
 @media (max-width: 900px) { .m-body { grid-template-columns: 1fr; } .m-side { display: none; } .m-toc-mobile { display: block; margin-bottom: 24px; border: 1px solid var(--rule); border-radius: 8px; background: var(--card); padding: 8px 12px; } }
 @media print {
   html, body, #root, .manual { height: auto; overflow: visible; background: #fff; color: #000; }
-  :root, [data-theme="dark"] { --ink: #111; --muted: #555; --rule: #ccc; --soft: #f3f3f3; --card: #fff; --bg: #fff; }
+  :root, [data-theme="dark"] { --ink: #111; --muted: #555; --rule: #ccc; --soft: #f3f3f3; --card: #fff; --bg: #fff; --accent: #0b7285; color-scheme: light; }
   .m-head, .m-side, .m-toc-mobile, .m-zoom, .m-foot { display: none !important; }
   .m-body { display: block; padding: 0; }
   .m-cover { display: block; text-align: center; padding-top: 35vh; break-after: page; } .m-cover h1 { font-size: 32px; }

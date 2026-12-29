@@ -42,6 +42,8 @@ try {
     document.querySelectorAll("img").forEach((i) => { i.loading = "eager"; });
     for (let y = 0; y < document.querySelector(".manual").scrollHeight; y += 800) { document.querySelector(".manual").scrollTop = y; await new Promise((r) => setTimeout(r, 30)); }
     await Promise.all([...document.images].map((i) => (i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; }))));
+    // JPEG goes into the PDF as it is; WebP would be stored without compression loss, many times larger.
+    for (const i of document.images) if (i.naturalWidth) { const c = document.createElement("canvas"); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext("2d").drawImage(i, 0, 0); i.src = c.toDataURL("image/jpeg", 0.88); await i.decode().catch(() => undefined); }
   });
   await page.waitForTimeout(500);
   await page.emulateMedia({ media: "print" });
